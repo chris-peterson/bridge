@@ -1,6 +1,6 @@
 # Bridge
 
-**[Read the docs](docs/README.md)**
+**[Read the docs](https://chris-peterson.github.io/bridge/)**
 
 A macOS terminal for [zellij](https://github.com/zellij-org/zellij) sessions, with
 stacked tabs down the left that [beacon](https://github.com/chris-peterson/beacon)
