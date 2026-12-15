@@ -1,0 +1,474 @@
+import AppKit
+import XCTest
+@testable import Bridge
+
+final class ShortcutTests: XCTestCase {
+    func testCommandDigitsSelectTheFirstNine() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 18, modifiers: [.command]), .select(0))
+        XCTAssertEqual(Shortcuts.action(keyCode: 25, modifiers: [.command]), .select(8))
+    }
+
+    func testCommandShiftDigitsSelectTenThroughEighteen() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 18, modifiers: [.command, .shift]), .select(9))
+        XCTAssertEqual(Shortcuts.action(keyCode: 25, modifiers: [.command, .shift]), .select(17))
+    }
+
+    func testArrowsCarryTheirFunctionFlagsAndStillMatch() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 126, modifiers: [.command, .numericPad, .function]), .previous)
+        XCTAssertEqual(Shortcuts.action(keyCode: 125, modifiers: [.command, .numericPad, .function]), .next)
+    }
+
+    func testOtherModifiersFallThroughToTheTerminal() {
+        XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.command, .option]))
+        XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.control]))
+        XCTAssertNil(Shortcuts.action(keyCode: 126, modifiers: [.command, .shift]))
+        XCTAssertNil(Shortcuts.action(keyCode: 0, modifiers: [.command]))
+    }
+
+    func testCommandDSplitsLikeITerm() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 2, modifiers: [.command]), .splitRight)
+        XCTAssertEqual(Shortcuts.action(keyCode: 2, modifiers: [.command, .shift]), .splitDown)
+        XCTAssertNil(Shortcuts.action(keyCode: 2, modifiers: [.command, .option]))
+    }
+
+    func testHintsSwitchToShiftAfterNine() {
+        XCTAssertEqual(Shortcuts.hint(forIndex: 0), "⌘1")
+        XCTAssertEqual(Shortcuts.hint(forIndex: 8), "⌘9")
+        XCTAssertEqual(Shortcuts.hint(forIndex: 9), "⇧⌘1")
+        XCTAssertEqual(Shortcuts.hint(forIndex: 17), "⇧⌘9")
+        XCTAssertNil(Shortcuts.hint(forIndex: 18))
+    }
+}
+
+final class BeaconParserTests: XCTestCase {
+    private func resolved(_ fields: [String: Any]) -> Data {
+        try! JSONSerialization.data(withJSONObject: fields)
+    }
+
+    func testRichSnapshotTakesTheLeadFromTheLabel() {
+        let data = resolved([
+            "project": "bridge", "task": "sidebar", "task_line": "sidebar", "mode": "release",
+            "activity": "working", "color_state": "working", "label": "🚀 bridge", "rich": true,
+        ])
+        let snapshot = BeaconParser.snapshot(fromResolved: data, updated: Date())
+        XCTAssertEqual(snapshot?.lead, "🚀")
+        XCTAssertEqual(snapshot?.project, "bridge")
+        XCTAssertEqual(snapshot?.line2, "sidebar")
+        XCTAssertEqual(snapshot?.color, .working)
+    }
+
+    func testPlainSnapshotTakesTheLeadFromTheTitlePrefix() {
+        let data = resolved([
+            "project": "goals", "task": "review", "task_nl": "review", "mode": "dev",
+            "activity": "blocked", "color_state": "blocked", "title_prefix": "❓ ",
+            "pending_attention": true, "kind": "question",
+        ])
+        let snapshot = BeaconParser.snapshot(fromResolved: data, updated: Date())
+        XCTAssertEqual(snapshot?.lead, "❓")
+        XCTAssertEqual(snapshot?.color, .blocked)
+    }
+
+    func testDevLeadIsEmpty() {
+        let data = resolved(["project": "x", "task": "", "mode": "dev", "activity": "idle", "color_state": "idle", "label": "x"])
+        XCTAssertEqual(BeaconParser.snapshot(fromResolved: data, updated: Date())?.lead, "")
+    }
+
+    func testComputedLeadFollowsTitle06() {
+        XCTAssertEqual(BeaconParser.computedLead(mode: "release", activity: "blocked", pending: true, kind: "permission"), "🔒")
+        XCTAssertEqual(BeaconParser.computedLead(mode: "dev", activity: "background", pending: false, kind: nil), "⏳")
+        XCTAssertEqual(BeaconParser.computedLead(mode: "pause", activity: "idle", pending: true, kind: nil), "⏸")
+        XCTAssertEqual(BeaconParser.computedLead(mode: "dev", activity: "idle", pending: false, kind: nil), "")
+    }
+
+    func testUnknownColorStateReadsAsIdle() {
+        let data = resolved(["project": "x", "color_state": "mystery"])
+        XCTAssertEqual(BeaconParser.snapshot(fromResolved: data, updated: Date())?.color, .idle)
+    }
+
+    func testATabWearsItsMostUrgentSession() {
+        let now = Date()
+        let idle = BeaconSnapshot(project: "a", lead: "", line2: "", color: .idle, mode: "dev", note: "", updated: now)
+        let blocked = BeaconSnapshot(project: "b", lead: "❓", line2: "", color: .blocked, mode: "dev", note: "", updated: now.addingTimeInterval(-60))
+        let state = BeaconParser.aggregate([idle, blocked])
+        XCTAssertEqual(state?.primary.project, "b")
+        XCTAssertEqual(state?.sessionCount, 2)
+        XCTAssertNil(BeaconParser.aggregate([]))
+    }
+
+    func testTiesGoToTheNewestSession() {
+        let now = Date()
+        let older = BeaconSnapshot(project: "old", lead: "", line2: "", color: .working, mode: "dev", note: "", updated: now.addingTimeInterval(-5))
+        let newer = BeaconSnapshot(project: "new", lead: "", line2: "", color: .working, mode: "dev", note: "", updated: now)
+        XCTAssertEqual(BeaconParser.aggregate([older, newer])?.primary.project, "new")
+    }
+}
+
+final class ZellijTests: XCTestCase {
+    func testParsesSessionListing() {
+        let output = """
+            bridge-abc123 [Created 2h ago] (current)
+            \u{1b}[32;1mbridge-zz9\u{1b}[m [Created 3days ago] (EXITED - attach to resurrect)
+            wise-galaxy [Created 7days ago]
+            """
+        let sessions = Zellij.parseSessions(output)
+        XCTAssertEqual(sessions, [
+            ZellijSessionInfo(name: "bridge-abc123", exited: false),
+            ZellijSessionInfo(name: "bridge-zz9", exited: true),
+            ZellijSessionInfo(name: "wise-galaxy", exited: false),
+        ])
+    }
+
+    func testNoSessionsListsNothing() {
+        XCTAssertEqual(Zellij.parseSessions("No active zellij sessions found.\n"), [])
+    }
+
+    func testPaneTitleDropsTheSessionPrefix() {
+        XCTAssertEqual(Zellij.paneTitle(fromTerminalTitle: "Zellij (bridge-abc) - ~/src/bridge"), "~/src/bridge")
+        XCTAssertEqual(Zellij.paneTitle(fromTerminalTitle: "Zellij (bridge-abc)"), "")
+        XCTAssertEqual(Zellij.paneTitle(fromTerminalTitle: "vim"), "vim")
+        XCTAssertEqual(Zellij.paneTitle(fromTerminalTitle: "bridge-qbm9pn | me@host:~"), "me@host:~")
+    }
+
+    func testFocusedPanePrefersTheClientsPane() {
+        let json = """
+            [{"id": 0, "is_plugin": true, "title": "tab-bar"},
+             {"id": 1, "is_plugin": false, "is_focused": true, "title": "a", "pane_cwd": "/tmp/a",
+              "command_state": {"cwd": {"path": "/tmp/a2"}}},
+             {"id": 2, "is_plugin": false, "is_focused": true, "title": "b", "pane_cwd": "/tmp/b", "pane_command": "vim"}]
+            """
+        XCTAssertEqual(Zellij.focusedPane(json: json, preferring: 2), PaneInfo(cwd: "/tmp/b", title: "b", command: "vim"))
+        XCTAssertEqual(Zellij.focusedPane(json: json, preferring: nil)?.cwd, "/tmp/a2")
+        XCTAssertEqual(Zellij.clientPaneID("CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n1  terminal_2  vim\n"), 2)
+        XCTAssertNil(Zellij.clientPaneID("CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n"))
+    }
+
+    func testPaneInfoReadsLikeATerminalTab() {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        XCTAssertEqual(PaneInfo(cwd: home, title: "", command: nil).headline, "~")
+        XCTAssertEqual(PaneInfo(cwd: home, title: "", command: nil).detail, "")
+        let project = PaneInfo(cwd: home + "/src/bridge", title: "", command: "zsh")
+        XCTAssertEqual(project.headline, "bridge")
+        XCTAssertEqual(project.detail, "~/src/bridge")
+        XCTAssertEqual(PaneInfo(cwd: "/tmp", title: "", command: "htop").detail, "htop")
+    }
+
+    func testAttachCreatesOrResurrectsAndAlwaysDetachesOnForceClose() {
+        let arguments = Zellij.attachArguments(session: "bridge-x")
+        XCTAssertEqual(Array(arguments.prefix(5)), ["attach", "--create", "bridge-x", "options", "--on-force-close"])
+        XCTAssertEqual(arguments[5], "detach")
+    }
+
+    func testNewSessionsStartWithBarsHiddenQuietly() {
+        let arguments = Zellij.attachArguments(session: "bridge-x").joined(separator: " ")
+        XCTAssertTrue(arguments.contains("--bars-hidden-on-start all"))
+        XCTAssertTrue(arguments.contains("--hidden-bars-notification false"))
+    }
+
+    func testOwnsOnlyItsChannelsTabSessions() {
+        let release = Channel.release.sessionPrefix
+        XCTAssertTrue(Zellij.isOwnSession("bridge-abc234", prefix: release))
+        XCTAssertFalse(Zellij.isOwnSession("bridge-dev-abc234", prefix: release))
+        XCTAssertFalse(Zellij.isOwnSession("bridge-abc23", prefix: release))
+        XCTAssertFalse(Zellij.isOwnSession("bridge-abc0l1", prefix: release))
+        XCTAssertFalse(Zellij.isOwnSession("wise-galaxy", prefix: release))
+        let dev = Channel.dev.sessionPrefix
+        XCTAssertTrue(Zellij.isOwnSession("bridge-dev-abc234", prefix: dev))
+        XCTAssertFalse(Zellij.isOwnSession("bridge-abc234", prefix: dev))
+    }
+
+    func testClientEnvironmentTagsTheTab() {
+        let zellij = Zellij(binary: "/bin/true", environment: ["PATH": "/bin", "ZELLIJ": "0"])
+        let env = zellij.clientEnvironment(tabID: "abc")
+        XCTAssertTrue(env.contains("BRIDGE_TAB_ID=abc"))
+        XCTAssertTrue(env.contains("TERM=xterm-256color"))
+        XCTAssertTrue(env.contains("PATH=/bin"))
+    }
+
+    func testTabIDsAreShortAndUnambiguous() {
+        let id = Zellij.newTabID()
+        XCTAssertEqual(id.count, 6)
+        XCTAssertFalse(id.contains { "l1o0".contains($0) })
+    }
+}
+
+final class ProcessInspectorTests: XCTestCase {
+    func testParsesProcArgs() {
+        var bytes: [UInt8] = []
+        var argc: Int32 = 2
+        withUnsafeBytes(of: &argc) { bytes += $0 }
+        bytes += Array("/usr/local/bin/claude".utf8) + [0, 0, 0, 0]
+        bytes += Array("claude".utf8) + [0] + Array("--resume".utf8) + [0]
+        bytes += Array("BRIDGE_TAB_ID=k3x9q2".utf8) + [0] + Array("ZELLIJ_SESSION_NAME=bridge-k3x9q2".utf8) + [0, 0]
+        let parsed = ProcessInspector.parseProcArgs(bytes)
+        XCTAssertEqual(parsed?.arguments, ["claude", "--resume"])
+        XCTAssertEqual(parsed?.environment["BRIDGE_TAB_ID"], "k3x9q2")
+        XCTAssertEqual(parsed?.environment["ZELLIJ_SESSION_NAME"], "bridge-k3x9q2")
+    }
+
+    func testReadsOurOwnEnvironment() {
+        let env = ProcessInspector.environment(of: getpid())
+        XCTAssertNotNil(env)
+        XCTAssertEqual(env?["HOME"], ProcessInfo.processInfo.environment["HOME"])
+    }
+
+    func testGroupsByTerminalAndSpotsClaude() {
+        let entries = ProcessInspector.parsePS("""
+              101 ttys003  -zsh
+              102 ttys003  claude
+              103 ??       /usr/sbin/cfprefsd
+              104 ttys004  /Applications/Some App.app/Contents/MacOS/thing
+            """)
+        let grouped = ProcessInspector.group(entries)
+        XCTAssertEqual(grouped["ttys003"]?.count, 2)
+        XCTAssertNil(grouped["??"])
+        XCTAssertEqual(grouped["ttys004"]?.first?.command, "/Applications/Some App.app/Contents/MacOS/thing")
+        XCTAssertTrue(grouped["ttys003"]?.contains(where: \.isClaude) ?? false)
+        XCTAssertEqual(ProcessInspector.normalizeTTY("/dev/ttys003\n"), "ttys003")
+    }
+}
+
+final class LoginEnvironmentTests: XCTestCase {
+    func testReadsOnlyBetweenTheMarkers() {
+        let marker = LoginEnvironment.marker
+        let raw = "motd noise\n\(marker)PATH=/opt/homebrew/bin:/usr/bin\0LANG=en_US.UTF-8\0MULTI=a\nb\0\(marker)trailing"
+        let env = LoginEnvironment.parse(Data(raw.utf8))
+        XCTAssertEqual(env["PATH"], "/opt/homebrew/bin:/usr/bin")
+        XCTAssertEqual(env["LANG"], "en_US.UTF-8")
+        XCTAssertEqual(env["MULTI"], "a\nb")
+        XCTAssertEqual(env.count, 3)
+    }
+
+    func testTerminalIdentityIsNotCarriedOver() {
+        XCTAssertTrue(LoginEnvironment.isDropped("ITERM_SESSION_ID"))
+        XCTAssertTrue(LoginEnvironment.isDropped("ZELLIJ_SESSION_NAME"))
+        XCTAssertTrue(LoginEnvironment.isDropped("TERM_PROGRAM"))
+        XCTAssertFalse(LoginEnvironment.isDropped("PATH"))
+        XCTAssertTrue(LoginEnvironment.isInherited("CLAUDECODE"))
+        XCTAssertFalse(LoginEnvironment.isDropped("CLAUDE_CODE_USE_BEDROCK"))
+    }
+}
+
+final class KDLTests: XCTestCase {
+    func testReadsNodesArgumentsPropertiesAndChildren() throws {
+        let nodes = try KDL.parse("""
+            // a comment
+            font "PT Mono" size=15 bold=false
+            layout {
+                pane split_direction="vertical"; pane
+            }
+            """)
+        XCTAssertEqual(nodes.count, 2)
+        XCTAssertEqual(nodes[0].arguments, [.string("PT Mono")])
+        XCTAssertEqual(nodes[0]["size"], .number(15))
+        XCTAssertEqual(nodes[0]["bold"], .bool(false))
+        XCTAssertEqual(nodes[1].children.map(\.name), ["pane", "pane"])
+        XCTAssertEqual(nodes[1].children[0]["split_direction"], .string("vertical"))
+    }
+
+    func testReadsWhatAPersonTypes() throws {
+        let nodes = try KDL.parse(#"""
+            /- skipped "node"
+            path r"C:\no\escapes" r#"has "quotes""# /- "gone"
+            /* block /* nested */ comment */ n 0x1f -2.5e1 1_000 null #true
+            "quoted name" (u8)7 key="tab\tand \u{1F680}"
+            long \
+                "continued"
+            """#)
+        XCTAssertEqual(nodes.map(\.name), ["path", "n", "quoted name", "long"])
+        XCTAssertEqual(nodes[0].arguments, [.string(#"C:\no\escapes"#), .string(#"has "quotes""#)])
+        XCTAssertEqual(nodes[1].arguments, [.number(31), .number(-25), .number(1000), .null, .bool(true)])
+        XCTAssertEqual(nodes[2].arguments, [.number(7)])
+        XCTAssertEqual(nodes[2]["key"], .string("tab\tand 🚀"))
+        XCTAssertEqual(nodes[3].arguments, [.string("continued")])
+    }
+
+    func testRejectsBareStringsAndSaysWhere() {
+        XCTAssertThrowsError(try KDL.parse("ok 1\nfont PTMono")) { error in
+            XCTAssertEqual((error as? KDLError)?.line, 2)
+        }
+        XCTAssertThrowsError(try KDL.parse("node \"unterminated"))
+        XCTAssertThrowsError(try KDL.parse("node {"))
+    }
+
+    func testWritesWhatItReads() throws {
+        let nodes = [
+            KDLNode("workspace", [.string("Clients \"A\"")], properties: [KDLProperty(key: "open", value: .bool(true))], children: [
+                KDLNode("sidebar", properties: [KDLProperty(key: "width", value: .number(248.5))]),
+                KDLNode("tab", [.string("abc234")], properties: [KDLProperty(key: "last-title", value: .string("a\nb"))]),
+            ]),
+            KDLNode("true"),
+            KDLNode("2fast"),
+        ]
+        let text = KDL.serialize(nodes, header: ["written by a test"])
+        XCTAssertTrue(text.hasPrefix("// written by a test\nworkspace \"Clients \\\"A\\\"\" open=true {\n    sidebar width=248.5\n"))
+        XCTAssertEqual(try KDL.parse(text), nodes)
+    }
+}
+
+final class StateFileTests: XCTestCase {
+    func testRoundTrips() throws {
+        let state = AppState(
+            hibernatedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            workspaces: [
+                AppState.Workspace(
+                    id: "k3m9qa", name: "Clients", isOpen: true, selectedIndex: 1, sidebarPinned: false, sidebarWidth: 260,
+                    frame: "100 100 1280 820 0 0 3840 2130",
+                    tabs: [
+                        AppState.Tab(id: "a", session: "bridge-a", customTitle: nil, lastTitle: "bridge", lastSubtitle: "sidebar"),
+                        AppState.Tab(id: "b", session: "bridge-b", customTitle: "logs", lastTitle: nil, lastSubtitle: nil),
+                    ]
+                ),
+                AppState.Workspace(id: "p2q3r4", name: "Side project", isOpen: false),
+            ]
+        )
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("bridge-state-\(UUID().uuidString).kdl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        StateFile.save(state, to: url)
+        XCTAssertEqual(StateFile.load(from: url), state)
+        StateFile.delete(at: url)
+        XCTAssertNil(StateFile.load(from: url))
+    }
+
+    func testReadsTheDocumentedShape() throws {
+        let state = try StateFile.decode("""
+            version 1
+            workspace "Clients" id="k3m9qa" open=false selected=1 {
+                sidebar pinned=true width=248
+                tab "abc234" session="bridge-abc234" title="logs"
+            }
+            """)
+        XCTAssertNil(state.hibernatedAt)
+        XCTAssertEqual(state.workspaces.first?.isOpen, false)
+        XCTAssertEqual(state.workspaces.first?.tabs, [AppState.Tab(id: "abc234", session: "bridge-abc234", customTitle: "logs")])
+    }
+
+    func testSettingsReadTheFontLine() throws {
+        XCTAssertEqual(try BridgeConfig.parse(BridgeConfig.template), BridgeConfig())
+        let config = try BridgeConfig.parse("font \"SFMono-Regular\" size=13")
+        XCTAssertEqual(config, BridgeConfig(fontName: "SFMono-Regular", fontSize: 13))
+    }
+}
+
+@MainActor
+final class TabStoreTests: XCTestCase {
+    private func tab(_ id: String) -> TabSession {
+        TabSession(id: id, sessionName: "bridge-\(id)", style: TerminalStyle(font: .monospacedSystemFont(ofSize: 12, weight: .regular)))
+    }
+
+    func testSelectionWrapsAndFollowsMoves() {
+        let store = TabStore()
+        let a = tab("a"), b = tab("b"), c = tab("c")
+        store.insert(a)
+        store.insert(b)
+        store.insert(c)
+        XCTAssertTrue(store.selected === c)
+        store.selectNext()
+        XCTAssertTrue(store.selected === a)
+        store.selectPrevious()
+        XCTAssertTrue(store.selected === c)
+        store.move(from: 2, to: 0)
+        XCTAssertEqual(store.tabs.map(\.id), ["c", "a", "b"])
+        XCTAssertTrue(store.selected === c)
+    }
+
+    func testClosingTheSelectedTabSelectsItsNeighbor() {
+        let store = TabStore()
+        let a = tab("a"), b = tab("b"), c = tab("c")
+        [a, b, c].forEach { store.insert($0, select: false) }
+        store.select(1)
+        store.remove(b)
+        XCTAssertTrue(store.selected === c)
+        store.remove(c)
+        XCTAssertTrue(store.selected === a)
+        store.remove(a)
+        XCTAssertNil(store.selected)
+    }
+
+    func testInsertingBeforeTheSelectionKeepsIt() {
+        let store = TabStore()
+        let a = tab("a"), b = tab("b"), c = tab("c")
+        store.insert(a)
+        store.insert(b)
+        store.insert(c, at: 0, select: false)
+        XCTAssertTrue(store.selected === b)
+    }
+}
+
+final class EventTests: XCTestCase {
+    func testFindsWholeLineAnnouncementsWithAJSONBody() {
+        let output = """
+            branch 'main' set up to track 'origin/main'.
+            PUSHED=ok
+            codes.bridgeai.anchor/commit.pushed {"sha":"d27c089","branch":"main"}
+            codes.bridgeai.tack/session.ended
+              codes.bridgeai.anchor/indented.line {}
+            codes.bridgeai.anchor/cr.created {'subscriber': 'tack'}
+            see codes.bridgeai.anchor/commit.pushed {"sha":"x"} in the docs
+            """
+        let found = EventParser.announcements(in: output)
+        XCTAssertEqual(found.map(\.publisher), ["anchor", "tack"])
+        XCTAssertEqual(found.map(\.name), ["commit.pushed", "session.ended"])
+        XCTAssertEqual(found.map(\.body), [#"{"sha":"d27c089","branch":"main"}"#, "{}"])
+    }
+
+    func testReadsEventsFromToolResultsOnly() throws {
+        let result: [String: Any] = [
+            "type": "user", "sessionId": "s1", "cwd": "/repo", "gitBranch": "main",
+            "timestamp": "2026-11-25T20:18:50.608Z",
+            "message": ["content": [["type": "tool_result", "tool_use_id": "toolu_1",
+                                     "content": "codes.bridgeai.anchor/cr.merged {\"uri\":\"u\"}"]]],
+        ]
+        let events = EventParser.events(fromLine: result, transcript: "/p/s1.jsonl")
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.id, "toolu_1#0")
+        XCTAssertEqual(events.first?.key, "codes.bridgeai.anchor/cr.merged")
+        XCTAssertEqual(events.first?.sessionID, "s1")
+        XCTAssertEqual(events.first?.branch, "main")
+        XCTAssertEqual(events.first?.time, EventParser.date("2026-11-25T20:18:50.608Z"))
+
+        var typed = result
+        typed["type"] = "assistant"
+        XCTAssertTrue(EventParser.events(fromLine: typed, transcript: "/p/s1.jsonl").isEmpty)
+    }
+
+    func testReadsAHooksReplyAndSkipsSilentOnes() {
+        let reply: [String: Any] = [
+            "type": "attachment", "sessionId": "s1",
+            "attachment": [
+                "type": "hook_success", "hookName": "PostToolUse:Bash", "toolUseID": "toolu_1",
+                "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/react.sh\"", "exitCode": 0, "durationMs": 84,
+                "content": #"{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"mate: pushed."}}"#,
+            ],
+        ]
+        let parsed = EventParser.response(fromLine: reply)
+        XCTAssertEqual(parsed?.toolUseID, "toolu_1")
+        XCTAssertEqual(parsed?.response.output, "mate: pushed.")
+        XCTAssertEqual(parsed?.response.durationMs, 84)
+
+        var silent = reply
+        silent["attachment"] = ["type": "hook_success", "hookName": "PostToolUse:Bash", "toolUseID": "toolu_1", "content": ""]
+        XCTAssertNil(EventParser.response(fromLine: silent))
+        var repeated = reply
+        repeated["attachment"] = ["type": "hook_additional_context", "hookName": "PostToolUse:Bash", "toolUseID": "toolu_1", "content": ["mate: pushed."]]
+        XCTAssertNil(EventParser.response(fromLine: repeated))
+    }
+
+    func testFindsTheLinesWorthParsing() {
+        let text = """
+            {"type":"assistant","x":1}
+            {"type":"user","c":"codes.bridgeai.anchor/a.b {}"}
+            {"type":"attachment","attachment":{"type":"hook_success"}}
+            {"type":"system"}
+            """
+        let data = Data(text.utf8)
+        let lines = EventLog.interestingLines(in: data).map { String(decoding: data[$0], as: UTF8.self) }
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertTrue(lines[0].contains("codes.bridgeai"))
+        XCTAssertTrue(lines[1].contains("hook_success"))
+    }
+
+    func testEventsAndSettingsHaveShortcuts() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyE, modifiers: [.command, .shift]), .toggleEvents)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.comma, modifiers: [.command]), .toggleSettings)
+    }
+}

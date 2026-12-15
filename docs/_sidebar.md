@@ -1,0 +1,9 @@
+- [Home](/README.md)
+- **Use**
+  - [Using Bridge](/using.md)
+  - [beacon and events](/beacon-and-events.md)
+  - [Settings](/settings.md)
+- **Develop**
+  - [Architecture](/develop/architecture.md)
+  - [Decisions](/develop/decisions.md)
+  - [Requirements](/SPEC.md)

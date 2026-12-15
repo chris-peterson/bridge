@@ -1,0 +1,256 @@
+import AppKit
+
+struct CardModel: Equatable {
+    var lead = ""
+    var title = ""
+    var subtitle = ""
+    /// beacon's color state; nil when no beacon session runs in the tab.
+    var color: BeaconColor?
+    var selected = false
+    var hint: String?
+    var commandHeld = false
+    var extraSessions = 0
+}
+
+/// One tab in the sidebar: a row, not a card. Only beacon's dot has color; the selected row
+/// is a faint wash, and the shortcut shows only while ⌘ is held.
+@MainActor
+final class TabCardView: NSView {
+    static let height: CGFloat = 46
+
+    let tabID: String
+    var model = CardModel() { didSet { if model != oldValue { apply(old: oldValue) } } }
+
+    var onMouseDown: ((TabCardView, NSEvent) -> Void)?
+    var onClose: ((TabCardView) -> Void)?
+    var menuProvider: ((TabCardView) -> NSMenu?)?
+    var onMenuOpen: (() -> Void)?
+    var onMenuClose: (() -> Void)?
+
+    private let dot = CALayer()
+    private let titleField = NSTextField(labelWithString: "")
+    private let subtitleField = NSTextField(labelWithString: "")
+    private let hintField = NSTextField(labelWithString: "")
+    private let closeButton = HoverButton()
+    private var hovering = false { didSet { if hovering != oldValue { apply(old: nil) } } }
+
+    override var isFlipped: Bool { true }
+
+    init(tabID: String) {
+        self.tabID = tabID
+        super.init(frame: NSRect(x: 0, y: 0, width: 220, height: Self.height))
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.cornerCurve = .continuous
+
+        dot.bounds = CGRect(x: 0, y: 0, width: 7, height: 7)
+        dot.cornerRadius = 3.5
+        dot.shadowOffset = .zero
+        layer?.addSublayer(dot)
+
+        for field in [titleField, subtitleField, hintField] {
+            field.lineBreakMode = .byTruncatingTail
+            field.maximumNumberOfLines = 1
+            field.cell?.truncatesLastVisibleLine = true
+            addSubview(field)
+        }
+        subtitleField.font = .systemFont(ofSize: 11.5)
+        hintField.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        hintField.textColor = Theme.secondaryText
+        hintField.alignment = .right
+
+        closeButton.symbol("xmark", size: 8.5, weight: .semibold)
+        closeButton.target = self
+        closeButton.action = #selector(closeClicked)
+        closeButton.toolTip = "Close Tab (⌘W)"
+        addSubview(closeButton)
+
+        apply(old: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layout() {
+        super.layout()
+        let width = bounds.width
+        let hasSubtitle = !model.subtitle.isEmpty
+        let line1Y: CGFloat = hasSubtitle ? 6 : 14
+        let textX: CGFloat = 26
+        let trailing: CGFloat = 34
+        dot.position = CGPoint(x: 13.5, y: line1Y + 9)
+        titleField.frame = NSRect(x: textX, y: line1Y, width: width - textX - trailing, height: 18)
+        subtitleField.frame = NSRect(x: textX, y: 25, width: width - textX - 12, height: 16)
+        subtitleField.isHidden = !hasSubtitle
+        hintField.frame = NSRect(x: width - 50, y: line1Y + 2, width: 40, height: 14)
+        closeButton.frame = NSRect(x: width - 26, y: line1Y + 1, width: 16, height: 16)
+    }
+
+    private func apply(old: CardModel?) {
+        let m = model
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = (m.selected ? Theme.wash : hovering ? Theme.hoverWash : .clear).cgColor
+
+        dot.isHidden = m.color == nil
+        if let color = m.color {
+            dot.backgroundColor = color.hue.withAlphaComponent(color == .idle ? 0.55 : 1).cgColor
+            dot.shadowColor = color.hue.cgColor
+            dot.shadowRadius = 4
+            dot.shadowOpacity = color == .blocked ? 0.9 : 0
+        }
+        CATransaction.commit()
+
+        if old?.color != m.color || old == nil { updatePulse(m.color) }
+
+        let title = NSMutableAttributedString()
+        if !m.lead.isEmpty {
+            title.append(NSAttributedString(string: m.lead + " ", attributes: [.font: NSFont.systemFont(ofSize: 11.5)]))
+        }
+        title.append(NSAttributedString(string: m.title, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: m.selected ? .medium : .regular),
+            .foregroundColor: m.selected ? Theme.foreground : Theme.secondaryText,
+        ]))
+        if m.extraSessions > 0 {
+            title.append(NSAttributedString(string: "  +\(m.extraSessions)", attributes: [
+                .font: NSFont.systemFont(ofSize: 11),
+                .foregroundColor: Theme.tertiaryText,
+            ]))
+        }
+        titleField.attributedStringValue = title
+        subtitleField.stringValue = m.subtitle
+        if m.color == .blocked {
+            subtitleField.textColor = BeaconColor.blocked.hue.blended(withFraction: 0.3, of: Theme.foreground)
+        } else {
+            subtitleField.textColor = m.selected ? Theme.secondaryText : Theme.tertiaryText
+        }
+
+        hintField.stringValue = m.hint ?? ""
+        hintField.isHidden = !m.commandHeld || m.hint == nil
+        closeButton.isHidden = !hovering || m.commandHeld
+        needsLayout = true
+        toolTip = [m.lead.isEmpty ? m.title : "\(m.lead) \(m.title)", m.subtitle].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// Working breathes, blocked pulses: color says which, motion says it is live.
+    private func updatePulse(_ color: BeaconColor?) {
+        dot.removeAnimation(forKey: "pulse")
+        guard let color, color != .idle, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 1
+        pulse.toValue = color == .blocked ? 0.35 : 0.45
+        pulse.duration = color == .blocked ? 0.8 : 1.4
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        dot.add(pulse, forKey: "pulse")
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func mouseDown(with event: NSEvent) { onMouseDown?(self, event) }
+    override func menu(for event: NSEvent) -> NSMenu? { menuProvider?(self) }
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) { onMenuOpen?() }
+    override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
+        hovering = false
+        onMenuClose?()
+    }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    func setHovering(_ value: Bool) { hovering = value }
+
+    @objc private func closeClicked() { onClose?(self) }
+}
+
+/// A borderless symbol button that stays faint until the pointer is on it.
+@MainActor
+final class HoverButton: NSButton {
+    var restingTint = Theme.tertiaryText
+    var hoverTint = Theme.foreground
+    private var inside = false
+    /// On, the button keeps the hover tint: its panel is showing.
+    var isOn = false { didSet { contentTintColor = isOn || inside ? hoverTint : restingTint } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        bezelStyle = .regularSquare
+        isBordered = false
+        contentTintColor = restingTint
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func symbol(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) {
+        image = NSImage(systemSymbolName: name, accessibilityDescription: toolTip)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: weight))
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        inside = true
+        contentTintColor = hoverTint
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        inside = false
+        contentTintColor = isOn ? hoverTint : restingTint
+    }
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
+/// The left gutter while the sidebar is hidden: one tick per tab, gray unless beacon has
+/// something to say, so a blocked session shows with the sidebar away. Hovering reveals it.
+@MainActor
+final class RailView: NSView {
+    struct Tick: Equatable {
+        var color: BeaconColor?
+        var selected: Bool
+    }
+
+    static let top: CGFloat = 52
+
+    var ticks: [Tick] = [] { didSet { if ticks != oldValue { needsDisplay = true } } }
+    var onHover: ((Bool) -> Void)?
+
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        var y = Self.top
+        let width: CGFloat = 3
+        let x = (bounds.width - width) / 2
+        for tick in ticks {
+            let height: CGFloat = tick.selected ? 18 : 12
+            let color: NSColor
+            switch tick.color {
+            case let beacon? where beacon != .idle:
+                color = beacon.hue.withAlphaComponent(tick.selected ? 1 : 0.8)
+            default:
+                color = NSColor.white.withAlphaComponent(tick.selected ? 0.5 : 0.14)
+            }
+            color.setFill()
+            NSBezierPath(roundedRect: NSRect(x: x, y: y, width: width, height: height), xRadius: 1.5, yRadius: 1.5).fill()
+            y += height + 5
+            if y > bounds.height - 10 { break }
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
+}

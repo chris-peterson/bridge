@@ -1,0 +1,101 @@
+import AppKit
+
+/// Lets a script drive and photograph Bridge Dev, for checking layout without Screen Recording
+/// rights or Accessibility. Only Bridge Dev listens. Post the distributed notification
+/// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
+/// front: snapshot, newTab, select:<n>, next, previous, togglePin, reveal, hide, hover,
+/// command, idle, splitRight, splitDown, ctrl:<letter>, escape, newWorkspace, focus:<n>,
+/// events, settings, panelClose, panelSnapshot (panel.png, since a window capture leaves the
+/// web view out), event:<n> (the nth event's page), back, js:<script> (logged),
+/// rename:<name>, closeWorkspace, discardWorkspace, reopen, hibernate, discard.
+/// A snapshot of the front window lands in the state folder as `snapshot.png`.
+@MainActor
+final class DebugHook: NSObject {
+    static let notification = Notification.Name("codes.bridgeai.bridge.dev.debug")
+    private weak var app: AppDelegate?
+
+    init(app: AppDelegate) {
+        self.app = app
+        super.init()
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(received(_:)),
+            name: Self.notification,
+            object: nil,
+            suspensionBehavior: .deliverImmediately
+        )
+        Log.info("debug hook on")
+    }
+
+    @objc private func received(_ note: Notification) {
+        guard let action = note.userInfo?["action"] as? String, let app else { return }
+        Log.info("debug: \(action)")
+        // Workspace-level actions first; they need no window in front.
+        switch action {
+        case "newWorkspace": return app.newWorkspace()
+        case "reopen": if let last = app.hibernated.last { app.reopen(last.id) }; return
+        case "hibernate": return app.debugQuit(hibernate: true)
+        case "discard": return app.debugQuit(hibernate: false)
+        default: break
+        }
+        if action.hasPrefix("focus:"), let index = Int(action.dropFirst(6)), app.windows.indices.contains(index) {
+            return app.focus(app.windows[index])
+        }
+        guard let controller = app.current else { return }
+        switch action {
+        case "snapshot": snapshot(controller.window)
+        case "newTab": controller.newTab()
+        case "next": controller.perform(.next)
+        case "previous": controller.perform(.previous)
+        case "togglePin": controller.togglePinned()
+        case "reveal": controller.debugReveal(true)
+        case "hide": controller.debugReveal(false)
+        case "hover": controller.debugPointer(sidebar: true, command: false)
+        case "command": controller.debugPointer(sidebar: false, command: true)
+        case "idle": controller.debugPointer(sidebar: false, command: false)
+        case "splitRight": controller.split(.right)
+        case "splitDown": controller.split(.down)
+        case "events": controller.showPanel(.events)
+        case "settings": controller.showPanel(.settings)
+        case "panelClose": controller.closePanel()
+        case "panelSnapshot": controller.debugPanel(snapshot: Paths.appSupport.appendingPathComponent("panel.png"))
+        case "back": controller.debugPanel(open: nil)
+        case "closeWorkspace": app.close(controller, discard: false)
+        case "discardWorkspace": app.close(controller, discard: true)
+        case "escape": controller.store.selected?.terminal.send([0x1b])
+        default:
+            if action.hasPrefix("select:"), let index = Int(action.dropFirst(7)) {
+                controller.perform(.select(index))
+            } else if action.hasPrefix("js:") {
+                controller.debugPanel(evaluate: String(action.dropFirst(3)))
+            } else if action.hasPrefix("event:"), let index = Int(action.dropFirst(6)) {
+                controller.debugPanel(open: index)
+            } else if action.hasPrefix("rename:") {
+                controller.name = String(action.dropFirst(7))
+            } else if action.hasPrefix("ctrl:"), let letter = action.dropFirst(5).first?.asciiValue {
+                // Types Ctrl+<letter> into the selected tab, as the keyboard would.
+                controller.store.selected?.terminal.send([letter & 0x1f])
+            }
+        }
+    }
+
+    /// Captures Bridge's own window, which needs no Screen Recording grant. A view or layer
+    /// render can't stand in: SwiftTerm draws rows into tiles those renders don't see.
+    /// CGWindowListCreateImage is gone from the SDK headers, so it is looked up at run time.
+    private func snapshot(_ window: NSWindow?) {
+        typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let window,
+              let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else {
+            Log.info("snapshot: CGWindowListCreateImage unavailable")
+            return
+        }
+        let create = unsafeBitCast(symbol, to: CreateImage.self)
+        // kCGWindowListOptionIncludingWindow; kCGWindowImageBoundsIgnoreFraming, BestResolution
+        guard let image = create(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue() else {
+            Log.info("snapshot: capture failed")
+            return
+        }
+        let url = Paths.appSupport.appendingPathComponent("snapshot.png")
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+    }
+}

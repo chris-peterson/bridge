@@ -1,0 +1,149 @@
+import AppKit
+import SwiftTerm
+
+/// One sidebar tab: a terminal view running a zellij client attached to the tab's own session.
+@MainActor
+final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
+    enum State: Equatable {
+        case pending
+        case running
+        /// The client left but the session lives (the user detached): Return reattaches.
+        case detached
+        case ended
+    }
+
+    let id: String
+    let sessionName: String
+    let terminal: LocalProcessTerminalView
+
+    var customTitle: String? { didSet { if customTitle != oldValue { changed() } } }
+    var lastTitle: String?
+    var lastSubtitle: String?
+    var beacon: BeaconTabState? { didSet { if beacon != oldValue { changed() } } }
+    private(set) var paneTitle = "" { didSet { if paneTitle != oldValue { changed() } } }
+    var pane: PaneInfo? { didSet { if pane != oldValue { changed() } } }
+    private(set) var state: State = .pending { didSet { if state != oldValue { changed() } } }
+
+    var onChange: ((TabSession) -> Void)?
+    /// The client exited; the owner decides between detached and ended.
+    var onClientExit: ((TabSession) -> Void)?
+
+    init(id: String, sessionName: String, style: TerminalStyle) {
+        self.id = id
+        self.sessionName = sessionName
+        self.terminal = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        super.init()
+        style.apply(to: terminal)
+        terminal.processDelegate = self
+    }
+
+    convenience init(entry: AppState.Tab, style: TerminalStyle) {
+        self.init(id: entry.id, sessionName: entry.session, style: style)
+        customTitle = entry.customTitle
+        lastTitle = entry.lastTitle
+        lastSubtitle = entry.lastSubtitle
+    }
+
+    var stateEntry: AppState.Tab {
+        AppState.Tab(id: id, session: sessionName, customTitle: customTitle, lastTitle: title, lastSubtitle: subtitle)
+    }
+
+    // MARK: Display
+
+    var title: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
+        if let beacon, !beacon.primary.project.isEmpty { return beacon.primary.project }
+        if let headline = pane?.headline { return headline }
+        if !paneTitle.isEmpty { return paneTitle }
+        return lastTitle ?? "New Tab"
+    }
+
+    var subtitle: String {
+        if let beacon { return beacon.primary.line2 }
+        if state == .detached { return "detached · ⏎ to reattach" }
+        if let pane { return pane.detail }
+        if customTitle != nil, !paneTitle.isEmpty { return paneTitle }
+        return lastSubtitle ?? ""
+    }
+
+    var lead: String { beacon?.primary.lead ?? "" }
+
+    // MARK: Lifecycle
+
+    func start(with zellij: Zellij, in directory: String? = nil) {
+        state = .running
+        terminal.startProcess(
+            executable: zellij.binary,
+            args: Zellij.attachArguments(session: sessionName),
+            environment: zellij.clientEnvironment(tabID: id),
+            execName: "zellij",
+            currentDirectory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path
+        )
+    }
+
+    func markDetached() {
+        state = .detached
+        terminal.feed(text: "\r\n\u{1b}[2m[bridge] detached from \(sessionName) · press Return to reattach, ⌘W to close\u{1b}[0m\r\n")
+    }
+
+    func markEnded() { state = .ended }
+
+    /// Ends the client only; the session stays for the next launch to reattach.
+    func detachForQuit() {
+        guard state == .running else { return }
+        state = .ended
+        terminal.terminate()
+    }
+
+    private func changed() { onChange?(self) }
+
+    // MARK: LocalProcessTerminalViewDelegate
+
+    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+
+    func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
+        paneTitle = Zellij.paneTitle(fromTerminalTitle: title)
+    }
+
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+
+    func processTerminated(source: TerminalView, exitCode: Int32?) {
+        guard state == .running else { return }
+        onClientExit?(self)
+    }
+
+    func processFailedToStart(source: TerminalView, error: LocalProcessError) {
+        Log.info("zellij for \(sessionName) failed to start: \(error)")
+        state = .ended
+    }
+}
+
+/// How every terminal looks: Dracula, the user's font, Option as Meta for zellij's Alt keys.
+struct TerminalStyle {
+    let font: NSFont
+
+    static func load(config: BridgeConfig) -> TerminalStyle {
+        let size = CGFloat(config.fontSize ?? 15)
+        let candidates = [config.fontName, "PTMono-Regular", "SFMono-Regular", "Menlo-Regular"].compactMap { $0 }
+        let font = candidates.lazy.compactMap { NSFont(name: $0, size: size) }.first
+            ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        return TerminalStyle(font: font)
+    }
+
+    @MainActor
+    func apply(to view: LocalProcessTerminalView) {
+        view.font = font
+        view.nativeBackgroundColor = Theme.background
+        view.nativeForegroundColor = Theme.foreground
+        view.caretColor = Theme.foreground
+        view.selectedTextBackgroundColor = Theme.currentLine
+        view.optionAsMetaKey = true
+        view.installColors(Theme.ansi.map { hex in
+            Color(
+                red: UInt16((hex >> 16) & 0xff) * 257,
+                green: UInt16((hex >> 8) & 0xff) * 257,
+                blue: UInt16(hex & 0xff) * 257
+            )
+        })
+    }
+}

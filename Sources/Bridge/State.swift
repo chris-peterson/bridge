@@ -1,0 +1,169 @@
+import Foundation
+
+/// What Bridge restores on launch: every workspace, open or hibernated, and its tabs. Written on
+/// every change, so a crash restores too; ⌘Q's hibernate stamps it, its discard deletes it.
+struct AppState: Equatable {
+    struct Tab: Equatable {
+        var id: String
+        var session: String
+        var customTitle: String?
+        /// What the tab last showed, so it reads right before its session answers.
+        var lastTitle: String?
+        var lastSubtitle: String?
+    }
+
+    struct Workspace: Equatable {
+        var id: String
+        var name: String
+        /// False once its window closed with Hibernate: its sessions run on, detached, and the
+        /// Workspace menu reopens it.
+        var isOpen = true
+        var selectedIndex = 0
+        var sidebarPinned = true
+        var sidebarWidth: Double = 248
+        /// The window's frame, as `NSWindow.frameDescriptor` writes it.
+        var frame: String?
+        var tabs: [Tab] = []
+    }
+
+    var hibernatedAt: Date?
+    var workspaces: [Workspace] = []
+}
+
+/// `state.kdl`: AppState as KDL.
+///
+///     version 1
+///     hibernated "2026-12-15T18:54:18Z"
+///     workspace "Clients" id="k3m9qa" open=true selected=1 {
+///         window "100 100 1280 820 0 0 3840 2130"
+///         sidebar pinned=true width=248
+///         tab "abc234" session="bridge-abc234" title="logs" last-title="bridge"
+///     }
+enum StateFile {
+    static let version = 1
+    static let header = ["Bridge's workspaces and tabs. Bridge rewrites this file on every change."]
+
+    static func encode(_ state: AppState) -> String {
+        var nodes = [KDLNode("version", [.number(Double(version))])]
+        if let date = state.hibernatedAt {
+            nodes.append(KDLNode("hibernated", [.string(iso8601.string(from: date))]))
+        }
+        for workspace in state.workspaces {
+            var children: [KDLNode] = []
+            if let frame = workspace.frame { children.append(KDLNode("window", [.string(frame)])) }
+            children.append(KDLNode("sidebar", properties: [
+                KDLProperty(key: "pinned", value: .bool(workspace.sidebarPinned)),
+                KDLProperty(key: "width", value: .number(workspace.sidebarWidth)),
+            ]))
+            for tab in workspace.tabs {
+                var properties = [KDLProperty(key: "session", value: .string(tab.session))]
+                if let title = tab.customTitle { properties.append(KDLProperty(key: "title", value: .string(title))) }
+                if let title = tab.lastTitle, !title.isEmpty { properties.append(KDLProperty(key: "last-title", value: .string(title))) }
+                if let subtitle = tab.lastSubtitle, !subtitle.isEmpty { properties.append(KDLProperty(key: "last-subtitle", value: .string(subtitle))) }
+                children.append(KDLNode("tab", [.string(tab.id)], properties: properties))
+            }
+            nodes.append(KDLNode("workspace", [.string(workspace.name)], properties: [
+                KDLProperty(key: "id", value: .string(workspace.id)),
+                KDLProperty(key: "open", value: .bool(workspace.isOpen)),
+                KDLProperty(key: "selected", value: .number(Double(workspace.selectedIndex))),
+            ], children: children))
+        }
+        return KDL.serialize(nodes, header: header)
+    }
+
+    static func decode(_ text: String) throws -> AppState {
+        var state = AppState()
+        for node in try KDL.parse(text) {
+            switch node.name {
+            case "hibernated":
+                state.hibernatedAt = node.arguments.first?.string.flatMap { iso8601.date(from: $0) }
+            case "workspace":
+                guard let id = node["id"]?.string else { continue }
+                var workspace = AppState.Workspace(id: id, name: node.arguments.first?.string ?? "Workspace")
+                workspace.isOpen = node["open"]?.bool ?? true
+                workspace.selectedIndex = Int(node["selected"]?.number ?? 0)
+                workspace.frame = node.child("window")?.arguments.first?.string
+                if let sidebar = node.child("sidebar") {
+                    workspace.sidebarPinned = sidebar["pinned"]?.bool ?? true
+                    workspace.sidebarWidth = sidebar["width"]?.number ?? 248
+                }
+                workspace.tabs = node.children(named: "tab").compactMap { tab in
+                    guard let id = tab.arguments.first?.string, let session = tab["session"]?.string else { return nil }
+                    return AppState.Tab(
+                        id: id,
+                        session: session,
+                        customTitle: tab["title"]?.string,
+                        lastTitle: tab["last-title"]?.string,
+                        lastSubtitle: tab["last-subtitle"]?.string
+                    )
+                }
+                state.workspaces.append(workspace)
+            default:
+                continue
+            }
+        }
+        return state
+    }
+
+    static func load(from url: URL = Paths.state) -> AppState? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        do {
+            return try decode(text)
+        } catch {
+            Log.info("state.kdl unreadable, starting fresh: \(error)")
+            return nil
+        }
+    }
+
+    static func save(_ state: AppState, to url: URL = Paths.state) {
+        try? encode(state).write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    static func delete(at url: URL = Paths.state) {
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    private static let iso8601 = ISO8601DateFormatter()
+}
+
+/// `config.kdl`, the settings a person edits. Bridge writes it once, commented out, so the
+/// Settings menu item has something to open.
+struct BridgeConfig: Equatable {
+    var fontName: String?
+    var fontSize: Double?
+
+    static let template = """
+        // Bridge settings. Bridge applies a change when you save this file.
+
+        // The terminal's font, by PostScript name, and its size in points.
+        // font "PTMono-Regular" size=15
+
+        """
+
+    static func parse(_ text: String) throws -> BridgeConfig {
+        var config = BridgeConfig()
+        for node in try KDL.parse(text) where node.name == "font" {
+            config.fontName = node.arguments.first?.string ?? config.fontName
+            config.fontSize = node["size"]?.number ?? config.fontSize
+        }
+        return config
+    }
+
+    static func load(from url: URL = Paths.config) -> BridgeConfig {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return BridgeConfig() }
+        do {
+            return try parse(text)
+        } catch {
+            Log.info("config.kdl unreadable, using defaults: \(error)")
+            return BridgeConfig()
+        }
+    }
+
+    /// The settings file, written from the template first if there is none.
+    static func ensureFile(at url: URL = Paths.config) -> URL {
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try? template.write(to: url, atomically: true, encoding: .utf8)
+        }
+        return url
+    }
+}

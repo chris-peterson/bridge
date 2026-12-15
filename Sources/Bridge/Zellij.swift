@@ -1,0 +1,206 @@
+import Foundation
+
+struct ZellijSessionInfo: Equatable {
+    let name: String
+    /// Ended, but serialized: attaching resurrects it.
+    let exited: Bool
+}
+
+/// Every Bridge tab is one zellij session named `bridge-<id>`, so a tab survives Bridge
+/// quitting exactly as a zellij session survives its client detaching.
+struct Zellij {
+    static let sessionPrefix = Channel.current.sessionPrefix
+    static let idAlphabet = Set("abcdefghijkmnpqrstuvwxyz23456789")
+    static let idLength = 6
+
+    let binary: String
+    let environment: [String: String]
+
+    static func sessionName(forTab id: String) -> String { sessionPrefix + id }
+
+    static func newTabID() -> String {
+        let alphabet = Array(idAlphabet)
+        return String((0..<idLength).map { _ in alphabet[Int.random(in: 0..<alphabet.count)] })
+    }
+
+    /// True for a session this Bridge made: its prefix and a tab id, nothing more, so Bridge
+    /// never adopts or discards Bridge Dev's `bridge-dev-<id>` sessions, nor Dev Bridge's.
+    static func isOwnSession(_ name: String, prefix: String = sessionPrefix) -> Bool {
+        guard name.hasPrefix(prefix) else { return false }
+        let id = name.dropFirst(prefix.count)
+        return id.count == idLength && id.allSatisfy(idAlphabet.contains)
+    }
+
+    /// Attach, resurrect, or create, whichever the session needs. `on_force_close detach`
+    /// pins what a client that is killed does (Bridge quitting is one), whatever the user's
+    /// config says: the session lives on. A new session starts with zellij's bars hidden:
+    /// the sidebar already names the tab, and zellij still shows a mode's keys in a corner
+    /// while that mode is on. Bridge offers no way to show them again: in zellij 0.47 a tab
+    /// with split panes, resized while its bars are hidden, puts them back in the wrong place.
+    static func attachArguments(session: String) -> [String] {
+        [
+            "attach", "--create", session,
+            "options",
+            "--on-force-close", "detach",
+            "--bars-hidden-on-start", "all",
+            "--hidden-bars-notification", "false",
+        ]
+    }
+
+    enum SplitDirection: String {
+        case right, down
+    }
+
+    /// Splits the focused pane of the session's active tab.
+    func split(session: String, direction: SplitDirection, cwd: String?) {
+        var arguments = ["--session", session, "action", "new-pane", "--direction", direction.rawValue]
+        if let cwd { arguments += ["--cwd", cwd] }
+        run(arguments)
+    }
+
+    /// The environment a tab's client runs with. zellij's server inherits it when this client
+    /// starts the session, and every pane inherits the server's, so `BRIDGE_TAB_ID` is how a
+    /// process in a pane (a Claude Code session beacon tracks) is traced back to its tab.
+    func clientEnvironment(tabID: String) -> [String] {
+        var env = environment
+        env["TERM"] = "xterm-256color"
+        env["COLORTERM"] = "truecolor"
+        env["TERM_PROGRAM"] = "Bridge"
+        env["BRIDGE_TAB_ID"] = tabID
+        return env.map { "\($0.key)=\($0.value)" }.sorted()
+    }
+
+    @discardableResult
+    func run(_ arguments: [String], timeout: TimeInterval = 10) -> (status: Int32, output: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = arguments
+        process.environment = environment
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            Log.info("zellij \(arguments.joined(separator: " ")) did not start: \(error)")
+            return (-1, "")
+        }
+        var data = Data()
+        let reader = DispatchQueue(label: "bridge.zellij.read")
+        let done = DispatchSemaphore(value: 0)
+        reader.async {
+            data = pipe.fileHandleForReading.readDataToEndOfFile()
+            done.signal()
+        }
+        let deadline = Date().addingTimeInterval(timeout)
+        while process.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        if process.isRunning {
+            process.terminate()
+            Log.info("zellij \(arguments.joined(separator: " ")) timed out")
+        }
+        _ = done.wait(timeout: .now() + 1)
+        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    func listSessions() -> [ZellijSessionInfo] {
+        let result = run(["list-sessions", "--no-formatting"])
+        return Self.parseSessions(result.output)
+    }
+
+    /// Kills the session if it is running and forgets its resurrection data.
+    func deleteSession(_ name: String) {
+        run(["delete-session", "--force", name])
+    }
+
+    static func parseSessions(_ output: String) -> [ZellijSessionInfo] {
+        output.split(whereSeparator: \.isNewline).compactMap { line in
+            let text = stripANSI(String(line)).trimmingCharacters(in: .whitespaces)
+            guard let name = text.split(separator: " ").first.map(String.init), !name.isEmpty,
+                  !text.hasPrefix("No active") else { return nil }
+            return ZellijSessionInfo(name: name, exited: text.contains("EXITED"))
+        }
+    }
+
+    static func stripANSI(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{1b}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
+    }
+
+    /// zellij titles the outer terminal "Zellij (<session>) - <pane title>"; the session name
+    /// is Bridge's own bookkeeping, so only the pane title is worth showing.
+    /// zellij 0.47 writes "<session> | <pane title>", older releases "Zellij (<session>) - <title>".
+    static func paneTitle(fromTerminalTitle title: String) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespaces)
+        for pattern in [#"^Zellij \([^)]*\)( - )?"#, #"^bridge-(dev-)?[a-z0-9]+( \| )?"#] {
+            if let match = trimmed.range(of: pattern, options: .regularExpression) {
+                return String(trimmed[match.upperBound...]).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return trimmed
+    }
+}
+
+/// What a tab with no beacon session shows: its focused pane's directory and command.
+struct PaneInfo: Equatable {
+    var cwd: String?
+    var title: String
+    var command: String?
+
+    static let shells: Set<String> = ["zsh", "-zsh", "bash", "-bash", "fish", "-fish", "sh", "nu", "login"]
+
+    /// The directory's name, the way a terminal tab usually reads.
+    var headline: String? {
+        guard let cwd, !cwd.isEmpty else { return title.isEmpty ? nil : title }
+        if cwd == FileManager.default.homeDirectoryForCurrentUser.path { return "~" }
+        return (cwd as NSString).lastPathComponent
+    }
+
+    /// A running program, or else the whole path.
+    var detail: String {
+        if let command, !command.isEmpty, !Self.shells.contains((command as NSString).lastPathComponent) {
+            return command
+        }
+        guard let cwd else { return "" }
+        let path = (cwd as NSString).abbreviatingWithTildeInPath
+        return path == headline ? "" : path
+    }
+}
+
+extension Zellij {
+    func focusedPane(session: String) -> PaneInfo? {
+        let clients = run(["--session", session, "action", "list-clients"], timeout: 3)
+        let panes = run(["--session", session, "action", "list-panes", "--all", "--json"], timeout: 3)
+        guard panes.status == 0 else { return nil }
+        return Self.focusedPane(json: panes.output, preferring: Self.clientPaneID(clients.output))
+    }
+
+    /// The first client's pane from `list-clients`, e.g. `terminal_3` → 3.
+    static func clientPaneID(_ output: String) -> Int? {
+        for line in output.split(whereSeparator: \.isNewline).dropFirst() {
+            let columns = line.split(separator: " ", omittingEmptySubsequences: true)
+            guard columns.count >= 2, columns[1].hasPrefix("terminal_") else { continue }
+            return Int(columns[1].dropFirst("terminal_".count))
+        }
+        return nil
+    }
+
+    static func focusedPane(json: String, preferring id: Int?) -> PaneInfo? {
+        guard let data = json.data(using: .utf8),
+              let panes = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+        let terminals = panes.filter { ($0["is_plugin"] as? Bool) == false }
+        let pane = terminals.first { id != nil && ($0["id"] as? Int) == id }
+            ?? terminals.first { ($0["is_focused"] as? Bool) == true && ($0["is_suppressed"] as? Bool) != true }
+            ?? terminals.first
+        guard let pane else { return nil }
+        let state = pane["command_state"] as? [String: Any]
+        let reported = (state?["cwd"] as? [String: Any])?["path"] as? String
+        let command = (pane["pane_command"] as? String) ?? (pane["terminal_command"] as? String)
+        return PaneInfo(
+            cwd: reported ?? (pane["pane_cwd"] as? String),
+            title: (pane["title"] as? String) ?? "",
+            command: command
+        )
+    }
+}

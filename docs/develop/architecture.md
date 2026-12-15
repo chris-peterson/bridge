@@ -1,0 +1,91 @@
+# Architecture
+
+Bridge is a thin native shell around tools that already do the hard parts.
+zellij owns sessions, panes, and resurrection; beacon owns what each agent
+session is doing; the bridge.ai plugins own the events. Bridge's own job is the
+part none of them can do from inside a terminal: holding many sessions in view
+at once, in windows, with their state painted where you can see it. Why each
+piece is the way it is lives in [Decisions](decisions.md); the requirements are
+in [the spec](/SPEC.md).
+
+## The pieces
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+    Beacon[("beacon state")] -.->|read| Delegate
+    Delegate["App"] --> Window["Workspace window"]
+    Window --> Tab["Tab"]
+    Window --> Panel["Side panel"]
+    Tab --> Term["SwiftTerm view"]
+    Term -->|pty| Zellij["zellij session"]
+    Records[("agent records")] -.->|read| Panel
+    Rig[("rig relay")] -.->|planned| Panel
+```
+
+| Piece | Code | What it does |
+|:---|:---|:---|
+| App | `AppDelegate.swift`, `main.swift` | Owns the workspaces: opens a window per open one, keeps the hibernated ones, asks Hibernate or Discard, builds the menus, the Dock menu, and the badge. One copy runs at a time |
+| Workspace window | `WorkspaceWindowController.swift` | One workspace: lays out the sidebar, the terminal card, and the side panel; handles the keys; creates, closes, and splits tabs |
+| Sidebar | `SidebarView.swift`, `TabCardView.swift` | The stacked tabs, the rail while hidden, drag to reorder, the header buttons |
+| Tab | `TabSession.swift`, `TabStore.swift` | One tab: its terminal view and the zellij client running in it, and its state (running, detached, ended) |
+| Terminal | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | Runs the zellij client behind a pseudo-terminal and draws it. Nothing outside `TabSession` touches it |
+| zellij | `Zellij.swift`, `scripts/build-zellij.sh` | The CLI Bridge drives: attach, list, delete, split, and the pane probe. The binary is built from your checkout and bundled |
+| beacon | `Beacon.swift`, `ProcessInspector.swift` | Watches beacon's state folder and works out which tab each Claude Code session runs in |
+| Events | `Events.swift` | Reads events and the hooks that replied from agent records, the events spec's registry, and each session's beacon name |
+| Side panel | `SidePanel.swift`, `SidePanelPage.swift` | The events and settings pages, in a web view, talking to the app through messages |
+| State and settings | `State.swift`, `KDL.swift`, `Settings.swift` | `state.kdl` and `config.kdl`, the KDL reader and writer, and applying a saved settings change |
+| Channel | `Environment.swift`, `scripts/bundle.sh` | Release or dev: the app's name, state folder, and session prefix |
+
+## How a tab runs
+
+A tab is a zellij client, not a shell. `TabSession` starts
+`zellij attach --create <session>` in a SwiftTerm view with the user's login
+environment and the tab's `BRIDGE_TAB_ID`. The zellij server that client
+starts, and so every pane in the session, inherits that id. Closing Bridge ends
+the clients; the servers, and everything running in their panes, keep going.
+Hibernate is exactly that, done on purpose, and restoring is attaching again.
+
+## How a tab finds its agent session
+
+beacon writes each Claude Code session's terminal device and its last render
+into its state folder. Bridge looks for the `claude` process on each recorded
+terminal and reads `BRIDGE_TAB_ID` out of that process's environment. That ties
+the session to its tab without beacon knowing Bridge exists, and without Bridge
+writing anything beacon reads.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart LR
+    TTY[("tty record")] --> Proc["claude process"]
+    Proc --> Env["BRIDGE_TAB_ID"]
+    Env --> TabRow["Tab"]
+    Resolved[("resolved render")] --> TabRow
+```
+
+## How an event reaches the panel
+
+A plugin prints an event line from a tool call. Today Bridge finds it by
+reading Claude Code's transcripts as they grow, along with the hooks that
+answered the same tool call. That is about to change: rig, already loaded in
+every session of every tool Bridge cares about, will relay each event to one
+file the moment the tool call finishes, and Bridge will read only that file.
+The transcripts become something Bridge opens for one event when you open its
+page. [Decisions](decisions.md#events-come-from-rig-not-from-transcript-folders)
+has the reasoning.
+
+## Two channels
+
+The release build ("Bridge") and the dev build ("Bridge Dev") are separate apps
+with their own bundle ids, Dock icons, state folders, and session prefixes
+(`bridge-` and `bridge-dev-`). Each only adopts, ends, or restores sessions with
+its own prefix, so trying a change in Bridge Dev can't touch the tabs you're
+working in. Only Bridge Dev answers the debug hook, a distributed notification
+that drives and photographs its front window for checking layout from a
+script.

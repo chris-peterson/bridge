@@ -1,0 +1,519 @@
+# Bridge: Specification
+
+Bridge is a native macOS terminal for zellij. Each tab is its own zellij session,
+tabs are grouped into workspaces with one window each, and each tab is painted
+with the beacon state of the AI coding sessions running in it. A side panel
+streams the bridge.ai events those sessions announce.
+
+Requirements use [EARS syntax](https://alistairmavin.com/ears). Each is one of:
+Ubiquitous (`The <system> shall …`), State-Driven (`While …`), Event-Driven
+(`When …`), Optional (`Where …`), or Unwanted Behaviour (`If … then …`).
+
+Each requirement is its own heading carrying a stable ID (`XX-NN`), one level
+below its category's heading, so every requirement has a linkable anchor
+(`SPEC.md#xx-nn`). Lettered decompositions (`XX-NNa`) each count as one.
+
+## Concepts
+
+- **Workspace**: a named set of tabs, shown in one window. A workspace is open
+  (its window shows) or hibernated (its window is closed and its sessions keep
+  running).
+- **Tab**: one zellij session, named with the channel's session prefix and a
+  six-character id, shown as a row in the sidebar.
+- **Hibernate / Discard**: the two ways to close a workspace or quit. Hibernate
+  detaches every client and leaves the sessions running for Bridge to reattach;
+  Discard ends the sessions.
+- **Channel**: the release build ("Bridge") or the dev build ("Bridge Dev").
+  Each has its own bundle id, Dock icon, state folder, and session prefix
+  (`bridge-` or `bridge-dev-`), so the two never touch each other's tabs.
+- **State folder**: `~/Library/Application Support/<app name>/`, holding
+  `state.kdl`, `config.kdl`, `bridge.log`, and caches.
+- **Agent session**: a Claude Code, Codex, or Grok Build session running in a
+  tab's pane. Each tool is named by rig's slug: `claude`, `codex`, `grok`.
+- **beacon state**: beacon's record of an agent session (project, task, and
+  idle, working, or blocked) in beacon's state directory. Bridge reads it and
+  never writes it.
+- **Event**: a bridge.ai announcement, one line of a tool's output:
+  `codes.bridgeai.<plugin>/<entity>.<event> <json>`, per the
+  [events spec](https://chris-peterson.github.io/claude-marketplace/spec/events.html).
+  The plugin is its publisher.
+- **Events spec registry**: the spec's published `events.json`, naming each
+  event's publisher, body fields, and listeners.
+- **Listener**: a plugin the registry says reacts to an event. Its reply is what
+  its hook left on record in the agent session.
+- **Relay file**: the file rig appends each event to as a tool call announces it
+  (`RIG-01`), which Bridge reads for live events.
+- **Required plugins**: the plugins Bridge is built to work with: rig, beacon,
+  and lookout. Others (anchor, sextant, mate, …) are adopted explicitly.
+
+## Requirements
+
+### `WORKSPACE`
+Workspaces and windows
+
+#### `WORKSPACE-01`
+The system shall show each open workspace in its own window, with its own
+sidebar of tabs.
+
+#### `WORKSPACE-02`
+When the user asks for a new workspace, the system shall open a window for a
+workspace named `Workspace <n>`, with `<n>` the lowest number no other workspace
+uses, holding one new tab.
+
+#### `WORKSPACE-03`
+When the user renames a workspace, by double-clicking its name in the sidebar or
+from the Workspace menu, the system shall show the new name in the window's
+title and its sidebar.
+
+#### `WORKSPACE-04`
+While more than one workspace exists, open or hibernated, the system shall show
+each workspace's name in its sidebar's header; while only one exists, the system
+shall show no name.
+
+#### `WORKSPACE-05`
+When the user closes a workspace's window, the system shall ask whether to
+hibernate or discard that workspace, with Cancel leaving it open.
+
+#### `WORKSPACE-06`
+When the user hibernates a workspace, the system shall close its window, detach
+its tabs' clients, leave its sessions running, and list it under Hibernated in
+the Workspace menu and the Dock menu.
+
+#### `WORKSPACE-07`
+When the user discards a workspace, the system shall end its tabs' sessions and
+forget the workspace.
+
+#### `WORKSPACE-08`
+When the user chooses a hibernated workspace, the system shall reopen its window
+with its tabs reattached in order and its selected tab selected.
+
+#### `WORKSPACE-09`
+When the last window closes, the system shall keep running.
+
+#### `WORKSPACE-10`
+When the user reopens the app with no window open, by clicking its Dock icon,
+the system shall reopen the most recently hibernated workspace, or open a new
+workspace when none is hibernated.
+
+#### `WORKSPACE-11`
+If the app is launched while a copy with the same bundle id is running, then the
+system shall bring the running copy forward and exit.
+
+#### `WORKSPACE-12`
+When a workspace's window opens, the system shall restore the frame, sidebar
+state, and sidebar width it last had, or cascade from the front window when it
+has none.
+
+#### `WORKSPACE-13`
+The system shall offer, in the Dock menu, the open workspaces (or, with only
+one, its tabs), the hibernated workspaces, New Tab, and New Workspace.
+
+### `TAB`
+Tabs and their sessions
+
+#### `TAB-01`
+The system shall run each tab as a zellij client attached to its own session,
+named with the channel's session prefix and six characters drawn from
+`abcdefghijkmnpqrstuvwxyz23456789`.
+
+#### `TAB-02`
+When the user opens a new tab, the system shall insert it after the selected tab
+and start it in the selected tab's focused pane's directory.
+
+#### `TAB-03`
+When the user closes a tab, the system shall ask to confirm, then end its
+session.
+
+#### `TAB-04`
+When the user renames a tab, the system shall show the name given in place of
+the pane's title until the name is cleared.
+
+#### `TAB-05`
+The system shall let the user reorder tabs by dragging them, and from a tab's
+Move Up and Move Down menu items.
+
+#### `TAB-06`
+Where a tab has no name of the user's and no beacon state, the system shall show
+its focused pane's title, with zellij's session prefix removed, and the pane's
+directory beneath it.
+
+#### `TAB-07`
+When a tab's client detaches while its session keeps running, the system shall
+show the tab as detached and reattach it when the user presses Return in it.
+
+#### `TAB-08`
+When zellij exits in a tab because its session ended, the system shall close the
+tab.
+
+#### `TAB-09`
+When the user splits the focused pane right or down, the system shall open a new
+zellij pane on that side of it, in the focused pane's directory.
+
+#### `TAB-10`
+The system shall offer, in a tab's context menu, Rename Tab…, Copy Session Name,
+Move Up, Move Down, and Close Tab.
+
+#### `TAB-11`
+The system shall send Option as Meta, so zellij's Alt bindings work.
+
+#### `TAB-12`
+While Bridge runs, the system shall ask zellij for the focused pane's directory
+of the selected tab and one other tab in turn, every three seconds.
+
+### `SIDEBAR`
+The stacked-tab sidebar
+
+#### `SIDEBAR-01`
+While the sidebar is pinned, the system shall show it beside the terminal,
+resizable by dragging its edge between 190 and 440 points wide.
+
+#### `SIDEBAR-02`
+While the sidebar is hidden, the system shall show a rail on the window's left
+edge with one tick per tab, each gray unless beacon reports its session working
+or blocked.
+
+#### `SIDEBAR-03`
+While the sidebar is hidden, when the pointer rests on the rail, the system shall
+slide the sidebar in over the terminal, and slide it away once the pointer
+leaves it.
+
+#### `SIDEBAR-04`
+When the user switches tabs from the keyboard while the sidebar is hidden, the
+system shall reveal the sidebar briefly, so the jump is visible.
+
+#### `SIDEBAR-05`
+While ⌘ is held, the system shall show each tab's shortcut on its row.
+
+#### `SIDEBAR-06`
+While the pointer is in the sidebar, or the sidebar has slid in, the system shall
+show a New tab row under the last tab; double-clicking empty sidebar space shall
+also open a tab.
+
+#### `SIDEBAR-07`
+The system shall place, beside the traffic lights, the sidebar button, the events
+button, and the settings button, keeping lit the button whose side panel page is
+showing.
+
+#### `SIDEBAR-08`
+The system shall draw the window as one flat surface with the terminal as a card
+on it, mark the selected tab with a faint wash, and use no color in the chrome
+other than beacon's.
+
+### `SHORTCUT`
+Keyboard shortcuts
+
+#### `SHORTCUT-01`
+When the user presses ⌘1 through ⌘9, the system shall select tabs 1 through 9;
+⇧⌘1 through ⇧⌘9 shall select tabs 10 through 18. Digits shall be matched by key
+code, so they work on layouts where Shift+1 types another character.
+
+#### `SHORTCUT-02`
+When the user presses ⌘↑ or ⌘↓, the system shall select the previous or next tab,
+wrapping at either end.
+
+#### `SHORTCUT-03`
+When the user presses ⌘T, the system shall open a new tab; ⌘W shall close the
+selected tab (TAB-03).
+
+#### `SHORTCUT-04`
+When the user presses ⌘D or ⇧⌘D, the system shall split the focused pane right
+or down (TAB-09).
+
+#### `SHORTCUT-05`
+When the user presses ⌃⌘S, the system shall pin or hide the sidebar.
+
+#### `SHORTCUT-06`
+When the user presses ⌘N, the system shall open a new workspace; ⇧⌘W shall close
+the front workspace (WORKSPACE-05).
+
+#### `SHORTCUT-07`
+When the user presses ⇧⌘E or ⌘,, the system shall show the events or settings
+page in the side panel, or close the panel when that page is already showing.
+
+#### `SHORTCUT-08`
+When the user presses ⌘Q, the system shall ask to hibernate or discard
+(HIBERNATE-01).
+
+#### `SHORTCUT-09`
+The system shall pass every key it doesn't bind to the selected tab, so zellij's
+own bindings work.
+
+### `HIBERNATE`
+Quit, close, and restore
+
+#### `HIBERNATE-01`
+When the user quits, the system shall ask whether to hibernate, the default, or
+discard.
+
+#### `HIBERNATE-02`
+When the user hibernates on quit, the system shall detach every client, leave
+every session running, and at the next launch reopen each workspace that was
+open, with its tabs reattached in order and the same tab selected.
+
+#### `HIBERNATE-03`
+When the user discards on quit, the system shall ask to confirm, then end every
+session of the channel, in every workspace (hibernated ones included), delete
+their resurrection data, and start the next launch with one new workspace.
+
+#### `HIBERNATE-04`
+When macOS logs out or shuts down, the system shall hibernate without asking.
+
+#### `HIBERNATE-05`
+The system shall save its state on every change, so that after a crash the next
+launch restores as after a hibernate.
+
+#### `HIBERNATE-06`
+When the system starts, it shall adopt each running session of its channel that
+no workspace claims as a tab in the front workspace.
+
+#### `HIBERNATE-07`
+The system shall end, adopt, or reattach only sessions named with its own
+channel's prefix and a valid id.
+
+### `STATE`
+What Bridge keeps on disk
+
+#### `STATE-01`
+The system shall keep its workspaces in `state.kdl` in the state folder, written
+in KDL v1: each workspace's name, id, open or hibernated, selected tab, window
+frame, and sidebar state and width, and each tab's id, session, name, and last
+title and subtitle.
+
+#### `STATE-02`
+The system shall read KDL v1, plus KDL v2's `#true`, `#false`, and `#null`, with
+comments, slashdash, line continuations, raw strings, escapes, type annotations,
+and hex, octal, and binary numbers.
+
+#### `STATE-03`
+If `state.kdl` doesn't read cleanly, then the system shall log why and start as a
+first launch.
+
+#### `STATE-04`
+The system shall write no property whose value is empty.
+
+### `SETTINGS`
+Settings
+
+#### `SETTINGS-01`
+The system shall read its settings from `config.kdl` in the state folder. The
+terminal font is `font "<PostScript name>" size=<points>`; without one, the
+system shall use PT Mono, then SF Mono, then Menlo, then the system monospaced
+font, at 15 points.
+
+#### `SETTINGS-02`
+When `config.kdl` changes, the system shall apply it to every tab within two
+seconds.
+
+#### `SETTINGS-03`
+If `config.kdl` doesn't read cleanly, then the system shall keep the settings it
+had and show the error, with its line, on the settings page.
+
+#### `SETTINGS-04`
+The system shall show a settings page in the side panel listing each setting,
+its value, and the line in `config.kdl` that set it (or Default), with an Edit
+config.kdl button and the file's path.
+
+#### `SETTINGS-05`
+When the user edits `config.kdl` and it doesn't exist, the system shall write it
+from a commented template first.
+
+#### `SETTINGS-06`
+When the user chooses Settings… with no window open, the system shall open
+`config.kdl` itself.
+
+### `ZELLIJ`
+The bundled zellij
+
+#### `ZELLIJ-01`
+The system shall bundle a zellij built from the user's checkout by
+`scripts/build-zellij.sh` into `.build/zellij-target`, never building inside the
+checkout.
+
+#### `ZELLIJ-02`
+The system shall run `$BRIDGE_ZELLIJ` when it names an executable, else the
+bundled zellij, else the first `zellij` on the login shell's PATH.
+
+#### `ZELLIJ-03`
+The system shall attach each tab with `attach --create <session> options
+--on-force-close detach --bars-hidden-on-start all --hidden-bars-notification
+false`, so the bars are hidden and a mode's keys show only while it's entered.
+
+#### `ZELLIJ-04`
+The system shall offer no control that shows zellij's bars, since zellij 0.47
+misplaces bars shown after a tab with split panes was resized.
+
+#### `ZELLIJ-05`
+The system shall start zellij with the user's login shell environment, without
+the variables that describe the shell that answered, and with the tab's
+`BRIDGE_TAB_ID`.
+
+#### `ZELLIJ-06`
+If no zellij is found, then the system shall say so in the window, naming
+`just zellij` and `BRIDGE_ZELLIJ`.
+
+### `BEACON`
+beacon on tabs
+
+#### `BEACON-01`
+The system shall read beacon's state from `$BEACON_DATA_DIR/state`, else
+`$XDG_STATE_HOME/beacon/state`, else `~/.local/state/beacon/state`, and never
+write to it.
+
+#### `BEACON-02`
+The system shall match a beacon session to a tab by the terminal beacon recorded
+for it (the newest record per terminal), the `claude` process on that terminal,
+and that process's `BRIDGE_TAB_ID`, or its `ZELLIJ_SESSION_NAME` where that is
+one of the channel's sessions.
+
+#### `BEACON-03`
+While a tab runs a beacon session, the system shall show beacon's lead glyph,
+project, and task on the tab, and a status dot in beacon's color for idle,
+working, or blocked.
+
+#### `BEACON-04`
+While a tab runs more than one beacon session, the system shall show the most
+urgent, the newest on a tie, and how many others there are.
+
+#### `BEACON-05`
+The system shall badge its Dock icon with the number of blocked tabs across the
+open workspaces.
+
+#### `BEACON-06`
+When a tab turns blocked while Bridge isn't the active app, the system shall
+request the user's attention.
+
+#### `BEACON-07`
+If beacon's state directory doesn't exist, then the system shall show pane titles
+on every tab.
+
+### `EVENTS`
+bridge.ai events
+
+#### `EVENTS-01`
+When the user turns on events, the system shall show a panel on the window's
+right listing events, newest first, grouped by day, each with its age.
+
+#### `EVENTS-02`
+The system shall treat as an event only a line that starts with
+`codes.bridgeai.<plugin>/<entity>.<event>` and carries either nothing more or one
+space and a JSON object.
+
+#### `EVENTS-03`
+The system shall show each event with its publisher in the publisher's color, its
+`<entity>.<event>`, its body syntax-highlighted, the beacon project and task of
+the session that announced it (with beacon's dot where that session runs in a
+Bridge tab), and each listener that replied or failed.
+
+#### `EVENTS-04`
+When the user types in the filter, the system shall list only the events whose
+key, project, task, branch, body, or replies hold every word typed.
+
+#### `EVENTS-05`
+When the user opens an event, the system shall show a page drawn as one line from
+the session that announced it, through the event, to each listener: the session's
+project, task, branch, folder, and the command that announced the event; each
+body field with the registry's description of it; and each listener with the
+registry's reason, its reply, the hook that replied, how long it took, and
+whether it failed.
+
+#### `EVENTS-06`
+Where the registry names a listener that left no reply, the system shall draw it
+dashed and say that it may have acted silently or not be installed.
+
+#### `EVENTS-07`
+When the user chooses Go to tab on an event's page, the system shall bring the
+tab's window forward and select the tab; for a session in no Bridge tab, the page
+shall offer Show transcript instead.
+
+#### `EVENTS-08`
+The system shall read the registry from the published `events.json`, cached in
+the state folder and fetched again when the cache is more than an hour old.
+
+#### `EVENTS-09`
+The system shall color each plugin the same wherever it appears, as publisher or
+listener.
+
+#### `EVENTS-10`
+When an event arrives while the list shows, the system shall highlight it
+briefly, unless the user has asked for reduced motion.
+
+#### `EVENTS-11`
+The system shall list the events of the last 24 hours, up to the newest 600.
+
+#### `EVENTS-12`
+The system shall take events live from rig's relay file (RIG-01), and shall not
+watch any agent tool's transcript folders.
+
+#### `EVENTS-13`
+The system shall label each event with the tool its session ran (`claude`,
+`codex`, or `grok`), in that tool's brand color as rig's `theme.yml` defines it:
+Claude `#d97757`, Codex `#8b93ff`, Grok `#ffffff`.
+
+#### `EVENTS-14`
+When the user opens an event, the system shall read that session's own record,
+and only that, for the replies: Claude Code's hook attachments for the tool call
+(the hooks that printed), Grok Build's hook runs after the call (every plugin
+hook, its status and time), and nothing for Codex until its record of hooks is
+known.
+
+#### `EVENTS-15`
+The system shall read Claude Code's records under `$CLAUDE_CONFIG_DIR/projects`,
+else `~/.claude/projects`; Codex's under `$CODEX_HOME/sessions`, else
+`~/.codex/sessions`; and Grok Build's under `$GROK_HOME/sessions`, else
+`~/.grok/sessions`.
+
+### `RIG`
+What Bridge needs from rig
+
+These are requirements on rig, the plugin Bridge relies on to make one hook work
+across Claude Code, Codex, and Grok Build. They belong in rig's own spec when
+built there; they're here because Bridge is measured against them.
+
+#### `RIG-01`
+When a tool call's output in a session of any tool rig supports holds an event
+line (EVENTS-02), rig shall append one record per event to its relay file,
+`~/.rig/events.jsonl`.
+
+#### `RIG-02`
+rig shall write each relay record as one JSON line carrying the time, the tool's
+slug, the session id, the working folder, the tool call's id, the session's
+record path, the event's key, and its body.
+
+#### `RIG-03`
+rig shall name the tool from `RIG_TOOL` in a session it launched, and from the
+hook's input in one it didn't.
+
+#### `RIG-04`
+When a tool call's output holds no `codes.bridgeai.`, rig's relay hook shall exit
+without reading further, and it shall never fail or block the tool call.
+
+#### `RIG-05`
+rig shall keep its relay file to the last seven days of events.
+
+### `BUILD`
+Builds and channels
+
+#### `BUILD-01`
+The system shall build `build/Bridge.app` with `scripts/bundle.sh`: the app, the
+bundled zellij, and the icon, with bundle id `codes.bridgeai.bridge`,
+`BridgeChannel` set to `release`, and an ad-hoc signature, so it runs and pins in
+the Dock.
+
+#### `BUILD-02`
+Where `scripts/bundle.sh` is given `--dev`, the system shall build
+`build/Bridge Dev.app` instead: bundle id `codes.bridgeai.bridge.dev`, named
+Bridge Dev, `BridgeChannel` set to `dev`, and an icon with a DEV band.
+
+#### `BUILD-03`
+The system shall take its channel from the app's `BridgeChannel`, treating a
+missing one as dev, and from it its app name, its state folder, and its session
+prefix.
+
+#### `BUILD-04`
+While running as Bridge Dev, the system shall answer the distributed notification
+`codes.bridgeai.bridge.dev.debug`, carrying an `action`, by driving and
+photographing its front window; the release build shall not listen.
+
+#### `BUILD-05`
+The system shall install the release build into `~/Applications` with
+`just install`, and build and open Bridge Dev with `just dev`.

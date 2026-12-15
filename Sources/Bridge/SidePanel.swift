@@ -1,0 +1,225 @@
+import AppKit
+import WebKit
+
+/// What the side panel needs from the app: sessions' names and tabs, and the settings.
+@MainActor
+protocol SidePanelHost: AnyObject {
+    func describeSessions(_ ids: Set<String>, completion: @escaping ([String: SessionInfo]) -> Void)
+    func showSession(_ id: String)
+    func editSettings()
+    var settingsSnapshot: SettingsSnapshot { get }
+}
+
+/// The settings page's content: each setting with its current value, and the file they live in.
+struct SettingsSnapshot: Encodable {
+    struct Row: Encodable {
+        var label: String
+        var value: String
+        /// The line in config.kdl that set it, or nil for the default.
+        var source: String?
+    }
+
+    var path: String
+    var rows: [Row]
+    var error: String?
+}
+
+/// The panel on the window's right: bridge.ai events as they're announced, an event's detail,
+/// or settings. One web view renders all three, so the event pages can be laid out like a
+/// document; it reports clicks back here.
+@MainActor
+final class SidePanel: NSView, WKNavigationDelegate {
+    enum Page: String {
+        case events, settings
+    }
+
+    static let defaultWidth: CGFloat = 392
+
+    weak var host: SidePanelHost?
+    var onClose: (() -> Void)?
+    private(set) var page: Page?
+    private let web: WKWebView
+    private var loaded = false
+    private var queued: [String] = []
+    private var token: UUID?
+    private var known: Set<String> = []
+    private var events: [String: BridgeEvent] = [:]
+
+    override init(frame: NSRect) {
+        let configuration = WKWebViewConfiguration()
+        let proxy = MessageProxy()
+        configuration.userContentController.add(proxy, name: "bridge")
+        web = WKWebView(frame: .zero, configuration: configuration)
+        super.init(frame: frame)
+        proxy.owner = self
+        web.navigationDelegate = self
+        web.setValue(false, forKey: "drawsBackground")
+        web.underPageBackgroundColor = Theme.chrome
+        web.autoresizingMask = [.width, .height]
+        web.frame = bounds
+        addSubview(web)
+        web.loadHTMLString(SidePanelPage.html, baseURL: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func show(_ page: Page) {
+        self.page = page
+        call("bridge.page", page.rawValue)
+        switch page {
+        case .events: startEvents()
+        case .settings: refreshSettings()
+        }
+    }
+
+    func stop() {
+        if let token { EventLog.shared.remove(token) }
+        token = nil
+    }
+
+    func refreshSettings() {
+        guard let snapshot = host?.settingsSnapshot else { return }
+        call("bridge.settings", snapshot)
+    }
+
+    /// Sessions change names and tabs between events; ask again for all of them.
+    func refreshSessions() {
+        describe(Set(events.values.map(\.sessionID)).union(events.values.flatMap { $0.responses.map(\.sessionID) }))
+    }
+
+    /// For the debug hook: opens the nth event's page, or goes back.
+    func debugOpen(_ index: Int?) {
+        web.evaluateJavaScript(index.map { "bridge.openIndex(\($0))" } ?? "bridge.back()")
+    }
+
+    private func startEvents() {
+        guard token == nil else { return }
+        EventSpec.load { [weak self] data in
+            guard let self, let json = String(data: data, encoding: .utf8) else { return }
+            self.run("bridge.spec(\(json))")
+        }
+        token = EventLog.shared.observe { [weak self] list in
+            self?.receive(list)
+        }
+    }
+
+    private func receive(_ list: [BridgeEvent]) {
+        events = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
+        call("bridge.events", list)
+        let sessions = Set(list.map(\.sessionID)).union(list.flatMap { $0.responses.map(\.sessionID) }).subtracting([""])
+        let fresh = sessions.subtracting(known)
+        if !fresh.isEmpty { describe(fresh) }
+    }
+
+    private func describe(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        known.formUnion(ids)
+        host?.describeSessions(ids) { [weak self] info in
+            self?.call("bridge.sessions", info)
+        }
+    }
+
+    // MARK: Bridge to the page
+
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        return encoder
+    }()
+
+    private func call<T: Encodable>(_ function: String, _ value: T) {
+        guard let data = try? Self.encoder.encode(value), let json = String(data: data, encoding: .utf8) else { return }
+        run("\(function)(\(json))")
+    }
+
+    private func run(_ script: String) {
+        if loaded {
+            web.evaluateJavaScript(script) { _, error in
+                if let error { Log.info("panel script failed: \(error.localizedDescription)") }
+            }
+        } else {
+            queued.append(script)
+        }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Log.info("panel page failed: \(error.localizedDescription)")
+    }
+
+    nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        Log.info("panel page's process ended; reloading")
+        MainActor.assumeIsolated {
+            loaded = false
+            webView.loadHTMLString(SidePanelPage.html, baseURL: nil)
+        }
+    }
+
+    /// For the debug hook: the page as drawn, to `url`. A capture of the window leaves web
+    /// content out, so the panel photographs itself.
+    func debugSnapshot(to url: URL) {
+        web.takeSnapshot(with: nil) { image, error in
+            guard let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                  let png = rep.representation(using: .png, properties: [:]) else {
+                Log.info("panel snapshot failed: \(error.map { "\($0)" } ?? "no image")")
+                return
+            }
+            try? png.write(to: url)
+            Log.info("panel snapshot: \(url.path)")
+        }
+    }
+
+    /// For the debug hook: runs a script in the page and logs what it returns.
+    func debugEvaluate(_ script: String) {
+        web.evaluateJavaScript(script) { result, error in
+            Log.info("panel js: \(result.map { "\($0)" } ?? "nil") \(error.map { "error \($0)" } ?? "")")
+        }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        MainActor.assumeIsolated {
+            loaded = true
+            Log.info("panel page loaded, \(queued.count) calls waiting")
+            let pending = queued
+            queued = []
+            pending.forEach(run)
+        }
+    }
+
+    fileprivate func received(_ body: Any) {
+        guard let message = body as? [String: Any], let type = message["type"] as? String else { return }
+        switch type {
+        case "close": onClose?()
+        case "showSession": (message["session"] as? String).map { host?.showSession($0) }
+        case "editSettings": host?.editSettings()
+        case "open":
+            if let string = message["url"] as? String, let url = URL(string: string), ["http", "https"].contains(url.scheme) {
+                NSWorkspace.shared.open(url)
+            }
+        case "reveal":
+            if let path = message["path"] as? String {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }
+        case "command":
+            guard let id = message["id"] as? String, let event = events[id] else { return }
+            EventLog.shared.command(for: event) { [weak self] command in
+                self?.call("bridge.command", ["id": id, "command": command ?? ""])
+            }
+        case "copy":
+            if let text = message["text"] as? String {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+        default: break
+        }
+    }
+}
+
+/// WKUserContentController keeps its handlers alive; this keeps the panel out of that.
+private final class MessageProxy: NSObject, WKScriptMessageHandler {
+    weak var owner: SidePanel?
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let body = message.body
+        MainActor.assumeIsolated { owner?.received(body) }
+    }
+}

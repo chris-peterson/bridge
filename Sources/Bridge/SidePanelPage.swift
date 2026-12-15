@@ -1,0 +1,485 @@
+/// The side panel's page. Each event's detail is drawn as the wire it travelled: down from the
+/// session that announced it, through the event and its body, out to each plugin that listens,
+/// solid where the plugin replied and dashed where it stayed silent.
+enum SidePanelPage {
+    static let html = #"""
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+:root {
+  --ground: #1e1f29;
+  --wash: rgba(255,255,255,.065);
+  --hover: rgba(255,255,255,.035);
+  --well: rgba(0,0,0,.18);
+  --hair: rgba(255,255,255,.07);
+  --text: #f8f8f2;
+  --text2: #a9adc1;
+  --text3: #6f7390;
+  --idle: #8b8fa0;
+  --working: #ffb86c;
+  --blocked: #ff5555;
+  --j-key: #8f9bd0;
+  --j-str: #e9f0a0;
+  --j-num: #bd93f9;
+  --j-lit: #ff79c6;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --sans: -apple-system, "SF Pro Text", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: var(--ground); color: var(--text);
+  font: 13px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none; cursor: default;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
+:focus-visible { outline: 2px solid rgba(139,233,253,.55); outline-offset: 1px; border-radius: 6px; }
+.mono { font-family: var(--mono); }
+
+/* Header: level with the traffic lights. */
+header {
+  height: 30px; margin-top: 3px; padding: 0 10px 0 16px;
+  display: flex; align-items: center; gap: 6px;
+}
+header h1 { font-size: 13px; font-weight: 600; margin: 0; color: var(--text2); letter-spacing: .01em; }
+header .grow { flex: 1; }
+.icon {
+  width: 26px; height: 22px; border-radius: 6px; color: var(--text3);
+  display: inline-grid; place-items: center;
+}
+.icon:hover { color: var(--text); background: var(--hover); }
+#back { display: none; align-items: center; gap: 2px; color: var(--text2); font-size: 13px; padding: 2px 8px 2px 2px; border-radius: 6px; margin-left: -6px; }
+#back:hover { color: var(--text); background: var(--hover); }
+body.detail #back { display: inline-flex; }
+body.detail header h1 { display: none; }
+
+.view { position: absolute; top: 36px; left: 0; right: 0; bottom: 0; overflow-y: auto; display: none; }
+body.page-events:not(.detail) #list, body.page-events.detail #detail, body.page-settings #settings { display: block; }
+.view::-webkit-scrollbar { width: 8px; }
+.view::-webkit-scrollbar-thumb { background: rgba(255,255,255,.08); border-radius: 4px; }
+
+/* Stream */
+#filter-wrap { padding: 4px 10px 6px; position: sticky; top: 0; background: var(--ground); z-index: 1; }
+#filter {
+  width: 100%; height: 28px; border-radius: 7px; border: 0; outline: 0;
+  background: rgba(255,255,255,.045); color: var(--text); padding: 0 10px;
+  font: 12.5px var(--sans); -webkit-user-select: text;
+}
+#filter::placeholder { color: var(--text3); }
+#filter:focus { background: rgba(255,255,255,.07); }
+.day { color: var(--text3); font-size: 11.5px; padding: 12px 18px 4px; }
+.ev {
+  display: block; width: calc(100% - 16px); margin: 0 8px; text-align: left;
+  padding: 8px 10px 9px; border-radius: 8px;
+}
+.ev:hover { background: var(--hover); }
+.ev.fresh { animation: arrive 1.6s ease-out; }
+@keyframes arrive { from { background: rgba(255,255,255,.11); } to { background: transparent; } }
+.row1 { display: flex; align-items: baseline; gap: 8px; }
+.key { font: 12.5px/1.4 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.key .pub { color: var(--hue); }
+.key .sep { color: var(--text3); }
+time { color: var(--text3); font-size: 11.5px; font-variant-numeric: tabular-nums; flex: none; }
+.origin { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; }
+.origin .task { color: var(--text3); overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--dot, var(--idle)); }
+.body {
+  margin-top: 5px; font: 11.5px/1.5 var(--mono); color: var(--text3);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.replies { margin-top: 5px; font-size: 11.5px; color: var(--text3); display: flex; gap: 10px; flex-wrap: wrap; }
+.replies span { display: inline-flex; align-items: center; gap: 5px; }
+.replies .who { color: var(--hue); }
+.replies .failed { color: var(--blocked); }
+.j-key { color: var(--j-key); }
+.j-str { color: var(--j-str); }
+.j-num { color: var(--j-num); }
+.j-lit { color: var(--j-lit); }
+.j-p { color: var(--text3); }
+.empty { color: var(--text3); padding: 28px 22px; font-size: 12.5px; max-width: 32em; }
+.empty strong { color: var(--text2); font-weight: 500; display: block; margin-bottom: 4px; }
+
+/* Detail */
+#detail { padding: 6px 18px 40px; -webkit-user-select: text; cursor: auto; }
+.title { font: 600 16px/1.35 var(--mono); margin: 4px 0 2px; word-break: break-all; }
+.title .pub { color: var(--hue); }
+.title .sep { color: var(--text3); font-weight: 400; }
+.fullkey { font: 11px var(--mono); color: var(--text3); }
+.fullkey:hover { color: var(--text2); }
+.when { color: var(--text2); font-size: 12.5px; margin: 10px 0 4px; max-width: 34em; }
+.stamp { color: var(--text3); font-size: 11.5px; }
+
+.wire { position: relative; margin-top: 18px; padding-left: 22px; }
+.wire::before {
+  content: ""; position: absolute; left: 6px; top: 10px; bottom: var(--tail, 14px);
+  width: 1.5px; background: rgba(255,255,255,.22);
+}
+.node { position: relative; padding-bottom: 18px; }
+.node::before {
+  content: ""; position: absolute; left: -21px; top: 5px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--ground); border: 1.5px solid var(--ring, var(--text3));
+}
+.node.event::before { background: var(--hue); border-color: var(--hue); }
+.node .head { display: flex; align-items: baseline; gap: 8px; }
+.node .name { font-weight: 600; font-size: 13px; }
+.node .name.mono { font-family: var(--mono); font-weight: 500; font-size: 12.5px; }
+.node .meta { color: var(--text3); font-size: 11.5px; }
+.node .sub { color: var(--text2); font-size: 12px; margin-top: 1px; }
+.node .grow { flex: 1; }
+.pill {
+  font-size: 11.5px; color: var(--text2); border-radius: 6px; padding: 2px 8px;
+  background: rgba(255,255,255,.055); white-space: nowrap;
+}
+.pill:hover { background: rgba(255,255,255,.1); color: var(--text); }
+pre.well {
+  margin: 8px 0 0; padding: 8px 10px; border-radius: 7px; background: var(--well);
+  font: 11.5px/1.55 var(--mono); color: var(--text2); white-space: pre-wrap; word-break: break-word;
+  max-height: 11.5em; overflow: hidden; position: relative;
+}
+pre.well.open { max-height: none; }
+pre.well.clipped:not(.open)::after {
+  content: "Show all"; position: absolute; right: 0; bottom: 0; left: 0; padding: 18px 10px 6px; text-align: right;
+  font: 11.5px var(--sans); color: var(--text2); background: linear-gradient(transparent, #1a1b24 60%);
+}
+.fields { margin-top: 8px; display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; row-gap: 7px; font-size: 12px; }
+.fields .f { font-family: var(--mono); color: var(--j-key); font-size: 11.5px; padding-top: 1px; }
+.fields .v { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+.fields .d { color: var(--text3); font-family: var(--sans); font-size: 11.5px; margin-top: 1px; word-break: normal; }
+.fields a { color: var(--j-str); text-decoration: none; }
+.fields a:hover { text-decoration: underline; }
+.listener.silent::before { border-style: dashed; }
+.listener .name { color: var(--hue); }
+.listener .why { color: var(--text3); font-size: 11.5px; margin-top: 3px; max-width: 34em; }
+.listener .failed { color: var(--blocked); }
+.listeners-note { color: var(--text3); font-size: 11.5px; margin: -6px 0 14px; }
+
+/* Settings */
+#settings { padding: 8px 18px 40px; }
+.setting { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.setting .label { color: var(--text2); }
+.setting .value { color: var(--text); text-align: right; }
+.setting .source { grid-column: 1 / -1; font: 11px var(--mono); color: var(--text3); }
+.note { color: var(--text3); font-size: 12px; margin: 14px 0; max-width: 32em; }
+.action {
+  font-size: 12.5px; padding: 5px 12px; border-radius: 7px; background: rgba(255,255,255,.08); color: var(--text);
+}
+.action:hover { background: rgba(255,255,255,.13); }
+.path { font: 11px var(--mono); color: var(--text3); margin-top: 10px; word-break: break-all; }
+.path:hover { color: var(--text2); }
+.problem { margin-top: 14px; padding: 9px 11px; border-radius: 7px; background: rgba(255,85,85,.09); color: #ffb3b3; font-size: 12px; }
+.problem .mono { font-size: 11.5px; }
+
+@media (prefers-reduced-motion: reduce) { .ev.fresh { animation: none; } }
+</style>
+</head>
+<body class="page-events">
+<header>
+  <button id="back" title="Back to events (Esc)">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+    Events
+  </button>
+  <h1 id="heading">Events</h1>
+  <span class="grow"></span>
+  <button class="icon" id="close" title="Close">
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+  </button>
+</header>
+<main class="view" id="list">
+  <div id="filter-wrap"><input id="filter" placeholder="Filter by plugin, event, project, or value" spellcheck="false"></div>
+  <div id="rows"></div>
+</main>
+<main class="view" id="detail"></main>
+<main class="view" id="settings"></main>
+<script>
+const post = m => window.webkit.messageHandlers.bridge.postMessage(m);
+const state = { events: [], sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Each plugin keeps one hue wherever it appears, as publisher or listener.
+const HUES = { anchor: "#8be9fd", tack: "#bd93f9", beacon: "#ff79c6", mate: "#50fa7b", masthead: "#f1fa8c", cleat: "#a4ffff", sextant: "#d6acff", shipyard: "#ffffa5" };
+const SPARE = ["#69ff94", "#ff92df", "#8be9fd", "#d6acff", "#f1fa8c", "#a4ffff"];
+function hue(plugin) {
+  if (!plugin) return "#a9adc1";
+  if (HUES[plugin]) return HUES[plugin];
+  let h = 0; for (const c of plugin) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return SPARE[h % SPARE.length];
+}
+
+function highlight(json, pretty) {
+  let text = json;
+  if (pretty) { try { text = JSON.stringify(JSON.parse(json), null, 2); } catch (e) {} }
+  const rx = /("(?:[^"\\]|\\.)*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b|([{}\[\],:])/g;
+  let out = "", last = 0, m;
+  while ((m = rx.exec(text))) {
+    out += esc(text.slice(last, m.index));
+    if (m[1]) out += m[2] ? `<span class="j-key">${esc(m[1])}</span><span class="j-p">${esc(m[2])}</span>` : `<span class="j-str">${esc(m[1])}</span>`;
+    else if (m[3]) out += `<span class="j-num">${m[3]}</span>`;
+    else if (m[4]) out += `<span class="j-lit">${m[4]}</span>`;
+    else out += `<span class="j-p">${esc(m[5])}</span>`;
+    last = rx.lastIndex;
+  }
+  return out + esc(text.slice(last));
+}
+
+function valueHTML(v) {
+  if (typeof v === "string") {
+    if (/^https?:\/\//.test(v)) return `<a href="#" data-url="${esc(v)}">${esc(v)}</a>`;
+    return `<span class="j-str">${esc(v)}</span>`;
+  }
+  if (typeof v === "number") return `<span class="j-num">${v}</span>`;
+  if (v === null || typeof v === "boolean") return `<span class="j-lit">${v}</span>`;
+  return highlight(JSON.stringify(v), false);
+}
+
+function ago(t) {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 45) return "now";
+  if (s < 3600) return Math.round(s / 60) + "m";
+  if (s < 86400) return Math.round(s / 3600) + "h";
+  return new Date(t).toLocaleDateString(undefined, { weekday: "short" });
+}
+function day(t) {
+  const d = new Date(t), today = new Date();
+  const start = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(today) - start(d)) / 86400000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+}
+function fullTime(t) {
+  return new Date(t).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
+}
+
+function tilde(path) {
+  if (!path) return "";
+  const m = path.match(/^\/Users\/[^/]+/);
+  return m ? "~" + path.slice(m[0].length) : path;
+}
+function basename(path) { return (path || "").split("/").filter(Boolean).pop() || ""; }
+
+function origin(ev) {
+  const s = state.sessions[ev.sessionID] || {};
+  return {
+    project: s.project || basename(ev.cwd) || "Session",
+    task: s.task || "",
+    color: s.color,
+    tab: s.tab ? { tab: s.tab, workspace: s.workspace } : null,
+  };
+}
+
+function specFor(key) { return state.spec?.events?.find(e => e.key === key) || null; }
+
+function hookName(command) {
+  const m = (command || "").match(/([\w.-]+\.(?:sh|py|js|ts|rb|mjs))\b/);
+  return m ? m[1] : (command || "hook").split(/\s+/)[0];
+}
+
+// Who a reply came from: the listener the spec says runs that hook, else the plugin the
+// hook's path names, else the name the reply signs itself with.
+// What a hook's outcome means, for any but plain success.
+const OUTCOMES = { non_blocking_error: "failed", blocking_error: "failed and blocked the call", cancelled: "cancelled", system_message: "warned" };
+
+function handles(sub, command) {
+  return (sub.handled_by || "").split(",").map(h => h.trim()).filter(Boolean).some(h => command.includes(h));
+}
+function responder(r, spec) {
+  for (const s of spec?.subscribers || []) if (handles(s, r.command)) return s.subscriber;
+  // A hook the spec lists under another event is still that plugin's.
+  for (const e of state.spec?.events || []) for (const s of e.subscribers || []) if (handles(s, r.command)) return s.subscriber;
+  let m = r.command.match(/plugins\/(?:cache|marketplaces)\/[^/]+\/([^/]+)\//) || r.command.match(/\/src\/[^/]+\/[^/]+\/([^/]+)\//);
+  if (m) return m[1];
+  m = (r.output || "").match(/^([a-z][a-z0-9-]+): /);
+  return m ? m[1] : null;
+}
+
+function listenersOf(ev) {
+  const spec = specFor(ev.key);
+  const map = new Map();
+  for (const s of spec?.subscribers || []) map.set(s.subscriber, { name: s.subscriber, reason: s.reason, handledBy: s.handled_by, declared: true, replies: [] });
+  for (const r of ev.responses || []) {
+    const who = responder(r, spec) || hookName(r.command);
+    if (!map.has(who)) map.set(who, { name: who, declared: false, replies: [] });
+    map.get(who).replies.push(r);
+  }
+  return [...map.values()];
+}
+
+function matches(ev) {
+  if (!state.filter) return true;
+  const o = origin(ev);
+  const hay = [ev.key, ev.name, ev.publisher, ev.body, o.project, o.task, ev.branch, ...(ev.responses || []).map(r => r.output)].join(" ").toLowerCase();
+  return state.filter.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+
+function renderList() {
+  const rows = $("rows");
+  const shown = state.events.filter(matches);
+  if (!state.events.length) {
+    rows.innerHTML = `<div class="empty"><strong>No events in the last day</strong>Plugins announce an event when something they did lands: a commit pushed, a change request opened, a session started. Each one shows here as it happens.</div>`;
+    return;
+  }
+  if (!shown.length) {
+    rows.innerHTML = `<div class="empty"><strong>Nothing matches “${esc(state.filter)}”</strong>Try a plugin name, like anchor, or part of an event, like pushed.</div>`;
+    return;
+  }
+  let html = "", lastDay = null;
+  for (const ev of shown) {
+    const d = day(ev.time);
+    if (d !== lastDay) { html += `<div class="day">${esc(d)}</div>`; lastDay = d; }
+    const o = origin(ev);
+    const fresh = state.seen && !state.seen.has(ev.id) ? " fresh" : "";
+    const replies = listenersOf(ev).filter(l => l.replies.length).map(l => {
+      const failed = l.replies.some(r => r.outcome.includes("error"));
+      return `<span style="--hue:${hue(l.name)}"><span class="who">${esc(l.name)}</span><span class="${failed ? "failed" : ""}">${failed ? "failed" : "replied"}</span></span>`;
+    }).join("");
+    html += `<button class="ev${fresh}" data-id="${esc(ev.id)}" style="--hue:${hue(ev.publisher)}">
+      <div class="row1"><span class="key"><span class="pub">${esc(ev.publisher)}</span><span class="sep">/</span>${esc(ev.name)}</span><time data-t="${ev.time}">${ago(ev.time)}</time></div>
+      <div class="origin">${o.tab ? `<span class="dot" style="--dot:var(--${o.color || "idle"})" title="Open in Bridge"></span>` : ""}<span>${esc(o.project)}</span><span class="task">${esc(o.task || ev.branch || "")}</span></div>
+      ${ev.body && ev.body !== "{}" ? `<div class="body">${highlight(ev.body, false)}</div>` : ""}
+      ${replies ? `<div class="replies">${replies}</div>` : ""}
+    </button>`;
+  }
+  rows.innerHTML = html;
+}
+
+function renderDetail() {
+  const ev = state.events.find(e => e.id === state.open);
+  const el = $("detail");
+  if (!ev) { el.innerHTML = `<div class="empty"><strong>This event is no longer listed</strong>Bridge keeps the last day of events.</div>`; return; }
+  const spec = specFor(ev.key);
+  const o = origin(ev);
+  const command = state.commands[ev.id];
+  let body = null; try { body = JSON.parse(ev.body); } catch (e) {}
+  const described = Object.fromEntries((spec?.fields || []).map(f => [f.name, f]));
+  const fieldNames = body && typeof body === "object" ? Object.keys(body) : [];
+
+  const listeners = listenersOf(ev);
+  const anySilent = listeners.some(l => !l.replies.length);
+
+  let html = `
+    <div class="title" style="--hue:${hue(ev.publisher)}"><span class="pub">${esc(ev.publisher)}</span><span class="sep">/</span>${esc(ev.name)}</div>
+    <button class="fullkey" data-copy="${esc(ev.key)}" title="Copy the key">${esc(ev.key)}</button>
+    ${spec?.when ? `<p class="when">When ${esc(spec.when)}</p>` : ""}
+    <div class="stamp">${esc(fullTime(ev.time))}</div>
+    <div class="wire">`;
+
+  // The session that announced it.
+  html += `<div class="node" style="--ring:var(--${o.color || "idle"})">
+      <div class="head"><span class="name">${esc(o.project)}</span><span class="grow"></span>
+        ${o.tab ? `<button class="pill" data-session="${esc(ev.sessionID)}">Go to tab</button>` : `<button class="pill" data-reveal="${esc(ev.transcript)}">Show transcript</button>`}</div>
+      ${o.task ? `<div class="sub">${esc(o.task)}</div>` : ""}
+      <div class="meta">${esc([ev.branch, tilde(ev.cwd)].filter(Boolean).join("  "))}${ev.subagent ? "  (subagent)" : ""}</div>
+      ${o.tab ? `<div class="meta">Tab “${esc(o.tab.tab)}”${o.tab.workspace ? ` in ${esc(o.tab.workspace)}` : ""}</div>` : `<div class="meta">Not open in Bridge</div>`}
+      ${command === undefined ? "" : command ? `<pre class="well">${esc(command)}</pre>` : ""}
+    </div>`;
+
+  // The event and what it carried.
+  html += `<div class="node event" style="--hue:${hue(ev.publisher)}">
+      <div class="head"><span class="name mono">${esc(ev.name)}</span><span class="meta">from ${esc(ev.publisher)}${spec?.emitted_by ? `, ${esc(spec.emitted_by)}` : ""}</span></div>`;
+  if (fieldNames.length) {
+    html += `<div class="fields">` + fieldNames.map(n => `
+        <div class="f">${esc(n)}</div>
+        <div class="v">${valueHTML(body[n])}${described[n]?.describe ? `<div class="d">${esc(described[n].describe)}</div>` : ""}</div>`).join("") + `</div>`;
+  } else if (!body) {
+    html += `<pre class="well">${highlight(ev.body, false)}</pre>`;
+  } else {
+    html += `<div class="meta">No body</div>`;
+  }
+  html += `</div>`;
+
+  // Who listens, and what each said back.
+  if (!listeners.length) {
+    html += `<div class="node" style="--ring:var(--text3)"><div class="sub">${state.spec ? "No plugin listens for this event." : "Bridge couldn’t load the events spec, so it can’t say who listens."}</div></div>`;
+  }
+  for (const l of listeners) {
+    const silent = !l.replies.length;
+    html += `<div class="node listener${silent ? " silent" : ""}" style="--hue:${hue(l.name)};--ring:${hue(l.name)}">
+      <div class="head"><span class="name">${esc(l.name)}</span><span class="meta">${silent ? "no reply recorded" : l.replies.map(r => `${esc(hookName(r.command))}${OUTCOMES[r.outcome] ? `, <span class="failed">${OUTCOMES[r.outcome]}</span>` : ""}${r.exitCode != null && r.exitCode !== 0 ? `, exit ${r.exitCode}` : ""}${r.durationMs != null ? `, ${r.durationMs} ms` : ""}`).join("; ")}</span></div>
+      ${l.replies.filter(r => r.output).map(r => `${r.sessionID && r.sessionID !== ev.sessionID ? `<div class="meta">in ${esc(origin({ sessionID: r.sessionID }).project)}</div>` : ""}<pre class="well">${esc(r.output)}</pre>`).join("")}
+      ${l.reason ? `<div class="why">${esc(l.reason.charAt(0).toUpperCase() + l.reason.slice(1))}</div>` : l.declared ? "" : `<div class="why">Not a listener the spec names.</div>`}
+    </div>`;
+  }
+  html += `</div>`;
+  if (anySilent) html += `<p class="listeners-note">A plugin that acts without printing anything leaves no reply, so a dashed line can mean it acted quietly, or isn’t installed in that session.</p>`;
+  el.innerHTML = html;
+  el.querySelectorAll("pre.well").forEach(p => { if (p.scrollHeight > p.clientHeight + 2) p.classList.add("clipped"); });
+}
+
+function render() {
+  document.body.className = `page-${state.page}${state.open && state.page === "events" ? " detail" : ""}`;
+  $("heading").textContent = state.page === "settings" ? "Settings" : "Events";
+  if (state.page === "events") { state.open ? renderDetail() : renderList(); }
+}
+
+function open(id) {
+  state.open = id;
+  if (!(id in state.commands)) post({ type: "command", id });
+  $("detail").scrollTop = 0;
+  render();
+}
+function back() {
+  const id = state.open;
+  state.open = null;
+  render();
+  const row = document.querySelector(`.ev[data-id="${CSS.escape(id || "")}"]`);
+  if (row) { row.scrollIntoView({ block: "nearest" }); row.focus({ preventScroll: true }); }
+}
+
+window.bridge = {
+  page(p) { state.page = p; if (p !== "events") state.open = null; render(); },
+  events(list) {
+    if (state.seen === null && list.length === 0) { state.events = list; render(); return; }
+    const before = state.seen;
+    state.events = list;
+    render();
+    state.seen = new Set(list.map(e => e.id));
+    if (before === null) document.querySelectorAll(".ev.fresh").forEach(e => e.classList.remove("fresh"));
+  },
+  sessions(map) { Object.assign(state.sessions, map); render(); },
+  spec(spec) { state.spec = spec; render(); },
+  command({ id, command }) { state.commands[id] = command; if (state.open === id) renderDetail(); },
+  settings(s) {
+    $("settings").innerHTML = `
+      ${s.rows.map(r => `<div class="setting"><div class="label">${esc(r.label)}</div><div class="value">${esc(r.value)}</div>
+        <div class="source">${r.source ? esc(r.source) : "Default"}</div></div>`).join("")}
+      <p class="note">Settings live in config.kdl. Bridge applies a change as soon as you save the file.</p>
+      <button class="action" data-edit>Edit config.kdl</button>
+      <div><button class="path" data-reveal="${esc(s.path)}" title="Show in Finder">${esc(tilde(s.path))}</button></div>
+      ${s.error ? `<div class="problem">config.kdl didn’t read cleanly, so Bridge kept the settings it had.<div class="mono">${esc(s.error)}</div></div>` : ""}`;
+  },
+  openIndex(n) { const ev = state.events.filter(matches)[n]; if (ev) open(ev.id); },
+  back,
+};
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("button, a, pre.well");
+  if (!t) return;
+  if (t.id === "close") return post({ type: "close" });
+  if (t.id === "back") return back();
+  if (t.classList.contains("ev")) return open(t.dataset.id);
+  if (t.dataset.session) return post({ type: "showSession", session: t.dataset.session });
+  if (t.dataset.reveal) return post({ type: "reveal", path: t.dataset.reveal });
+  if (t.dataset.url) { e.preventDefault(); return post({ type: "open", url: t.dataset.url }); }
+  if ("edit" in t.dataset) return post({ type: "editSettings" });
+  if (t.dataset.copy) {
+    post({ type: "copy", text: t.dataset.copy });
+    const was = t.textContent; t.textContent = "Copied"; setTimeout(() => (t.textContent = was), 1100);
+    return;
+  }
+  if (t.matches("pre.well.clipped")) t.classList.add("open");
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && state.open) { e.preventDefault(); back(); }
+});
+$("filter").addEventListener("input", e => { state.filter = e.target.value.trim(); renderList(); });
+setInterval(() => document.querySelectorAll("time[data-t]").forEach(t => (t.textContent = ago(+t.dataset.t))), 30000);
+render();
+</script>
+</body>
+</html>
+"""#
+}

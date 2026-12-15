@@ -1,0 +1,805 @@
+import AppKit
+import SwiftTerm
+
+/// The pinned sidebar's right edge: drag to resize.
+final class ResizeHandle: NSView {
+    var onDrag: ((CGFloat) -> Void)?
+    var onEnd: (() -> Void)?
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window, let superview else { return }
+        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            if next.type == .leftMouseUp { break }
+            onDrag?(superview.convert(next.locationInWindow, from: nil).x)
+        }
+        onEnd?()
+    }
+}
+
+/// The window's backdrop: it drags the window from the gutters around the terminal card.
+final class RootView: NSView {
+    var onLayout: (() -> Void)?
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func layout() {
+        super.layout()
+        onLayout?()
+    }
+}
+
+/// One workspace: a window with its own sidebar of tabs. Bridge runs one per open workspace,
+/// as VS Code runs one per folder.
+@MainActor
+final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
+    static let gutter: CGFloat = 8
+    static let railWidth: CGFloat = 12
+    static let floatingInset: CGFloat = 6
+    static let minimumSidebarWidth: CGFloat = 190
+    static let maximumSidebarWidth: CGFloat = 440
+
+    let workspaceID: String
+    var name: String {
+        didSet {
+            window?.title = name
+            if sidebar.workspaceName != nil { sidebar.workspaceName = name }
+            onNeedsSave?()
+        }
+    }
+    let store = TabStore()
+    private var style: TerminalStyle
+    private var zellij: Zellij?
+
+    private let root = RootView()
+    private let backdrop = NSView()
+    private let card = NSView()
+    private let sidebarHost = NSView()
+    private let sidebar = SidebarView(frame: .zero)
+    private let rail = RailView()
+    private let resizeHandle = ResizeHandle()
+    private var panel: SidePanel?
+    private var panelOpen = false
+    /// The side panel's events and settings pages ask the app about sessions and settings.
+    weak var panelHost: SidePanelHost?
+    private let toast = NSTextField(labelWithString: "")
+    private let placeholder = NSTextField(labelWithString: "Starting zellij…")
+
+    private(set) var pinned = true
+    private(set) var sidebarWidth: CGFloat = 248
+    private var revealed = false
+    private var commandHeld = false
+    private var revealTimer: Timer?
+    private var hideTimer: Timer?
+    private var keyMonitor: Any?
+    private var paneTimer: Timer?
+    private var paneCursor = 0
+    private let paneQueue = DispatchQueue(label: "bridge.panes", qos: .utility)
+
+    /// Called whenever something the state file records changes.
+    var onNeedsSave: (() -> Void)?
+    /// The window's close button: the app asks whether to hibernate or discard the workspace.
+    var onCloseRequest: ((WorkspaceWindowController) -> Void)?
+    /// Shortcuts that reach past this window: new and close workspace.
+    var onAppAction: ((TabAction, WorkspaceWindowController) -> Void)?
+
+    init(workspaceID: String, name: String, frame: String?, style: TerminalStyle) {
+        self.workspaceID = workspaceID
+        self.name = name
+        self.style = style
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.minSize = NSSize(width: 560, height: 360)
+        window.title = name
+        window.tabbingMode = .disallowed
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        super.init(window: window)
+        window.delegate = self
+        buildViews()
+        bindStore()
+        installKeyMonitor()
+        if let frame {
+            window.setFrame(from: frame)
+        } else if let front = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0 !== window }) {
+            window.setFrame(front.frame, display: false)
+            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: front.frame.minX, y: front.frame.maxY)))
+        } else {
+            window.center()
+        }
+    }
+
+    var stateEntry: AppState.Workspace {
+        AppState.Workspace(
+            id: workspaceID,
+            name: name,
+            selectedIndex: store.selectedIndex,
+            sidebarPinned: pinned,
+            sidebarWidth: Double(sidebarWidth),
+            frame: window?.frameDescriptor,
+            tabs: store.tabs.map(\.stateEntry)
+        )
+    }
+
+    /// Shows the workspace's name in the sidebar, which only matters once there are two.
+    func setNameShown(_ shown: Bool) {
+        sidebar.workspaceName = shown ? name : nil
+    }
+
+    /// Stops the timers and the key monitor before the window goes.
+    func teardown() {
+        paneTimer?.invalidate()
+        paneTimer = nil
+        hideTimer?.invalidate()
+        revealTimer?.invalidate()
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        panel?.stop()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    // MARK: Views
+
+    private func buildViews() {
+        guard let window else { return }
+        window.contentView = root
+        root.wantsLayer = true
+        root.onLayout = { [weak self] in self?.layoutRoot() }
+
+        backdrop.wantsLayer = true
+        backdrop.layer?.backgroundColor = Theme.chrome.cgColor
+        backdrop.autoresizingMask = [.width, .height]
+        root.addSubview(backdrop)
+
+        card.wantsLayer = true
+        card.layer?.backgroundColor = Theme.background.cgColor
+        card.layer?.cornerRadius = 10
+        card.layer?.cornerCurve = .continuous
+        card.layer?.masksToBounds = true
+        card.layer?.borderWidth = 1
+        card.layer?.borderColor = NSColor.white.withAlphaComponent(0.05).cgColor
+        root.addSubview(card)
+
+        placeholder.font = .systemFont(ofSize: 13)
+        placeholder.textColor = Theme.tertiaryText
+        placeholder.alignment = .center
+        card.addSubview(placeholder)
+
+        rail.onHover = { [weak self] inside in self?.railHover(inside) }
+        root.addSubview(rail)
+
+        sidebarHost.wantsLayer = true
+        sidebarHost.layer?.shadowColor = NSColor.black.cgColor
+        sidebarHost.layer?.shadowRadius = 18
+        sidebarHost.layer?.shadowOffset = CGSize(width: 4, height: -4)
+        sidebarHost.layer?.shadowOpacity = 0
+        sidebar.autoresizingMask = [.width, .height]
+        sidebarHost.addSubview(sidebar)
+        root.addSubview(sidebarHost)
+
+        resizeHandle.onDrag = { [weak self] x in
+            guard let self else { return }
+            self.sidebarWidth = min(max(Self.minimumSidebarWidth, x), Self.maximumSidebarWidth)
+            self.layoutRoot()
+        }
+        resizeHandle.onEnd = { [weak self] in self?.onNeedsSave?() }
+        root.addSubview(resizeHandle)
+
+        toast.font = .systemFont(ofSize: 12, weight: .medium)
+        toast.textColor = Theme.foreground
+        toast.alignment = .center
+        toast.wantsLayer = true
+        toast.drawsBackground = true
+        toast.backgroundColor = Theme.currentLine.withAlphaComponent(0.95)
+        toast.layer?.cornerRadius = 8
+        toast.alphaValue = 0
+        root.addSubview(toast)
+
+        sidebar.onSelect = { [weak self] index in self?.store.select(index) }
+        sidebar.onClose = { [weak self] index in self?.confirmClose(index: index) }
+        sidebar.onRename = { [weak self] index in self?.rename(index: index) }
+        sidebar.onMove = { [weak self] from, to in self?.store.move(from: from, to: to) }
+        sidebar.onNewTab = { [weak self] in self?.newTab() }
+        sidebar.onTogglePin = { [weak self] in self?.togglePinned() }
+        sidebar.onToggleEvents = { [weak self] in self?.togglePanel(.events) }
+        sidebar.onToggleSettings = { [weak self] in self?.togglePanel(.settings) }
+        sidebar.onCopySessionName = { [weak self] index in
+            guard let self, self.store.tabs.indices.contains(index) else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(self.store.tabs[index].sessionName, forType: .string)
+        }
+        sidebar.onHover = { [weak self] inside in self?.sidebarHover(inside) }
+        sidebar.onRenameWorkspace = { [weak self] in self?.renameWorkspace() }
+    }
+
+    private func layoutRoot() {
+        let full = root.bounds
+        let panelWidth = panelOpen ? min(SidePanel.defaultWidth, max(0, full.width - 420)) : 0
+        panel?.isHidden = !panelOpen
+        panel?.frame = NSRect(x: full.width - panelWidth, y: 0, width: panelWidth, height: full.height)
+        // Everything else lays out as if the window ended where the panel starts.
+        let bounds = NSRect(x: 0, y: 0, width: full.width - panelWidth, height: full.height)
+        let gutter = panelOpen ? 2 : Self.gutter
+        backdrop.frame = full
+        resizeHandle.isHidden = !pinned
+        if pinned {
+            rail.isHidden = true
+            sidebarHost.frame = NSRect(x: 0, y: 0, width: sidebarWidth, height: bounds.height)
+            resizeHandle.frame = NSRect(x: sidebarWidth - 3, y: 0, width: 7, height: bounds.height)
+            card.frame = NSRect(x: sidebarWidth, y: Self.gutter, width: bounds.width - sidebarWidth - gutter, height: bounds.height - Self.gutter * 2)
+        } else {
+            rail.isHidden = false
+            rail.frame = NSRect(x: 0, y: 0, width: Self.railWidth, height: bounds.height)
+            card.frame = NSRect(x: Self.railWidth, y: Self.gutter, width: bounds.width - Self.railWidth - gutter, height: bounds.height - Self.gutter * 2)
+            sidebarHost.frame = floatingSidebarFrame(revealed: revealed)
+        }
+        sidebar.frame = sidebarHost.bounds
+        let content = terminalFrame
+        for tab in store.tabs where tab.terminal.frame != content {
+            tab.terminal.frame = content
+        }
+        placeholder.frame = NSRect(x: 0, y: card.bounds.midY - 10, width: card.bounds.width, height: 20)
+        toast.frame = NSRect(x: card.frame.midX - toast.frame.width / 2, y: card.frame.minY + 44, width: toast.frame.width, height: 26)
+    }
+
+    private var terminalFrame: NSRect { card.bounds.insetBy(dx: 8, dy: 6) }
+
+    private func floatingSidebarFrame(revealed: Bool) -> NSRect {
+        let inset = Self.floatingInset
+        let x = revealed ? inset : -sidebarWidth - 24
+        return NSRect(x: x, y: inset, width: sidebarWidth, height: root.bounds.height - inset * 2)
+    }
+
+    // MARK: Store
+
+    private func bindStore() {
+        store.onStructureChange = { [weak self] in
+            self?.refreshSidebar()
+            self?.onNeedsSave?()
+        }
+        store.onSelectionChange = { [weak self] in
+            self?.showSelected()
+            self?.probePanes(selectedOnly: true)
+            self?.refreshSidebar()
+            self?.onNeedsSave?()
+        }
+        store.onTabChange = { [weak self] _ in
+            self?.refreshSidebar()
+            self?.onNeedsSave?()
+        }
+    }
+
+    private func refreshSidebar() {
+        let selected = store.selectedIndex
+        let models = store.tabs.enumerated().map { index, tab in
+            (id: tab.id, model: CardModel(
+                lead: tab.lead,
+                title: tab.title,
+                subtitle: tab.subtitle,
+                color: tab.beacon?.primary.color,
+                selected: index == selected,
+                hint: Shortcuts.hint(forIndex: index),
+                commandHeld: commandHeld,
+                extraSessions: max(0, (tab.beacon?.sessionCount ?? 1) - 1)
+            ))
+        }
+        sidebar.update(models: models)
+        rail.ticks = store.tabs.enumerated().map { index, tab in
+            RailView.Tick(color: tab.beacon?.primary.color, selected: index == selected)
+        }
+    }
+
+    private func showSelected() {
+        guard let window else { return }
+        let selected = store.selected
+        for tab in store.tabs {
+            tab.terminal.isHidden = tab !== selected
+        }
+        placeholder.isHidden = selected != nil && zellij != nil
+        if let selected {
+            window.makeFirstResponder(selected.terminal)
+            sidebar.scrollToCard(at: store.selectedIndex)
+        }
+    }
+
+    // MARK: Tabs
+
+    func setZellij(_ zellij: Zellij?) {
+        self.zellij = zellij
+        if zellij == nil {
+            placeholder.stringValue = "zellij not found: build it with `just zellij`, or set BRIDGE_ZELLIJ"
+            placeholder.textColor = BeaconColor.blocked.hue
+        }
+        placeholder.isHidden = zellij != nil && store.selected != nil
+        guard zellij != nil, paneTimer == nil else { return }
+        paneTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.probePanes() }
+        }
+    }
+
+    /// Each tick asks zellij about the selected tab and one other, round-robin: enough to keep
+    /// directories current without a process per tab every few seconds.
+    private func probePanes(selectedOnly: Bool = false) {
+        guard let zellij else { return }
+        var targets: [TabSession] = []
+        if let selected = store.selected { targets.append(selected) }
+        let others = store.tabs.filter { $0 !== store.selected }
+        if !selectedOnly, NSApp.isActive, !others.isEmpty {
+            paneCursor = (paneCursor + 1) % others.count
+            targets.append(others[paneCursor])
+        }
+        for tab in targets where tab.state != .ended {
+            let session = tab.sessionName
+            paneQueue.async {
+                let info = zellij.focusedPane(session: session)
+                DispatchQueue.main.async {
+                    if let info { tab.pane = info }
+                }
+            }
+        }
+    }
+
+    private func attach(_ tab: TabSession) {
+        tab.terminal.frame = terminalFrame
+        tab.terminal.autoresizingMask = []
+        tab.terminal.isHidden = true
+        card.addSubview(tab.terminal)
+        tab.onClientExit = { [weak self] tab in self?.clientExited(tab) }
+    }
+
+    func restore(_ entries: [AppState.Tab], selectedIndex: Int) {
+        for entry in entries {
+            let tab = TabSession(entry: entry, style: style)
+            attach(tab)
+            store.insert(tab, select: false)
+        }
+        store.select(min(max(0, selectedIndex), max(0, store.tabs.count - 1)), force: true)
+        // Stagger the clients so a long restore doesn't start every server at once.
+        for (offset, tab) in store.tabs.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(offset) * 0.08) { [weak self] in
+                guard let self, let zellij = self.zellij, tab.state == .pending else { return }
+                tab.start(with: zellij)
+            }
+        }
+    }
+
+    /// Adds tabs for live `bridge-*` sessions no tab claims, e.g. left by a crash.
+    func adopt(sessions: [String]) {
+        for name in sessions where store.tab(session: name) == nil {
+            let id = String(name.dropFirst(Zellij.sessionPrefix.count))
+            let tab = TabSession(id: id, sessionName: name, style: style)
+            attach(tab)
+            store.insert(tab, select: false)
+            if let zellij { tab.start(with: zellij) }
+        }
+    }
+
+    /// Opens beside the current tab, in the current tab's directory.
+    @discardableResult
+    func newTab(in startDirectory: String? = nil) -> TabSession? {
+        let directory = startDirectory ?? store.selected?.pane?.cwd
+        let id = Zellij.newTabID()
+        let tab = TabSession(id: id, sessionName: Zellij.sessionName(forTab: id), style: style)
+        attach(tab)
+        store.insert(tab, at: store.isEmpty ? 0 : store.selectedIndex + 1)
+        if let zellij { tab.start(with: zellij, in: directory) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.probePanes(selectedOnly: true) }
+        return tab
+    }
+
+    func confirmClose(index: Int? = nil) {
+        guard let window, let tab = index.map({ store.tabs[$0] }) ?? store.selected else { return }
+        let alert = NSAlert()
+        alert.messageText = "Close “\(tab.title)”?"
+        alert.informativeText = "This ends the zellij session \(tab.sessionName) and every process running in it."
+        alert.addButton(withTitle: "Close Tab").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            self?.close(tab)
+        }
+    }
+
+    private func close(_ tab: TabSession) {
+        tab.markEnded()
+        tab.terminal.terminate()
+        tab.terminal.removeFromSuperview()
+        store.remove(tab)
+        if let zellij {
+            DispatchQueue.global(qos: .utility).async { zellij.deleteSession(tab.sessionName) }
+        }
+        if store.isEmpty { newTab() }
+    }
+
+    /// The client left on its own: the user detached (the session lives) or quit zellij (it
+    /// ended). A quitting server lingers for a moment, so look twice before calling it detached.
+    private func clientExited(_ tab: TabSession) {
+        guard let zellij else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            func alive() -> Bool {
+                zellij.listSessions().contains { $0.name == tab.sessionName && !$0.exited }
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+            var detached = alive()
+            if detached {
+                Thread.sleep(forTimeInterval: 1.0)
+                detached = alive()
+            }
+            DispatchQueue.main.async {
+                guard let self, self.store.index(of: tab) != nil else { return }
+                if detached {
+                    tab.markDetached()
+                } else {
+                    self.close(tab)
+                }
+            }
+        }
+    }
+
+    private func reattach(_ tab: TabSession) {
+        guard let zellij, tab.state == .detached else { return }
+        tab.terminal.feed(text: "\u{1b}[2J\u{1b}[H")
+        tab.start(with: zellij)
+    }
+
+    func rename(index: Int? = nil) {
+        guard let window, let tab = index.map({ store.tabs[$0] }) ?? store.selected else { return }
+        let alert = NSAlert()
+        alert.messageText = "Rename Tab"
+        alert.informativeText = "Leave empty to show beacon's project, or the pane title."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = tab.customTitle ?? ""
+        field.placeholderString = tab.title
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            tab.customTitle = name.isEmpty ? nil : name
+        }
+    }
+
+    func renameWorkspace() {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Rename Workspace"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = name
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard response == .alertFirstButtonReturn, !name.isEmpty else { return }
+            self?.name = name
+        }
+    }
+
+    /// Ends every client so each session is left detached, waiting for the next launch.
+    func detachAll(then done: @escaping () -> Void) {
+        let running = store.tabs.filter { $0.state == .running }
+        running.forEach { $0.detachForQuit() }
+        // Give the clients a moment to tell their servers they are leaving.
+        let delay: UInt64 = running.isEmpty ? 0 : 350_000_000
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: delay)
+            done()
+        }
+    }
+
+    // MARK: Sidebar visibility
+
+    func setPinned(_ value: Bool, width: CGFloat? = nil) {
+        if let width { sidebarWidth = min(max(Self.minimumSidebarWidth, width), Self.maximumSidebarWidth) }
+        pinned = value
+        revealed = false
+        sidebar.floating = !value
+        sidebar.restingOffset = value ? .zero : NSPoint(x: Self.floatingInset, y: Self.floatingInset)
+        rail.alphaValue = 1
+        sidebarHost.layer?.shadowOpacity = 0
+        setTrafficLightsHidden(!value)
+        layoutRoot()
+        refreshSidebar()
+    }
+
+    func togglePinned() {
+        setPinned(!pinned)
+        onNeedsSave?()
+        if !pinned { showToast("Sidebar hidden: hover the left edge to reveal it") }
+    }
+
+    private func setTrafficLightsHidden(_ hidden: Bool) {
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window?.standardWindowButton(kind)?.isHidden = hidden
+        }
+    }
+
+    private func railHover(_ inside: Bool) {
+        guard !pinned else { return }
+        if inside {
+            hideTimer?.invalidate()
+            revealTimer?.invalidate()
+            revealTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reveal(true) }
+            }
+        } else if !revealed {
+            revealTimer?.invalidate()
+        }
+    }
+
+    private func sidebarHover(_ inside: Bool) {
+        guard !pinned, revealed else { return }
+        if inside {
+            hideTimer?.invalidate()
+        } else {
+            scheduleHide(after: 0.35)
+        }
+    }
+
+    private func scheduleHide(after delay: TimeInterval) {
+        hideTimer?.invalidate()
+        hideTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.pinned, self.revealed else { return }
+                if self.sidebar.isInteracting || self.window?.attachedSheet != nil || self.mouseInsideSidebar {
+                    self.scheduleHide(after: 0.35)
+                } else {
+                    self.reveal(false)
+                }
+            }
+        }
+    }
+
+    private var mouseInsideSidebar: Bool {
+        guard let window else { return false }
+        let point = window.mouseLocationOutsideOfEventStream
+        return sidebarHost.frame.insetBy(dx: -4, dy: -4).contains(point) || rail.frame.contains(point)
+    }
+
+    private func reveal(_ show: Bool) {
+        guard !pinned, show != revealed else { return }
+        revealed = show
+        if show { setTrafficLightsHidden(false) }
+        let target = floatingSidebarFrame(revealed: show)
+        sidebarHost.layer?.shadowOpacity = 0.45
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = show ? 0.2 : 0.16
+            context.timingFunction = CAMediaTimingFunction(name: show ? .easeOut : .easeIn)
+            sidebarHost.animator().frame = target
+            // The rail would peek out past the panel's edge.
+            rail.animator().alphaValue = show ? 0 : 1
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.pinned else { return }
+                if !self.revealed {
+                    self.setTrafficLightsHidden(true)
+                    self.sidebarHost.layer?.shadowOpacity = 0
+                } else if !self.mouseInsideSidebar {
+                    self.scheduleHide(after: 0.5)
+                }
+            }
+        })
+    }
+
+    func debugReveal(_ show: Bool) {
+        hideTimer?.invalidate()
+        reveal(show)
+        hideTimer?.invalidate()
+    }
+
+    /// The pointer-driven states, for the debug hook, which has no pointer.
+    func debugPointer(sidebar inSidebar: Bool, command: Bool) {
+        sidebar.setHovering(inSidebar)
+        commandHeld = command
+        refreshSidebar()
+    }
+
+    /// A keyboard switch with the sidebar hidden shows it briefly, so the jump is visible.
+    private func peek() {
+        guard !pinned else { return }
+        reveal(true)
+        scheduleHide(after: 0.9)
+    }
+
+    // MARK: Keyboard
+
+    private func installKeyMonitor() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+            // Local monitors run on the main thread, inside the app's event dispatch.
+            nonisolated(unsafe) let event = event
+            let consumed = MainActor.assumeIsolated { self?.consumes(event) ?? false }
+            return consumed ? nil : event
+        }
+    }
+
+    /// True when the event is a Bridge shortcut, which the terminal must not also see.
+    private func consumes(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window, window.attachedSheet == nil, NSApp.modalWindow == nil else {
+            return false
+        }
+        if event.type == .flagsChanged {
+            let held = event.modifierFlags.contains(.command)
+            if held != commandHeld {
+                commandHeld = held
+                refreshSidebar()
+            }
+            return false
+        }
+        if let tab = store.selected, tab.state == .detached, event.keyCode == 36 || event.keyCode == 76,
+           event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
+            reattach(tab)
+            return true
+        }
+        guard let action = Shortcuts.action(keyCode: event.keyCode, modifiers: event.modifierFlags) else {
+            return false
+        }
+        perform(action)
+        return true
+    }
+
+    func perform(_ action: TabAction) {
+        switch action {
+        case .select(let index):
+            guard store.tabs.indices.contains(index) else { NSSound.beep(); return }
+            store.select(index)
+            peek()
+        case .next:
+            store.selectNext()
+            peek()
+        case .previous:
+            store.selectPrevious()
+            peek()
+        case .newTab:
+            newTab()
+        case .closeTab:
+            confirmClose()
+        case .toggleSidebar:
+            togglePinned()
+        case .splitRight:
+            split(.right)
+        case .splitDown:
+            split(.down)
+        case .newWorkspace, .closeWorkspace:
+            onAppAction?(action, self)
+        case .toggleEvents:
+            togglePanel(.events)
+        case .toggleSettings:
+            togglePanel(.settings)
+        }
+    }
+
+    // MARK: Side panel
+
+    var panelPage: SidePanel.Page? { panelOpen ? panel?.page : nil }
+
+    /// Opens the side panel on `page`, or closes it when it's already showing that page.
+    func togglePanel(_ page: SidePanel.Page) {
+        if panelPage == page { closePanel() } else { showPanel(page) }
+    }
+
+    func showPanel(_ page: SidePanel.Page) {
+        let panel = self.panel ?? makePanel()
+        panel.show(page)
+        panelOpen = true
+        sidebar.setPanelPage(page)
+        layoutRoot()
+    }
+
+    func closePanel() {
+        panelOpen = false
+        sidebar.setPanelPage(nil)
+        layoutRoot()
+        if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
+    }
+
+    private func makePanel() -> SidePanel {
+        let panel = SidePanel(frame: .zero)
+        panel.host = panelHost
+        panel.onClose = { [weak self] in self?.closePanel() }
+        root.addSubview(panel, positioned: .below, relativeTo: toast)
+        self.panel = panel
+        return panel
+    }
+
+    func refreshPanel(settings: Bool = false, sessions: Bool = false) {
+        guard let panel, panelOpen else { return }
+        if settings { panel.refreshSettings() }
+        if sessions { panel.refreshSessions() }
+    }
+
+    /// For the debug hook.
+    func debugPanel(open index: Int?) { panel?.debugOpen(index) }
+    func debugPanel(evaluate script: String) { panel?.debugEvaluate(script) }
+    func debugPanel(snapshot url: URL) { panel?.debugSnapshot(to: url) }
+
+    /// A new font from settings, for every tab now and every tab to come.
+    func applyStyle(_ style: TerminalStyle) {
+        self.style = style
+        for tab in store.tabs { style.apply(to: tab.terminal) }
+        layoutRoot()
+    }
+
+    /// ⌘D and ⇧⌘D, as in iTerm2: a new pane beside or below the focused one, in its directory.
+    func split(_ direction: Zellij.SplitDirection) {
+        guard let zellij, let tab = store.selected, tab.state == .running else {
+            NSSound.beep()
+            return
+        }
+        let session = tab.sessionName
+        paneQueue.async {
+            let cwd = zellij.focusedPane(session: session)?.cwd
+            zellij.split(session: session, direction: direction, cwd: cwd)
+        }
+    }
+
+    // MARK: beacon
+
+    /// Hands each tab its beacon sessions; returns how many tabs are blocked, and whether any
+    /// just became so.
+    @discardableResult
+    func apply(beacon matches: [BeaconMonitor.Match]) -> (blocked: Int, newlyBlocked: Bool) {
+        var byTab: [String: [BeaconSnapshot]] = [:]
+        for match in matches {
+            let tab = match.tabID.flatMap { store.tab(id: $0) } ?? match.zellijSession.flatMap { store.tab(session: $0) }
+            guard let tab else { continue }
+            byTab[tab.id, default: []].append(match.snapshot)
+        }
+        var newlyBlocked = false
+        for tab in store.tabs {
+            let next = BeaconParser.aggregate(byTab[tab.id] ?? [])
+            if next?.primary.color == .blocked && tab.beacon?.primary.color != .blocked { newlyBlocked = true }
+            tab.beacon = next
+        }
+        let blocked = store.tabs.filter { $0.beacon?.primary.color == .blocked }.count
+        return (blocked, newlyBlocked)
+    }
+
+    // MARK: Toast
+
+    func showToast(_ text: String) {
+        toast.stringValue = text
+        let width = min(card.frame.width - 40, (text as NSString).size(withAttributes: [.font: toast.font!]).width + 36)
+        toast.frame = NSRect(x: card.frame.midX - width / 2, y: card.frame.minY + 44, width: width, height: 26)
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.2; toast.animator().alphaValue = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
+            guard let self, self.toast.stringValue == text else { return }
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.4; self.toast.animator().alphaValue = 0 }
+        }
+    }
+
+    // MARK: NSWindowDelegate
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        onCloseRequest?(self)
+        return false
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        layoutRoot()
+        onNeedsSave?()
+    }
+
+    func windowDidMove(_ notification: Notification) { onNeedsSave?() }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if commandHeld {
+            commandHeld = false
+            refreshSidebar()
+        }
+    }
+}
