@@ -42,7 +42,8 @@ close, minimize, and zoom buttons come back on their own.
 
 The buttons beside the sidebar button open the [events
 panel](beacon-and-events.md?id=events), the [session page](using.md?id=the-session-page),
-and [settings](settings.md).
+the [calendar](using.md?id=the-calendar) once it's turned on, and
+[settings](settings.md).
 
 ## Keys
 
@@ -57,6 +58,7 @@ and [settings](settings.md).
 | ⌘P | Search tabs, across every workspace |
 | ⌘. | Show or hide the events panel |
 | ⌘I | Show or hide the session page |
+| ⌘J | Show or hide the calendar |
 | ⌘, | Show or hide settings |
 | ⌘= / ⌘- / ⌘0 | Bigger / smaller / back to config.kdl's font size, every tab |
 | ⌘N | New workspace, in a new window |
@@ -91,6 +93,26 @@ banner writes it (`base + web + spec`). You also see the pins it loads, and a
 warning when a pin's checkout is the one the session is working in, since the
 session then runs on the files it edits. The page follows you as you switch
 tabs, and the keyboard stays in the terminal.
+
+## The calendar
+
+⌘J, or the calendar button at the bottom of the sidebar, lists the day's
+meetings from every account the Calendar app syncs, Exchange included. A
+meeting with a Zoom link gets a **Join** button from 5 minutes before it starts
+until 10 minutes after; before then it says when Join opens. The meeting under
+way, or the next one, is marked, a meeting starting within the hour says how
+soon, and the arrows step to other days. The keyboard stays in the terminal.
+
+You don't need the page open to catch a meeting. When a Join button appears,
+Bridge bounces its Dock icon if it's in the background, and the calendar button
+shows a blue dot until you open the page.
+
+The calendar is off until `config.kdl` holds `calendar true`
+([settings](settings.md)). The first time the page opens, macOS asks whether
+Bridge can access your calendars; reading them takes **Full Access**, which
+macOS also extends to whatever runs in Bridge's tabs. To get an Exchange or
+Microsoft 365 calendar here, add the account under System Settings › Internet
+Accounts and turn on Calendars for it.
 
 ## Workspaces
 

@@ -137,6 +137,62 @@ session runs, rig doesn't have to know Bridge exists, and nothing new gets
 written anywhere. A switch relaunches the agent, so the environment always
 describes the agent running now.
 
+## The calendar reads macOS's copy, and is off until turned on
+
+**Decided:** the calendar page reads the calendar store macOS keeps for the
+Calendar app, through EventKit, and stays off until `config.kdl` holds
+`calendar true`.
+
+Reading Exchange directly, through Microsoft Graph or Exchange Web Services,
+takes an app registration that a company's administrator has to approve, and
+that approval is often refused. Adding the account to the Calendar app goes
+through Apple's already-approved sign-in, and macOS keeps the copy in sync in
+the background whether or not the Calendar app is open, so Bridge reads a local
+copy that's never more than a sync behind. The same page then covers iCloud and
+Google calendars for free.
+
+It's off by default because macOS grants calendar access per app, and only as
+full access: there's no read-only level. Once Bridge has it, so does every
+program running in Bridge's tabs, since macOS answers for them as Bridge. A
+terminal shouldn't take that on for someone who didn't ask for the page. Checked
+in Bridge Dev (2026-12-16): a program run in a Dev tab read the calendar with no
+prompt of its own, while the same program in a tab of a Bridge without the grant
+read nothing.
+
+Two zellij routes were weighed first.
+
+- **A zellij plugin.** None exists for calendars; the
+  [awesome-zellij](https://github.com/zellij-org/awesome-zellij) list has
+  clocks, not agendas. zellij runs plugins in a WebAssembly sandbox with no way
+  to EventKit, so one would need the `RunCommands` permission and a helper
+  program to read the calendar for it: a second program holding full calendar
+  access. It draws text in a pane, so Join becomes a key or a terminal link, and
+  the agenda takes room from the terminals. What it would buy is a calendar in
+  any zellij, not only Bridge's.
+- **zellij's inbox.** Since 0.46, zellij's session manager gathers every pane's
+  program status reports ([OSC 7501](https://www.superlogical.com/rex/docs/build/program-status))
+  into one inbox across sessions, and turns the ones that need you into desktop
+  notifications. A meeting could ride it: a process in some pane reports
+  `blocked` with the meeting as its `msg` when the Join window opens, and
+  `clear` when it closes. Three things don't fit. The protocol carries no link,
+  so Join can't travel with the report. `blocked` says a program is waiting on
+  you, so a meeting would count among the sessions that need you and wear their
+  marks. And a meeting's title is written by whoever sent the invite, while
+  agents and orchestrators read `msg`, which makes it a prompt-injection
+  channel. Bridge doesn't read the reports either; it learns what needs you
+  from beacon.
+
+What the inbox does well, a nudge that reaches you wherever you are, is still
+worth having for meetings, so Bridge raises its own attention instead
+(CALENDAR-08, CALENDAR-09): the Dock icon bounces when a Join window opens while
+Bridge is in the background, and the calendar button carries a dot until the
+page is seen. The Dock badge stays the count of blocked tabs, so a meeting never
+reads as a session that needs you.
+
+**Reopen when** a read-only calendar permission exists, or the page is wanted
+without the Calendar app holding the account, or OSC 7501 gains a link or a kind
+for reminders, at which point zellij's inbox can carry meetings.
+
 ## Bridge Dev is marked across the window
 
 **Decided:** every Bridge Dev window wears its icon's orange: a border, a

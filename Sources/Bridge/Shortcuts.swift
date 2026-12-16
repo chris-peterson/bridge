@@ -16,6 +16,7 @@ enum TabAction: Equatable {
     case toggleEvents
     case toggleSettings
     case toggleSession
+    case toggleCalendar
     case searchTabs
     case fontBigger
     case fontSmaller
@@ -43,6 +44,7 @@ enum Shortcuts {
     static let key0: UInt16 = 29
     static let keyP: UInt16 = 35
     static let keyI: UInt16 = 34
+    static let keyJ: UInt16 = 38
 
     /// The most tabs a shortcut can reach: ⌘1–9, then ⇧⌘1–9.
     static let reachableTabs = 18
@@ -67,6 +69,8 @@ enum Shortcuts {
         case (period, [.command]): return .toggleEvents
         case (comma, [.command]): return .toggleSettings
         case (keyI, [.command]): return .toggleSession
+        // J for Join: the calendar page is where a meeting's Zoom link waits.
+        case (keyJ, [.command]): return .toggleCalendar
         case (keyP, [.command]): return .searchTabs
         // ⌘= and ⌘+ (⇧⌘=) both grow the font, as in Terminal and browsers.
         case (equals, [.command]), (equals, [.command, .shift]): return .fontBigger

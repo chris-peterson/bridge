@@ -45,6 +45,9 @@ below its category's heading, so every requirement has a linkable anchor
   (`RIG-01`), which Bridge reads for live events.
 - **Required plugins**: the plugins Bridge is built to work with: rig, beacon,
   lookout, and anchor. Others (sextant, mate, …) are adopted explicitly.
+- **Calendar store**: macOS's own copy of the calendars the Calendar app syncs
+  (Exchange, iCloud, Google, …), read through EventKit. Bridge reads it and never
+  writes it.
 
 ## Requirements
 
@@ -214,9 +217,10 @@ also open a tab.
 
 #### `SIDEBAR-07`
 The system shall place the sidebar button, the events button, the session
-button, and the settings button together, centered at the bottom of the sidebar,
-keeping lit the button whose side panel page is showing, and start the tabs just
-below the traffic lights.
+button, the calendar button while CALENDAR-01 turns it on, and the settings
+button together, centered at the bottom of the sidebar, keeping lit the button
+whose side panel page is showing, and start the tabs just below the traffic
+lights.
 
 #### `SIDEBAR-08`
 The system shall draw the window as one flat surface with the terminal as a card
@@ -258,9 +262,9 @@ When the user presses ⌘N, the system shall open a new workspace; ⇧⌘W shall
 the front workspace (WORKSPACE-05).
 
 #### `SHORTCUT-07`
-When the user presses ⌘., ⌘I, or ⌘,, the system shall show the events, session,
-or settings page in the side panel, or close the panel when that page is already
-showing.
+When the user presses ⌘., ⌘I, ⌘J, or ⌘,, the system shall show the events,
+session, calendar, or settings page in the side panel, or close the panel when
+that page is already showing.
 
 #### `SHORTCUT-08`
 When the user presses ⌘Q, the system shall ask to hibernate or discard
@@ -372,6 +376,55 @@ from rig's files.
 #### `SESSION-05`
 While the session page shows, the system shall follow the selected tab and its
 beacon state.
+
+### `CALENDAR`
+The calendar page
+
+#### `CALENDAR-01`
+Where `config.kdl` holds `calendar true` (or a bare `calendar`), the system shall
+show the calendar button (SIDEBAR-07) and read the calendar store; while it
+doesn't, the system shall never ask macOS for calendar access, and the calendar
+page shall say how to turn it on, with an Edit config.kdl button.
+
+#### `CALENDAR-02`
+When the user opens the calendar page, from ⌘J or the calendar button, the system
+shall ask macOS for full calendar access the first time, then list the day's
+events from every calendar in the calendar store, all-day events first, then by
+start, each with its start and end, title, the user's answer where it isn't
+accepted, and its location, leaving the keyboard in the terminal.
+
+#### `CALENDAR-03`
+The system shall find a meeting's Zoom link in its location, URL, or notes, and
+show it as a Join button from 5 minutes before the meeting starts until 10
+minutes after, and at no other time; before then, the meeting shall say when
+Join opens.
+
+#### `CALENDAR-04`
+While the page shows today, the system shall mark the meeting under way, else
+the next one, say how soon each meeting within the hour starts, fade meetings
+that have ended, and strike through declined ones.
+
+#### `CALENDAR-05`
+When the user steps to the previous or next day, the system shall show that
+day's meetings, with a Today button returning to today.
+
+#### `CALENDAR-06`
+When the calendar store changes, the system shall show the change while the page
+is open.
+
+#### `CALENDAR-07`
+If macOS refuses calendar access, then the system shall say so on the page, with
+a button opening Privacy & Security's Calendars pane.
+
+#### `CALENDAR-08`
+When a meeting's Join button appears (CALENDAR-03) while Bridge isn't the active
+app, the system shall request the user's attention, once per meeting, whether or
+not the calendar page is open; it shall not count the meeting in the Dock badge
+(BEACON-05), and shall never ask macOS for calendar access to do so.
+
+#### `CALENDAR-09`
+While a meeting's Join button shows and the user hasn't seen the calendar page
+since it appeared, the system shall mark the calendar button.
 
 ### `STATE`
 What Bridge keeps on disk
@@ -605,8 +658,9 @@ Builds and channels
 #### `BUILD-01`
 The system shall build `build/Bridge.app` with `scripts/bundle.sh`: the app, the
 bundled zellij, and the icon, with bundle id `codes.bridgeai.bridge`,
-`BridgeChannel` set to `release`, and an ad-hoc signature, so it runs and pins in
-the Dock.
+`BridgeChannel` set to `release`, the calendar usage description macOS shows
+when it asks for access (CALENDAR-02), and an ad-hoc signature, so it runs and
+pins in the Dock.
 
 #### `BUILD-02`
 Where `scripts/bundle.sh` is given `--dev`, the system shall build

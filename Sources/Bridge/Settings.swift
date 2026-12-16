@@ -36,7 +36,10 @@ final class SettingsStore {
         }
         return SettingsSnapshot(
             path: url.path,
-            rows: [.init(label: "Terminal font", value: "\(font.displayName ?? font.fontName), \(KDL.literal(.number(Double(font.pointSize)))) pt", source: source)],
+            rows: [
+                .init(label: "Terminal font", value: "\(font.displayName ?? font.fontName), \(KDL.literal(.number(Double(font.pointSize)))) pt", source: source),
+                .init(label: "Calendar page (⌘J)", value: config.calendarOn ? "On" : "Off", source: config.calendar.map { "calendar \($0)" }),
+            ],
             error: problem
         )
     }

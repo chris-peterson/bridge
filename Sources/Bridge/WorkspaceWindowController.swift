@@ -233,6 +233,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         sidebar.onToggleEvents = { [weak self] in self?.togglePanel(.events) }
         sidebar.onToggleSettings = { [weak self] in self?.togglePanel(.settings) }
         sidebar.onToggleSession = { [weak self] in self?.togglePanel(.session) }
+        sidebar.onToggleCalendar = { [weak self] in self?.togglePanel(.calendar) }
         sidebar.onCopySessionName = { [weak self] index in
             guard let self, self.store.tabs.indices.contains(index) else { return }
             NSPasteboard.general.clearContents()
@@ -732,6 +733,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             togglePanel(.settings)
         case .toggleSession:
             togglePanel(.session)
+        case .toggleCalendar:
+            togglePanel(.calendar)
         }
     }
 
@@ -804,9 +807,22 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         return panel
     }
 
+    /// Shows or hides the calendar button as config.kdl turns the calendar page on or off.
+    func setCalendarEnabled(_ enabled: Bool) {
+        sidebar.setCalendarShown(enabled)
+    }
+
+    /// Marks the calendar button while a meeting is starting and its page is unseen (CALENDAR-09).
+    func setCalendarMarked(_ marked: Bool) {
+        sidebar.setCalendarMarked(marked)
+    }
+
     func refreshPanel(settings: Bool = false, sessions: Bool = false) {
         guard let panel, panelOpen else { return }
-        if settings { panel.refreshSettings() }
+        if settings {
+            panel.refreshSettings()
+            panel.refreshCalendar()
+        }
         if sessions { panel.refreshSessions() }
     }
 

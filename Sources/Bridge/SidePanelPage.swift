@@ -24,6 +24,7 @@ enum SidePanelPage {
   --j-str: #e9f0a0;
   --j-num: #bd93f9;
   --j-lit: #ff79c6;
+  --zoom: #4f8bff;
   --mono: "SF Mono", ui-monospace, Menlo, monospace;
   --sans: -apple-system, "SF Pro Text", system-ui, sans-serif;
 }
@@ -57,7 +58,7 @@ body.detail #back { display: inline-flex; }
 body.detail header h1 { display: none; }
 
 .view { position: absolute; top: 36px; left: 0; right: 0; bottom: 0; overflow-y: auto; display: none; }
-body.page-events:not(.detail) #list, body.page-events.detail #detail, body.page-settings #settings, body.page-session #session { display: block; }
+body.page-events:not(.detail) #list, body.page-events.detail #detail, body.page-settings #settings, body.page-session #session, body.page-calendar #calendar { display: block; }
 .view::-webkit-scrollbar { width: 8px; }
 .view::-webkit-scrollbar-thumb { background: rgba(255,255,255,.08); border-radius: 4px; }
 
@@ -192,6 +193,27 @@ pre.well.clipped:not(.open)::after {
 .chip { font: 11px var(--mono); padding: 1px 6px; border-radius: 5px; background: var(--wash); color: var(--text2); }
 .chip.out { text-decoration: line-through; color: var(--text3); }
 
+/* Calendar */
+#calendar { padding: 0 0 40px; }
+.daybar { display: flex; align-items: center; gap: 4px; padding: 2px 10px 8px 16px; position: sticky; top: 0; background: var(--ground); z-index: 1; }
+.daybar .label { font-weight: 600; flex: 1; }
+.daybar .icon { width: 24px; }
+.daybar .pill { margin-left: 4px; }
+.mt { display: grid; grid-template-columns: 4.6em 1fr auto; gap: 0 10px; align-items: center; margin: 0 8px; padding: 9px 10px; border-radius: 8px; position: relative; }
+.mt .when { margin: 0; font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.mt .when small { display: block; color: var(--text3); font-size: 11px; }
+.mt .what { min-width: 0; }
+.mt .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt .meta { color: var(--text3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt.now { background: var(--wash); }
+.mt.now::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2.5px; border-radius: 2px; background: var(--zoom); }
+.mt.now .meta.soon, .mt .meta.soon { color: var(--zoom); }
+.mt.past .when, .mt.past .what { opacity: .5; }
+.mt.declined .name { text-decoration: line-through; text-decoration-color: var(--text3); color: var(--text2); }
+.mt.allday { grid-template-columns: 4.6em 1fr; }
+.join { font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 7px; background: var(--zoom); color: #fff; }
+.join:hover { filter: brightness(1.12); }
+
 @media (prefers-reduced-motion: reduce) { .ev.fresh { animation: none; } }
 </style>
 </head>
@@ -213,13 +235,14 @@ pre.well.clipped:not(.open)::after {
 </main>
 <main class="view" id="detail"></main>
 <main class="view" id="session"></main>
+<main class="view" id="calendar"></main>
 <main class="view" id="settings">
   <div class="filter-wrap"><input id="settings-filter" class="filter" placeholder="Filter settings" spellcheck="false"></div>
   <div id="settings-body"></div>
 </main>
 <script>
 const post = m => window.webkit.messageHandlers.bridge.postMessage(m);
-const state = { events: [], sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "", settings: null, settingsFilter: "", session: null };
+const state = { events: [], sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "", settings: null, settingsFilter: "", session: null, calendar: null };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -435,9 +458,10 @@ function renderDetail() {
 
 function render() {
   document.body.className = `page-${state.page}${state.open && state.page === "events" ? " detail" : ""}`;
-  $("heading").textContent = { settings: "Settings", session: "Session" }[state.page] || "Events";
+  $("heading").textContent = { settings: "Settings", session: "Session", calendar: "Calendar" }[state.page] || "Events";
   if (state.page === "events") { state.open ? renderDetail() : renderList(); }
   if (state.page === "session") renderSession();
+  if (state.page === "calendar") renderCalendar();
 }
 
 function open(id) {
@@ -469,6 +493,7 @@ window.bridge = {
   command({ id, command }) { state.commands[id] = command; if (state.open === id) renderDetail(); },
   settings(s) { state.settings = s; renderSettings(); },
   session(s) { state.session = s; renderSession(); },
+  calendar(c) { state.calendar = c; renderCalendar(); },
   /// The page's filter, when it has one showing, takes the keyboard.
   focusFilter() {
     const field = state.page === "settings" ? $("settings-filter") : state.open ? null : $("filter");
@@ -530,6 +555,67 @@ function renderSession() {
   $("session").innerHTML = html;
 }
 
+const clock = t => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const ANSWERS = { declined: "Declined", tentative: "Tentative", pending: "Not answered", none: "" };
+
+/// The day's meetings. A meeting's Zoom link shows as Join from joinBefore minutes ahead of its
+/// start until joinAfter minutes past it; the one under way is marked, and ended ones fade.
+function renderCalendar() {
+  const c = state.calendar, el = $("calendar");
+  if (!c) { el.innerHTML = ""; return; }
+  const now = Date.now(), today = new Date(); today.setHours(0, 0, 0, 0);
+  const offset = Math.round((c.day - today.getTime()) / 86400000);
+  const label = offset === 0 ? "Today" : offset === 1 ? "Tomorrow" : offset === -1 ? "Yesterday" : "";
+  const date = new Date(c.day).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+  let html = `<div class="daybar">
+      <span class="label">${esc(label ? `${label}, ${date.split(",")[1]?.trim() || date}` : date)}</span>
+      <button class="icon" data-day="-1" title="Previous day"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+      <button class="icon" data-day="1" title="Next day"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+      ${offset ? `<button class="pill" data-day="0">Today</button>` : ""}
+    </div>`;
+  if (c.access === "off") {
+    html += `<div class="empty"><strong>The calendar page is off</strong>Add <span class="mono">calendar true</span> to config.kdl to list each day’s meetings here, from every account the Calendar app syncs, with each one’s Zoom link as it starts. Bridge asks macOS for calendar access the first time.</div>
+      <div style="padding: 0 22px"><button class="action" data-edit>Edit config.kdl</button></div>`;
+    el.innerHTML = html; return;
+  }
+  if (c.access === "asking") {
+    html += `<div class="empty"><strong>Waiting for calendar access</strong>macOS is asking whether Bridge can read your calendars.</div>`;
+    el.innerHTML = html; return;
+  }
+  if (c.access === "denied") {
+    html += `<div class="empty"><strong>Bridge can’t read your calendars</strong>Turn on Bridge under Privacy &amp; Security › Calendars, with full access, which is what reading takes.</div>
+      <div style="padding: 0 22px"><button class="action" data-privacy>Open Privacy Settings</button></div>`;
+    el.innerHTML = html; return;
+  }
+  if (!c.meetings.length) {
+    html += `<div class="empty"><strong>Nothing on the calendar</strong>${offset === 0 ? "No meetings today." : "No meetings this day."}</div>`;
+    el.innerHTML = html; return;
+  }
+  // The meeting to mark: the one under way, else the next, and only on the day that holds now.
+  const timed = offset === 0 ? c.meetings.filter(m => !m.allDay && m.status !== "declined") : [];
+  const current = timed.find(m => m.start - c.joinBefore * 60000 <= now && now < m.end)
+    || timed.find(m => m.start > now);
+  for (const m of c.meetings) {
+    const past = !m.allDay && now >= m.end;
+    const opens = m.start - c.joinBefore * 60000, closes = m.start + c.joinAfter * 60000;
+    const joinable = m.zoom && /^https:\/\//.test(m.zoom) && now >= opens && now < closes && m.status !== "declined";
+    const mins = Math.ceil((m.start - now) / 60000);
+    const answer = ANSWERS[m.status] ?? "";
+    let note = "", soon = false;
+    if (!m.allDay && now < m.start && mins <= 60) { note = `in ${mins} min`; soon = true; }
+    else if (!m.allDay && now >= m.start && now < m.end) { note = `until ${clock(m.end)}`; soon = true; }
+    else if (m.zoom && now < opens && !past) note = `Zoom opens ${clock(opens)}`;
+    const meta = [note, answer, m.location && !/^https?:\/\//.test(m.location) ? m.location : ""].filter(Boolean);
+    const cls = ["mt", m.allDay ? "allday" : "", past ? "past" : "", m === current ? "now" : "", m.status === "declined" ? "declined" : ""].join(" ");
+    html += `<div class="${cls}">
+      <div class="when">${m.allDay ? "All day" : `${esc(clock(m.start))}<small>${esc(clock(m.end))}</small>`}</div>
+      <div class="what"><div class="name" title="${esc(m.title)}">${esc(m.title || "Busy")}</div>${meta.length ? `<div class="meta${soon ? " soon" : ""}">${meta.map(esc).join(" · ")}</div>` : ""}</div>
+      ${m.allDay ? "" : joinable ? `<button class="join" data-url="${esc(m.zoom)}" title="${esc(m.zoom)}">Join</button>` : "<span></span>"}
+    </div>`;
+  }
+  el.innerHTML = html;
+}
+
 document.addEventListener("click", e => {
   const t = e.target.closest("button, a, pre.well");
   if (!t) return;
@@ -540,6 +626,8 @@ document.addEventListener("click", e => {
   if (t.dataset.reveal) return post({ type: "reveal", path: t.dataset.reveal });
   if (t.dataset.url) { e.preventDefault(); return post({ type: "open", url: t.dataset.url }); }
   if ("edit" in t.dataset) return post({ type: "editSettings" });
+  if ("privacy" in t.dataset) return post({ type: "calendarPrivacy" });
+  if (t.dataset.day !== undefined) return post({ type: "calendarDay", step: Number(t.dataset.day) });
   if (t.dataset.copy) {
     post({ type: "copy", text: t.dataset.copy });
     const was = t.textContent; t.textContent = "Copied"; setTimeout(() => (t.textContent = was), 1100);
@@ -553,6 +641,8 @@ document.addEventListener("keydown", e => {
 $("filter").addEventListener("input", e => { state.filter = e.target.value.trim(); renderList(); });
 $("settings-filter").addEventListener("input", e => { state.settingsFilter = e.target.value.trim(); renderSettings(); });
 setInterval(() => document.querySelectorAll("time[data-t]").forEach(t => (t.textContent = ago(+t.dataset.t))), 30000);
+// Join comes and goes by the clock, so the calendar redraws itself while it shows.
+setInterval(() => { if (state.page === "calendar") renderCalendar(); }, 15000);
 render();
 </script>
 </body>

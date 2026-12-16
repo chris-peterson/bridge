@@ -18,6 +18,11 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Shortcuts.action(keyCode: 125, modifiers: [.command, .numericPad, .function]), .next)
     }
 
+    func testCommandJTogglesTheCalendar() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyJ, modifiers: [.command]), .toggleCalendar)
+        XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.keyJ, modifiers: [.command, .shift]))
+    }
+
     func testOtherModifiersFallThroughToTheTerminal() {
         XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.command, .option]))
         XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.control]))
@@ -398,6 +403,52 @@ final class StateFileTests: XCTestCase {
         XCTAssertEqual(try BridgeConfig.parse(BridgeConfig.template), BridgeConfig())
         let config = try BridgeConfig.parse("font \"SFMono-Regular\" size=13")
         XCTAssertEqual(config, BridgeConfig(fontName: "SFMono-Regular", fontSize: 13))
+    }
+
+    func testTheCalendarIsOffUntilTurnedOn() throws {
+        XCTAssertFalse(try BridgeConfig.parse(BridgeConfig.template).calendarOn)
+        XCTAssertNil(try BridgeConfig.parse("").calendar)
+        XCTAssertEqual(try BridgeConfig.parse("calendar true").calendar, true)
+        XCTAssertEqual(try BridgeConfig.parse("calendar").calendar, true)
+        XCTAssertEqual(try BridgeConfig.parse("calendar #false").calendar, false)
+        XCTAssertFalse(try BridgeConfig.parse("/-calendar true").calendarOn)
+    }
+}
+
+final class ZoomLinkTests: XCTestCase {
+    func testFindsTheJoinLinkTheZoomAddInWrites() {
+        let link = "https://example.zoom.us/j/12345678901?pwd=AbCdEf.1&from=addon"
+        XCTAssertEqual(ZoomLink.find(in: link), link)
+        XCTAssertEqual(ZoomLink.find(in: "Join Zoom Meeting\n\(link)\n\nMeeting ID: 123"), link)
+        XCTAssertEqual(ZoomLink.find(in: "<a href=\"\(link)\">Join</a>"), link)
+    }
+
+    func testIgnoresTextWithNoZoomLink() {
+        XCTAssertNil(ZoomLink.find(in: nil))
+        XCTAssertNil(ZoomLink.find(in: "office cafe"))
+        XCTAssertNil(ZoomLink.find(in: "https://zoom.us.example.org/j/1"))
+        XCTAssertNil(ZoomLink.find(in: "http://example.zoom.us/j/1"))
+    }
+}
+
+final class JoinWindowTests: XCTestCase {
+    private let nine = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func meeting(_ id: String, zoom: String? = "https://example.zoom.us/j/1", status: String = "accepted", allDay: Bool = false) -> Meeting {
+        Meeting(id: id, title: id, start: nine, end: nine.addingTimeInterval(3600), allDay: allDay, location: "", zoom: zoom, status: status, calendar: "Work")
+    }
+
+    func testOpensFiveMinutesBeforeTheStartAndClosesTenAfter() {
+        let m = [meeting("a")]
+        XCTAssertTrue(JoinWindow.open(m, at: nine.addingTimeInterval(-301)).isEmpty)
+        XCTAssertEqual(JoinWindow.open(m, at: nine.addingTimeInterval(-300)).map(\.id), ["a"])
+        XCTAssertEqual(JoinWindow.open(m, at: nine.addingTimeInterval(599)).map(\.id), ["a"])
+        XCTAssertTrue(JoinWindow.open(m, at: nine.addingTimeInterval(600)).isEmpty)
+    }
+
+    func testSkipsMeetingsWithNoJoinButton() {
+        let m = [meeting("noZoom", zoom: nil), meeting("declined", status: "declined"), meeting("allDay", allDay: true), meeting("tentative", status: "tentative")]
+        XCTAssertEqual(JoinWindow.open(m, at: nine).map(\.id), ["tentative"])
     }
 }
 

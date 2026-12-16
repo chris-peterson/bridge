@@ -175,6 +175,30 @@ final class HoverButton: NSButton {
     private var inside = false
     /// On, the button keeps the hover tint: its panel is showing.
     var isOn = false { didSet { contentTintColor = isOn || inside ? hoverTint : restingTint } }
+    /// A dot at the top right, for a page with something waiting (CALENDAR-09).
+    var marked = false {
+        didSet {
+            guard marked != oldValue else { return }
+            wantsLayer = true
+            if marked {
+                let dot = CALayer()
+                dot.backgroundColor = NSColor(srgbRed: 0.31, green: 0.545, blue: 1, alpha: 1).cgColor
+                dot.cornerRadius = 3
+                layer?.addSublayer(dot)
+                markLayer = dot
+                needsLayout = true
+            } else {
+                markLayer?.removeFromSuperlayer()
+                markLayer = nil
+            }
+        }
+    }
+    private var markLayer: CALayer?
+
+    override func layout() {
+        super.layout()
+        markLayer?.frame = NSRect(x: bounds.maxX - 7, y: isFlipped ? 1 : bounds.maxY - 7, width: 6, height: 6)
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)

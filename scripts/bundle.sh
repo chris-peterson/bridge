@@ -77,6 +77,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>The calendar page lists the day's meetings, with each one's Zoom link while it starts.</string>
   <key>NSHumanReadableCopyright</key><string>Terminal sessions by zellij; tab status by beacon.</string>
 </dict>
 </plist>

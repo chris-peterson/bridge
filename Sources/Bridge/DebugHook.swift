@@ -7,7 +7,7 @@ import AppKit
 /// command, idle, splitRight, splitDown, ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// events, settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth event's page), back, js:<script> (logged),
-/// rename:<name>, closeWorkspace, discardWorkspace, reopen, hibernate, discard.
+/// rename:<name>, calendarClock:<minutes> (shifts the meeting nudge's clock), closeWorkspace, discardWorkspace, reopen, hibernate, discard.
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
 @MainActor
 final class DebugHook: NSObject {
@@ -38,6 +38,10 @@ final class DebugHook: NSObject {
         case "discard": return app.debugQuit(hibernate: false)
         default: break
         }
+        if action.hasPrefix("calendarClock:"), let minutes = Double(action.dropFirst(14)) {
+            CalendarFeed.shared.clockOffset = minutes * 60
+            return app.checkMeetings()
+        }
         if action.hasPrefix("focus:"), let index = Int(action.dropFirst(6)), app.windows.indices.contains(index) {
             return app.focus(app.windows[index])
         }
@@ -58,6 +62,7 @@ final class DebugHook: NSObject {
         case "events": controller.showPanel(.events)
         case "settings": controller.showPanel(.settings)
         case "session": controller.showPanel(.session)
+        case "calendar": controller.showPanel(.calendar)
         case "search": app.searchTabs(from: controller)
         case "panelClose": controller.closePanel()
         case "panelSnapshot": controller.debugPanel(snapshot: Paths.appSupport.appendingPathComponent("panel.png"))

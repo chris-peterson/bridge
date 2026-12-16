@@ -136,6 +136,11 @@ enum StateFile {
 struct BridgeConfig: Equatable {
     var fontName: String?
     var fontSize: Double?
+    /// The calendar page (CALENDAR-01), as config.kdl sets it; nil while it doesn't.
+    var calendar: Bool?
+
+    /// Off unless config.kdl turns it on, since reading the calendar takes macOS's calendar access.
+    var calendarOn: Bool { calendar ?? false }
 
     static let template = """
         // Bridge settings. Bridge applies a change when you save this file.
@@ -143,13 +148,25 @@ struct BridgeConfig: Equatable {
         // The terminal's font, by PostScript name, and its size in points.
         // font "PTMono-Regular" size=15
 
+        // The calendar page (⌘J): the day's meetings from the Calendar app's accounts, with
+        // Zoom's Join while each starts. Bridge asks macOS for calendar access the first time.
+        // calendar true
+
         """
 
     static func parse(_ text: String) throws -> BridgeConfig {
         var config = BridgeConfig()
-        for node in try KDL.parse(text) where node.name == "font" {
-            config.fontName = node.arguments.first?.string ?? config.fontName
-            config.fontSize = node["size"]?.number ?? config.fontSize
+        for node in try KDL.parse(text) {
+            switch node.name {
+            case "font":
+                config.fontName = node.arguments.first?.string ?? config.fontName
+                config.fontSize = node["size"]?.number ?? config.fontSize
+            case "calendar":
+                // A bare `calendar` turns it on, as `calendar true` does.
+                config.calendar = node.arguments.first?.bool ?? true
+            default:
+                break
+            }
         }
         return config
     }

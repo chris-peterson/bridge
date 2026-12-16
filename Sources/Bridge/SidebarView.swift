@@ -26,6 +26,7 @@ final class SidebarView: NSView {
     private let eventsButton = HoverButton()
     private let settingsButton = HoverButton()
     private let sessionButton = HoverButton()
+    private let calendarButton = HoverButton()
     private let nameField = NSTextField(labelWithString: "")
     private let newTabRow = NewTabRow()
     private(set) var cards: [TabCardView] = []
@@ -41,6 +42,7 @@ final class SidebarView: NSView {
     var onToggleEvents: (() -> Void)?
     var onToggleSettings: (() -> Void)?
     var onToggleSession: (() -> Void)?
+    var onToggleCalendar: (() -> Void)?
     var onCopySessionName: ((Int) -> Void)?
     var onHover: ((Bool) -> Void)?
     var onRenameWorkspace: (() -> Void)?
@@ -95,6 +97,13 @@ final class SidebarView: NSView {
         sessionButton.target = self
         sessionButton.action = #selector(sessionClicked)
         addSubview(sessionButton)
+
+        calendarButton.symbol("calendar", size: 13)
+        calendarButton.toolTip = "Calendar (⌘J)"
+        calendarButton.target = self
+        calendarButton.action = #selector(calendarClicked)
+        calendarButton.isHidden = true
+        addSubview(calendarButton)
 
         nameField.font = .systemFont(ofSize: 12, weight: .medium)
         nameField.textColor = Theme.tertiaryText
@@ -152,7 +161,7 @@ final class SidebarView: NSView {
         // The buttons, centered in the footer.
         let buttonSize = NSSize(width: 26, height: 22), step: CGFloat = 28
         let footerMid = bounds.height - Self.footerHeight / 2 - (floating ? 2 : 0)
-        let buttons = [toggleButton, eventsButton, sessionButton, settingsButton]
+        let buttons = [toggleButton, eventsButton, sessionButton, calendarButton, settingsButton].filter { !$0.isHidden }
         let firstX = bounds.midX - step * CGFloat(buttons.count - 1) / 2 - buttonSize.width / 2
         for (index, button) in buttons.enumerated() {
             button.frame = NSRect(x: firstX + CGFloat(index) * step, y: footerMid - buttonSize.height / 2,
@@ -323,12 +332,27 @@ final class SidebarView: NSView {
     @objc private func eventsClicked() { onToggleEvents?() }
     @objc private func settingsClicked() { onToggleSettings?() }
     @objc private func sessionClicked() { onToggleSession?() }
+    @objc private func calendarClicked() { onToggleCalendar?() }
+
+    /// The calendar button shows only while config.kdl turns the calendar page on (CALENDAR-01).
+    func setCalendarShown(_ shown: Bool) {
+        guard calendarButton.isHidden == shown else { return }
+        calendarButton.isHidden = !shown
+        needsLayout = true
+    }
+
+    /// Marks the calendar button while a meeting's Join window is open and unseen (CALENDAR-09).
+    func setCalendarMarked(_ marked: Bool) {
+        calendarButton.marked = marked
+        calendarButton.toolTip = marked ? "Calendar (⌘J): a meeting is starting" : "Calendar (⌘J)"
+    }
 
     /// Lights the header button whose page the side panel is showing.
     func setPanelPage(_ page: SidePanel.Page?) {
         eventsButton.isOn = page == .events
         settingsButton.isOn = page == .settings
         sessionButton.isOn = page == .session
+        calendarButton.isOn = page == .calendar
     }
 }
 

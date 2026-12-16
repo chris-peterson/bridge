@@ -1,8 +1,7 @@
 # Settings
 
 The gear beside the sidebar button, or ⌘,, shows Bridge's settings and where
-each comes from. Today there's one: the terminal font. The page opens with its
-filter ready to type in.
+each comes from. The page opens with its filter ready to type in.
 
 Settings live in `config.kdl`, written in [KDL](https://kdl.dev) like zellij's
 own config. **Edit config.kdl** opens it, writing a commented template the first
@@ -13,8 +12,17 @@ font "<PostScript font name>" size=<points>
 ```
 
 Without a font line, Bridge uses PT Mono, then SF Mono, then Menlo, at 15
-points. If the file doesn't read cleanly, Bridge keeps the settings it had and
-the settings page shows which line is wrong.
+points.
+
+```text
+calendar true
+```
+
+Turns on the [calendar](using.md?id=the-calendar) (⌘J). It's off without this
+line, and Bridge never asks macOS for calendar access while it is.
+
+If the file doesn't read cleanly, Bridge keeps the settings it had and the
+settings page shows which line is wrong.
 
 ## The files Bridge keeps
 

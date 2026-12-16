@@ -8,6 +8,10 @@ protocol SidePanelHost: AnyObject {
     func showSession(_ id: String)
     func editSettings()
     var settingsSnapshot: SettingsSnapshot { get }
+    /// Whether config.kdl turns the calendar page on (CALENDAR-01).
+    var calendarEnabled: Bool { get }
+    /// The calendar page opened, so the meetings starting now are seen (CALENDAR-09).
+    func calendarSeen()
 }
 
 /// The settings page's content: each setting with its current value, and the file they live in.
@@ -25,12 +29,12 @@ struct SettingsSnapshot: Encodable {
 }
 
 /// The panel on the window's right: bridge.ai events as they're announced, an event's detail,
-/// or settings. One web view renders all three, so the event pages can be laid out like a
-/// document; it reports clicks back here.
+/// the selected tab's session, the day's meetings, or settings. One web view renders them all,
+/// so the event pages can be laid out like a document; it reports clicks back here.
 @MainActor
 final class SidePanel: NSView, WKNavigationDelegate {
     enum Page: String {
-        case events, settings, session
+        case events, settings, session, calendar
     }
 
     static let defaultWidth: CGFloat = 392
@@ -46,6 +50,9 @@ final class SidePanel: NSView, WKNavigationDelegate {
     private var token: UUID?
     private var known: Set<String> = []
     private var events: [String: BridgeEvent] = [:]
+    private var calendarToken: UUID?
+    /// The calendar page's day, as days from today, so a page left open turns over at midnight.
+    private var calendarOffset = 0
 
     override init(frame: NSRect) {
         let configuration = WKWebViewConfiguration()
@@ -73,9 +80,14 @@ final class SidePanel: NSView, WKNavigationDelegate {
         case .events: startEvents()
         case .settings: refreshSettings()
         case .session: onSessionRequest?()
+        case .calendar:
+            calendarOffset = 0
+            refreshCalendar()
+            host?.calendarSeen()
         }
-        // The session page has nothing to type into, so the keyboard stays in the terminal.
-        if page != .session { focusFilter() }
+        // The session and calendar pages have nothing to type into, so the keyboard stays in
+        // the terminal.
+        if page != .session && page != .calendar { focusFilter() }
     }
 
     func showSession(_ snapshot: TabInfoSnapshot) {
@@ -90,6 +102,26 @@ final class SidePanel: NSView, WKNavigationDelegate {
     func stop() {
         if let token { EventLog.shared.remove(token) }
         token = nil
+        if let calendarToken { CalendarFeed.shared.remove(calendarToken) }
+        calendarToken = nil
+    }
+
+    /// The calendar page's day: off until config.kdl turns it on, and read again as the
+    /// calendar store changes (CALENDAR-06).
+    func refreshCalendar() {
+        guard page == .calendar else { return }
+        let day = Calendar.current.date(byAdding: .day, value: calendarOffset, to: Calendar.current.startOfDay(for: Date())) ?? Date()
+        guard host?.calendarEnabled == true else {
+            call("bridge.calendar", CalendarSnapshot(access: .off, day: day, meetings: []))
+            return
+        }
+        if calendarToken == nil {
+            calendarToken = CalendarFeed.shared.observe { [weak self] in self?.refreshCalendar() }
+        }
+        CalendarFeed.shared.snapshot(for: day) { [weak self] snapshot in
+            guard let self, self.page == .calendar else { return }
+            self.call("bridge.calendar", snapshot)
+        }
     }
 
     func refreshSettings() {
@@ -206,6 +238,12 @@ final class SidePanel: NSView, WKNavigationDelegate {
         case "close": onClose?()
         case "showSession": (message["session"] as? String).map { host?.showSession($0) }
         case "editSettings": host?.editSettings()
+        case "calendarDay":
+            // -1 or 1 steps a day; 0 returns to today.
+            let step = message["step"] as? Int ?? 0
+            calendarOffset = step == 0 ? 0 : calendarOffset + step
+            refreshCalendar()
+        case "calendarPrivacy": NSWorkspace.shared.open(CalendarFeed.privacySettings)
         case "open":
             if let string = message["url"] as? String, let url = URL(string: string), ["http", "https"].contains(url.scheme) {
                 NSWorkspace.shared.open(url)

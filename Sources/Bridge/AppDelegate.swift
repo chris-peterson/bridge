@@ -23,6 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recentEvents: [BridgeEvent] = []
     private var eventsToken: UUID?
     private var debugHook: DebugHook?
+    /// The meeting nudge (CALENDAR-08, CALENDAR-09): a check every 20 seconds while the calendar
+    /// is on, the meetings it has already nudged about, and those whose page the user has seen.
+    private var meetingTimer: Timer?
+    private var meetingToken: UUID?
+    private var nudgedMeetings: Set<String> = []
+    private var seenMeetings: Set<String> = []
     private var saveWork: DispatchWorkItem?
     private var ready = false
     private var quitDecided = false
@@ -46,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sessions = SessionDirectory(stateDir: Paths.beaconStateDir(environment: ProcessInfo.processInfo.environment))
         buildMenus()
         if Channel.current == .dev { debugHook = DebugHook(app: self) }
+        watchMeetings()
 
         // Windows first, so Bridge looks open while the login shell is read.
         for entry in saved?.workspaces ?? [] {
@@ -193,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.setPinned(entry.sidebarPinned, width: CGFloat(entry.sidebarWidth))
         controller.onNeedsSave = { [weak self] in self?.scheduleSave() }
         controller.panelHost = self
+        controller.setCalendarEnabled(settings.config.calendarOn)
         controller.onCloseRequest = { [weak self] controller in self?.confirmClose(controller) }
         controller.onLastTabExited = { [weak self] controller, kept in self?.confirmClose(controller, onCancel: kept) }
         controller.onAppAction = { [weak self] action, controller in
@@ -370,6 +378,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             total + controller.store.tabs.filter { $0.beacon?.primary.color == .blocked }.count
         }
         NSApp.dockTile.badgeLabel = blocked > 0 ? "\(blocked)" : nil
+    }
+
+    // MARK: Meetings
+
+    /// Starts or stops the meeting nudge as config.kdl turns the calendar on or off.
+    private func watchMeetings() {
+        guard settings.config.calendarOn else {
+            meetingTimer?.invalidate()
+            meetingTimer = nil
+            if let meetingToken { CalendarFeed.shared.remove(meetingToken) }
+            meetingToken = nil
+            windows.forEach { $0.setCalendarMarked(false) }
+            return
+        }
+        if meetingTimer == nil {
+            meetingTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in
+                MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.checkMeetings() }
+            }
+            meetingToken = CalendarFeed.shared.observe { [weak self] in self?.checkMeetings() }
+        }
+        checkMeetings()
+    }
+
+    /// Nudges once for each meeting whose Join button has appeared, and marks the calendar
+    /// button until its page is seen. A page showing in a window counts as seen.
+    func checkMeetings() {
+        guard settings.config.calendarOn, let meetings = CalendarFeed.shared.todayIfGranted() else {
+            windows.forEach { $0.setCalendarMarked(false) }
+            return
+        }
+        // Forget other days' meetings, so the sets stay as small as a day's calendar.
+        let today = Set(meetings.map(\.id))
+        nudgedMeetings.formIntersection(today)
+        seenMeetings.formIntersection(today)
+        let open = JoinWindow.open(meetings, at: CalendarFeed.shared.now)
+        let ids = Set(open.map(\.id))
+        if windows.contains(where: { $0.panelPage == .calendar && $0.window?.isVisible == true }) {
+            seenMeetings.formUnion(ids)
+        }
+        let fresh = ids.subtracting(nudgedMeetings)
+        if !fresh.isEmpty {
+            nudgedMeetings.formUnion(fresh)
+            Log.info("meeting starting: \(open.filter { fresh.contains($0.id) }.map(\.title).joined(separator: ", "))")
+            if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+        }
+        let unseen = !ids.subtracting(seenMeetings).isEmpty
+        windows.forEach { $0.setCalendarMarked(unseen) }
     }
 
     // MARK: Persistence
@@ -573,6 +628,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         view.addItem(events)
         let info = ActionMenuItem(title: "Session Info", keyEquivalent: "i") { [weak self] in self?.current?.togglePanel(.session) }
         view.addItem(info)
+        view.addItem(ActionMenuItem(title: "Calendar", keyEquivalent: "j") { [weak self] in self?.current?.togglePanel(.calendar) })
         view.addItem(ActionMenuItem(title: "Search Tabs…", keyEquivalent: "p") { [weak self] in
             if let current = self?.current { self?.searchTabs(from: current) }
         })
@@ -654,6 +710,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 extension AppDelegate: SidePanelHost {
     var settingsSnapshot: SettingsSnapshot { settings.snapshot }
+    var calendarEnabled: Bool { settings.config.calendarOn }
+
+    func calendarSeen() {
+        seenMeetings.formUnion(JoinWindow.open(CalendarFeed.shared.todayIfGranted() ?? [], at: CalendarFeed.shared.now).map(\.id))
+        checkMeetings()
+    }
 
     func editSettings() {
         NSWorkspace.shared.open(BridgeConfig.ensureFile(at: settings.url))
@@ -663,8 +725,10 @@ extension AppDelegate: SidePanelHost {
         style = settings.style.resized(by: fontStep)
         for controller in windows {
             controller.applyStyle(style)
+            controller.setCalendarEnabled(settings.config.calendarOn)
             controller.refreshPanel(settings: true)
         }
+        watchMeetings()
     }
 
     /// beacon's name for each session, plus the Bridge tab it runs in.
