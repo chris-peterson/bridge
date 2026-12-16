@@ -47,6 +47,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             onNeedsSave?()
         }
     }
+    /// True once the user named the workspace; until then the app names it (WorkspaceNaming).
+    var named: Bool
+    var onRenamed: (() -> Void)?
     let store = TabStore()
     private var style: TerminalStyle
     private var zellij: Zellij?
@@ -57,12 +60,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private let sidebarHost = NSView()
     private let sidebar = SidebarView(frame: .zero)
     private let rail = RailView()
+    private let cornerZone = HoverZone()
     private let resizeHandle = ResizeHandle()
     private var panel: SidePanel?
     private var panelOpen = false
     /// The side panel's events and settings pages ask the app about sessions and settings.
     weak var panelHost: SidePanelHost?
-    private let toast = NSTextField(labelWithString: "")
+    private let toast = ToastView(frame: .zero)
     private let placeholder = NSTextField(labelWithString: "Starting zellij…")
 
     private(set) var pinned = true
@@ -80,12 +84,16 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     var onNeedsSave: (() -> Void)?
     /// The window's close button: the app asks whether to hibernate or discard the workspace.
     var onCloseRequest: ((WorkspaceWindowController) -> Void)?
+    /// The workspace's last tab ended on its own (`exit` in its last pane): ask what closing
+    /// the window asks, and call the closure given if the user keeps the window instead.
+    var onLastTabExited: ((WorkspaceWindowController, @escaping () -> Void) -> Void)?
     /// Shortcuts that reach past this window: new and close workspace.
     var onAppAction: ((TabAction, WorkspaceWindowController) -> Void)?
 
-    init(workspaceID: String, name: String, frame: String?, style: TerminalStyle) {
+    init(workspaceID: String, name: String, named: Bool, frame: String?, style: TerminalStyle) {
         self.workspaceID = workspaceID
         self.name = name
+        self.named = named
         self.style = style
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
@@ -120,12 +128,18 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         AppState.Workspace(
             id: workspaceID,
             name: name,
+            named: named,
             selectedIndex: store.selectedIndex,
             sidebarPinned: pinned,
             sidebarWidth: Double(sidebarWidth),
             frame: window?.frameDescriptor,
             tabs: store.tabs.map(\.stateEntry)
         )
+    }
+
+    /// The project each tab's beacon session is on, nil for a tab without one.
+    var tabProjects: [String?] {
+        store.tabs.map { tab in tab.beacon.map(\.primary.project).flatMap { $0.isEmpty ? nil : $0 } }
     }
 
     /// Shows the workspace's name in the sidebar, which only matters once there are two.
@@ -175,6 +189,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
         rail.onHover = { [weak self] inside in self?.railHover(inside) }
         root.addSubview(rail)
+        cornerZone.onHover = { [weak self] inside in self?.cornerHover(inside) }
 
         sidebarHost.wantsLayer = true
         sidebarHost.layer?.shadowColor = NSColor.black.cgColor
@@ -193,15 +208,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         resizeHandle.onEnd = { [weak self] in self?.onNeedsSave?() }
         root.addSubview(resizeHandle)
 
-        toast.font = .systemFont(ofSize: 12, weight: .medium)
-        toast.textColor = Theme.foreground
-        toast.alignment = .center
-        toast.wantsLayer = true
-        toast.drawsBackground = true
-        toast.backgroundColor = Theme.currentLine.withAlphaComponent(0.95)
-        toast.layer?.cornerRadius = 8
         toast.alphaValue = 0
         root.addSubview(toast)
+        // Last, so it sits over the card; it passes clicks through.
+        root.addSubview(cornerZone)
 
         sidebar.onSelect = { [weak self] index in self?.store.select(index) }
         sidebar.onClose = { [weak self] index in self?.confirmClose(index: index) }
@@ -230,6 +240,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         let gutter = panelOpen ? 2 : Self.gutter
         backdrop.frame = full
         resizeHandle.isHidden = !pinned
+        cornerZone.isHidden = pinned
         if pinned {
             rail.isHidden = true
             sidebarHost.frame = NSRect(x: 0, y: 0, width: sidebarWidth, height: bounds.height)
@@ -238,6 +249,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         } else {
             rail.isHidden = false
             rail.frame = NSRect(x: 0, y: 0, width: Self.railWidth, height: bounds.height)
+            cornerZone.frame = NSRect(x: 0, y: bounds.height - Self.cornerZoneSize.height, width: Self.cornerZoneSize.width, height: Self.cornerZoneSize.height)
             card.frame = NSRect(x: Self.railWidth, y: Self.gutter, width: bounds.width - Self.railWidth - gutter, height: bounds.height - Self.gutter * 2)
             sidebarHost.frame = floatingSidebarFrame(revealed: revealed)
         }
@@ -247,7 +259,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             tab.terminal.frame = content
         }
         placeholder.frame = NSRect(x: 0, y: card.bounds.midY - 10, width: card.bounds.width, height: 20)
-        toast.frame = NSRect(x: card.frame.midX - toast.frame.width / 2, y: card.frame.minY + 44, width: toast.frame.width, height: 26)
+        toast.frame = toastFrame(width: toast.frame.width)
     }
 
     private var terminalFrame: NSRect { card.bounds.insetBy(dx: 8, dy: 6) }
@@ -303,6 +315,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         for tab in store.tabs {
             tab.terminal.isHidden = tab !== selected
         }
+        // With zellij running and no tab, the last one ended and the close question is up.
+        placeholder.stringValue = zellij != nil && store.isEmpty ? "" : placeholder.stringValue
         placeholder.isHidden = selected != nil && zellij != nil
         if let selected {
             window.makeFirstResponder(selected.terminal)
@@ -408,7 +422,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private func close(_ tab: TabSession) {
+    /// `exited` is a tab whose session ended on its own; when it was the last, the workspace
+    /// asks whether to hibernate or discard itself (WORKSPACE-15) rather than open a new tab.
+    private func close(_ tab: TabSession, exited: Bool = false) {
         tab.markEnded()
         tab.terminal.terminate()
         tab.terminal.removeFromSuperview()
@@ -416,7 +432,16 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         if let zellij {
             DispatchQueue.global(qos: .utility).async { zellij.deleteSession(tab.sessionName) }
         }
-        if store.isEmpty { newTab() }
+        guard store.isEmpty else { return }
+        if exited, let onLastTabExited {
+            Log.info("last tab of workspace \(name) ended: asking to close it")
+            onLastTabExited(self) { [weak self] in
+                guard let self, self.store.isEmpty else { return }
+                self.newTab()
+            }
+        } else {
+            newTab()
+        }
     }
 
     /// The client left on its own: the user detached (the session lives) or quit zellij (it
@@ -438,7 +463,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                 if detached {
                     tab.markDetached()
                 } else {
-                    self.close(tab)
+                    self.close(tab, exited: true)
                 }
             }
         }
@@ -473,16 +498,20 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         guard let window else { return }
         let alert = NSAlert()
         alert.messageText = "Rename Workspace"
+        alert.informativeText = "Leave it empty to name it after its tabs' projects again."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = name
+        field.stringValue = named ? name : ""
+        field.placeholderString = name
         alert.accessoryView = field
         alert.addButton(withTitle: "Rename")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { [weak self] response in
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard response == .alertFirstButtonReturn, !name.isEmpty else { return }
-            self?.name = name
+            guard let self, response == .alertFirstButtonReturn else { return }
+            self.named = !name.isEmpty
+            if !name.isEmpty { self.name = name }
+            self.onRenamed?()
         }
     }
 
@@ -516,13 +545,22 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func togglePinned() {
         setPinned(!pinned)
         onNeedsSave?()
-        if !pinned { showToast("Sidebar hidden: hover the left edge to reveal it") }
+        if !pinned { showToast("Sidebar hidden. Hover the left edge to reveal it, or pin it with", key: "⌘/") }
     }
 
     private func setTrafficLightsHidden(_ hidden: Bool) {
         for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window?.standardWindowButton(kind)?.isHidden = hidden
         }
+    }
+
+    /// The top-left patch that shows the traffic lights while the sidebar is hidden: wide
+    /// enough to land on without aiming, short enough to leave the terminal's first row alone.
+    static let cornerZoneSize = NSSize(width: 120, height: 44)
+
+    private func cornerHover(_ inside: Bool) {
+        guard !pinned, !revealed else { return }
+        setTrafficLightsHidden(!inside)
     }
 
     private func railHover(_ inside: Bool) {
@@ -690,10 +728,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     func showPanel(_ page: SidePanel.Page) {
         let panel = self.panel ?? makePanel()
-        panel.show(page)
         panelOpen = true
         sidebar.setPanelPage(page)
         layoutRoot()
+        // Shown after layout, so the panel is visible when its filter takes the keyboard.
+        panel.show(page)
     }
 
     func closePanel() {
@@ -767,15 +806,20 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: Toast
 
-    func showToast(_ text: String) {
-        toast.stringValue = text
-        let width = min(card.frame.width - 40, (text as NSString).size(withAttributes: [.font: toast.font!]).width + 36)
-        toast.frame = NSRect(x: card.frame.midX - width / 2, y: card.frame.minY + 44, width: width, height: 26)
+    /// Shows `text` briefly; a hint toward an action with a shortcut passes it as `key`.
+    func showToast(_ text: String, key: String? = nil) {
+        let width = toast.show(text, key: key)
+        toast.frame = toastFrame(width: width)
         NSAnimationContext.runAnimationGroup { $0.duration = 0.2; toast.animator().alphaValue = 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
-            guard let self, self.toast.stringValue == text else { return }
+            guard let self, self.toast.text == text else { return }
             NSAnimationContext.runAnimationGroup { $0.duration = 0.4; self.toast.animator().alphaValue = 0 }
         }
+    }
+
+    private func toastFrame(width: CGFloat) -> NSRect {
+        let width = min(card.frame.width - 40, width)
+        return NSRect(x: (card.frame.midX - width / 2).rounded(), y: card.frame.minY + 44, width: width, height: ToastView.height)
     }
 
     // MARK: NSWindowDelegate

@@ -1,0 +1,84 @@
+import AppKit
+
+/// A short message over the bottom of the terminal card, centered in a pill. When the message
+/// is a hint toward an action with a shortcut, the shortcut follows it as a keycap, so the hint
+/// also teaches the key.
+@MainActor
+final class ToastView: NSView {
+    static let height: CGFloat = 32
+    private static let paddingX: CGFloat = 14
+    private static let keyGap: CGFloat = 8
+
+    private let label = NSTextField(labelWithString: "")
+    private let keycap = NSTextField(labelWithString: "")
+    private let keycapBox = NSView()
+
+    private(set) var text = ""
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = Theme.currentLine.withAlphaComponent(0.96).cgColor
+        layer?.cornerRadius = Self.height / 2
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 1
+        layer?.borderColor = Theme.hairline.cgColor
+
+        label.font = .systemFont(ofSize: 12, weight: .medium)
+        label.textColor = Theme.foreground
+        label.lineBreakMode = .byTruncatingTail
+        addSubview(label)
+
+        keycapBox.wantsLayer = true
+        keycapBox.layer?.cornerRadius = 5
+        keycapBox.layer?.cornerCurve = .continuous
+        keycapBox.layer?.borderWidth = 1
+        keycapBox.layer?.borderColor = Theme.secondaryText.withAlphaComponent(0.35).cgColor
+        keycapBox.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
+        keycap.font = .systemFont(ofSize: 11.5, weight: .semibold)
+        keycap.textColor = Theme.foreground
+        keycap.alignment = .center
+        keycapBox.addSubview(keycap)
+        addSubview(keycapBox)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// Sets the message and the shortcut it names, if any, and returns the width it needs.
+    @discardableResult
+    func show(_ text: String, key: String?) -> CGFloat {
+        self.text = text
+        label.stringValue = text
+        keycap.stringValue = key ?? ""
+        keycapBox.isHidden = key == nil
+        needsLayout = true
+        return idealWidth
+    }
+
+    var idealWidth: CGFloat {
+        // Measured from the string itself: a label's intrinsic width comes up short of what
+        // it draws and truncated the hint's last words. A few points of slack cover the
+        // cell's own inset.
+        let textWidth = (label.stringValue as NSString).size(withAttributes: [.font: label.font as Any]).width
+        var width = ceil(textWidth) + 6 + Self.paddingX * 2
+        if !keycapBox.isHidden { width += Self.keyGap + keycapWidth }
+        return ceil(width)
+    }
+
+    private var keycapWidth: CGFloat { max(22, keycap.intrinsicContentSize.width + 10) }
+
+    override func layout() {
+        super.layout()
+        // Centered on the pill's midline, measured from the label's own height rather than
+        // pinned to the top of a fixed frame.
+        let labelHeight = label.intrinsicContentSize.height
+        let keyWidth = keycapBox.isHidden ? 0 : keycapWidth + Self.keyGap
+        let labelWidth = max(0, bounds.width - Self.paddingX * 2 - keyWidth)
+        label.frame = NSRect(x: Self.paddingX, y: (bounds.height - labelHeight) / 2, width: labelWidth, height: labelHeight)
+        guard !keycapBox.isHidden else { return }
+        let capHeight: CGFloat = 20
+        keycapBox.frame = NSRect(x: label.frame.maxX + Self.keyGap, y: (bounds.height - capHeight) / 2, width: keycapWidth, height: capHeight)
+        let keyHeight = keycap.intrinsicContentSize.height
+        keycap.frame = NSRect(x: 0, y: (capHeight - keyHeight) / 2, width: keycapWidth, height: keyHeight)
+    }
+}

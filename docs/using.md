@@ -19,15 +19,17 @@ project and task; without, the focused pane's title and folder.
   in the same folder.
 
 If you detach inside a tab (zellij's own detach), the tab shows "detached" and
-Return reattaches it. If you quit zellij inside a tab, the tab closes.
+Return reattaches it. If you quit zellij inside a tab, the tab closes; in a
+workspace's last tab, `exit` closes the window.
 
 ## The sidebar
 
-Pin the sidebar beside the terminal, or hide it with ⌃⌘S or the button beside
-the traffic lights. Hidden, it leaves a thin rail on the left edge with a tick
+Pin the sidebar beside the terminal, or hide it with ⌘/ or the sidebar button
+at the bottom of the sidebar. Hidden, it leaves a thin rail on the left edge with a tick
 for each tab, gray unless beacon says that session is working or blocked, so a
 session that needs you still shows. Rest the pointer on the rail and the sidebar
-slides in over the terminal.
+slides in over the terminal; rest it in the top-left corner and the window's
+close, minimize, and zoom buttons come back on their own.
 
 - Hold ⌘ to see each tab's shortcut.
 - With the pointer in the sidebar, a **New tab** row appears under the last tab.
@@ -49,8 +51,8 @@ panel](beacon-and-events.md#events) and [settings](settings.md).
 | ⌘T | New tab, beside the current one, in its folder |
 | ⌘W | Close the tab, ending its session, after confirming |
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
-| ⌃⌘S | Pin or hide the sidebar |
-| ⇧⌘E | Show or hide the events panel |
+| ⌘/ | Pin or hide the sidebar |
+| ⌘. | Show or hide the events panel |
 | ⌘, | Show or hide settings |
 | ⌘N | New workspace, in a new window |
 | ⇧⌘W | Close the workspace: hibernate or discard it |
@@ -65,12 +67,18 @@ A workspace is a window with its own tabs, one per project or piece of work, the
 way VS Code keeps a window per folder. ⌘N opens a new one. ⌘1–9 and ⌘↑/⌘↓ move
 within the window you're in.
 
-Once there's more than one workspace, each sidebar shows its workspace's name
-beside the sidebar button. Double-click the name, or use **Workspace › Rename
-Workspace…**, to rename it.
+While more than one workspace window is open, each sidebar shows its
+workspace's name beside the traffic lights. Until you name a workspace, Bridge
+names it after the project most of its tabs are on, as beacon reports it, so a
+new window picks up a name once its first Claude Code session starts.
+Double-click the name, or use **Workspace › Rename Workspace…**, to rename it;
+renaming it to nothing hands the name back to Bridge.
 
 Closing a workspace's window asks the same question as quitting, for that
-workspace alone:
+workspace alone, unless all it holds is one tab with no agent (Claude Code,
+Codex, or Grok Build) running in it; that closes without asking, as a terminal
+window does. Quitting with only that one tab hibernates it without asking.
+Otherwise:
 
 - **Hibernate** closes the window and leaves its sessions running. The
   Workspace menu and the Dock menu list it under Hibernated; choosing it reopens

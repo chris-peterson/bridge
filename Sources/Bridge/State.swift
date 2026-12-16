@@ -15,6 +15,8 @@ struct AppState: Equatable {
     struct Workspace: Equatable {
         var id: String
         var name: String
+        /// True once the user named it; until then Bridge names it after its tabs' projects.
+        var named = false
         /// False once its window closed with Hibernate: its sessions run on, detached, and the
         /// Workspace menu reopens it.
         var isOpen = true
@@ -34,7 +36,7 @@ struct AppState: Equatable {
 ///
 ///     version 1
 ///     hibernated "2026-12-15T18:54:18Z"
-///     workspace "Clients" id="k3m9qa" open=true selected=1 {
+///     workspace "Clients" id="k3m9qa" open=true selected=1 named=true {
 ///         window "100 100 1280 820 0 0 3840 2130"
 ///         sidebar pinned=true width=248
 ///         tab "abc234" session="bridge-abc234" title="logs" last-title="bridge"
@@ -66,6 +68,7 @@ enum StateFile {
                 KDLProperty(key: "id", value: .string(workspace.id)),
                 KDLProperty(key: "open", value: .bool(workspace.isOpen)),
                 KDLProperty(key: "selected", value: .number(Double(workspace.selectedIndex))),
+                KDLProperty(key: "named", value: .bool(workspace.named)),
             ], children: children))
         }
         return KDL.serialize(nodes, header: header)
@@ -80,6 +83,8 @@ enum StateFile {
             case "workspace":
                 guard let id = node["id"]?.string else { continue }
                 var workspace = AppState.Workspace(id: id, name: node.arguments.first?.string ?? "Workspace")
+                // A file from before `named` counts a name other than the default as the user's.
+                workspace.named = node["named"]?.bool ?? !WorkspaceNaming.isDefault(workspace.name)
                 workspace.isOpen = node["open"]?.bool ?? true
                 workspace.selectedIndex = Int(node["selected"]?.number ?? 0)
                 workspace.frame = node.child("window")?.arguments.first?.string

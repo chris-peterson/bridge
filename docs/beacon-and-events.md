@@ -31,11 +31,12 @@ change request opened, a session started. Other plugins listen for those lines
 and react. The [events spec](https://chris-peterson.github.io/claude-marketplace/spec/events.html)
 lists every event and who listens.
 
-The events button beside the sidebar button, or ⇧⌘E, opens a panel on the
+The events button at the bottom of the sidebar, or ⌘., opens a panel on the
 right that lists the events your sessions announced in the last day, newest
 first, as they happen. Each shows the plugin and event (`anchor/commit.pushed`),
-its body, the session it came from, and which plugins replied. Type in the
-filter to narrow the list by plugin, event, project, or value.
+its body, the session it came from, and which plugins replied. The filter has
+the keyboard when the panel opens, so typing narrows the list by plugin, event,
+project, or value straight away.
 
 Click an event for its page. It reads top to bottom as the path the event took:
 

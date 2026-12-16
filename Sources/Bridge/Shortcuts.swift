@@ -26,11 +26,11 @@ enum Shortcuts {
     static let downArrow: UInt16 = 125
     static let keyT: UInt16 = 17
     static let keyW: UInt16 = 13
-    static let keyS: UInt16 = 1
     static let keyD: UInt16 = 2
     static let keyN: UInt16 = 45
-    static let keyE: UInt16 = 14
     static let comma: UInt16 = 43
+    static let period: UInt16 = 47
+    static let slash: UInt16 = 44
 
     /// The most tabs a shortcut can reach: ⌘1–9, then ⇧⌘1–9.
     static let reachableTabs = 18
@@ -49,10 +49,10 @@ enum Shortcuts {
         case (keyW, [.command]): return .closeTab
         case (keyW, [.command, .shift]): return .closeWorkspace
         case (keyN, [.command]): return .newWorkspace
-        case (keyS, [.command, .control]): return .toggleSidebar
+        case (slash, [.command]): return .toggleSidebar
         case (keyD, [.command]): return .splitRight
         case (keyD, [.command, .shift]): return .splitDown
-        case (keyE, [.command, .shift]): return .toggleEvents
+        case (period, [.command]): return .toggleEvents
         case (comma, [.command]): return .toggleSettings
         default: return nil
         }

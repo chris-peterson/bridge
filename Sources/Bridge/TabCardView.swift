@@ -211,6 +211,24 @@ final class HoverButton: NSButton {
 /// The left gutter while the sidebar is hidden: one tick per tab, gray unless beacon has
 /// something to say, so a blocked session shows with the sidebar away. Hovering reveals it.
 @MainActor
+/// A patch of the window that only watches the pointer: clicks pass through to whatever is
+/// under it. Over the top-left corner it brings back the traffic lights the hidden sidebar
+/// put away, so the close button is a hover away rather than a slide-in.
+final class HoverZone: NSView {
+    var onHover: ((Bool) -> Void)?
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
+}
+
 final class RailView: NSView {
     struct Tick: Equatable {
         var color: BeaconColor?

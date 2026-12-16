@@ -1,7 +1,8 @@
 # Settings
 
 The gear beside the sidebar button, or ⌘,, shows Bridge's settings and where
-each comes from. Today there's one: the terminal font.
+each comes from. Today there's one: the terminal font. The page opens with its
+filter ready to type in.
 
 Settings live in `config.kdl`, written in [KDL](https://kdl.dev) like zellij's
 own config. **Edit config.kdl** opens it, writing a commented template the first

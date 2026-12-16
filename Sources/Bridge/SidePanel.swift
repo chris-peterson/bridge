@@ -63,6 +63,7 @@ final class SidePanel: NSView, WKNavigationDelegate {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// Shows `page` and hands its filter the keyboard, so opening the panel is ready to type in.
     func show(_ page: Page) {
         self.page = page
         call("bridge.page", page.rawValue)
@@ -70,6 +71,12 @@ final class SidePanel: NSView, WKNavigationDelegate {
         case .events: startEvents()
         case .settings: refreshSettings()
         }
+        focusFilter()
+    }
+
+    func focusFilter() {
+        window?.makeFirstResponder(web)
+        run("bridge.focusFilter()")
     }
 
     func stop() {

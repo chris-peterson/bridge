@@ -1,6 +1,6 @@
 # Working on Bridge
 
-Read `README.md` first for the build, then `docs/develop/architecture.md` for the code layout and `docs/develop/decisions.md` for why it's built that way. A decision that changes goes into `decisions.md` in the same change.
+Read `README.md` first for the build, then `docs/develop/architecture.md` for the code layout and `docs/develop/decisions.md` for why it's built that way. A decision that changes goes into `decisions.md` in the same change. Its UX tenets (fewest keystrokes, search first) settle UI questions before taste does.
 
 Bridge is spec-driven: `SPEC.md` holds the requirements and `STATUS.md` their coverage, both kept with sextant (`/sextant:spec-req`, `/sextant:spec-status`). A change in behavior updates the requirement and the ledger in the same commit.
 

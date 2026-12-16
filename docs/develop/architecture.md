@@ -28,9 +28,9 @@ flowchart TD
 
 | Piece | Code | What it does |
 |:---|:---|:---|
-| App | `AppDelegate.swift`, `main.swift` | Owns the workspaces: opens a window per open one, keeps the hibernated ones, asks Hibernate or Discard, builds the menus, the Dock menu, and the badge. One copy runs at a time |
-| Workspace window | `WorkspaceWindowController.swift` | One workspace: lays out the sidebar, the terminal card, and the side panel; handles the keys; creates, closes, and splits tabs |
-| Sidebar | `SidebarView.swift`, `TabCardView.swift` | The stacked tabs, the rail while hidden, drag to reorder, the header buttons |
+| App | `AppDelegate.swift`, `main.swift`, `WorkspaceNaming.swift` | Owns the workspaces: opens a window per open one, names the ones the user hasn't, keeps the hibernated ones, asks Hibernate or Discard, builds the menus, the Dock menu, and the badge. One copy runs at a time |
+| Workspace window | `WorkspaceWindowController.swift`, `Toast.swift` | One workspace: lays out the sidebar, the terminal card, and the side panel; handles the keys; creates, closes, and splits tabs |
+| Sidebar | `SidebarView.swift`, `TabCardView.swift` | The stacked tabs, the rail while hidden, drag to reorder, the footer buttons |
 | Tab | `TabSession.swift`, `TabStore.swift` | One tab: its terminal view and the zellij client running in it, and its state (running, detached, ended) |
 | Terminal | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | Runs the zellij client behind a pseudo-terminal and draws it. Nothing outside `TabSession` touches it |
 | zellij | `Zellij.swift`, `scripts/build-zellij.sh` | The CLI Bridge drives: attach, list, delete, split, and the pane probe. The binary is built from your checkout and bundled |

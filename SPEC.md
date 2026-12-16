@@ -44,7 +44,7 @@ below its category's heading, so every requirement has a linkable anchor
 - **Relay file**: the file rig appends each event to as a tool call announces it
   (`RIG-01`), which Bridge reads for live events.
 - **Required plugins**: the plugins Bridge is built to work with: rig, beacon,
-  and lookout. Others (anchor, sextant, mate, …) are adopted explicitly.
+  lookout, and anchor. Others (sextant, mate, …) are adopted explicitly.
 
 ## Requirements
 
@@ -66,13 +66,14 @@ from the Workspace menu, the system shall show the new name in the window's
 title and its sidebar.
 
 #### `WORKSPACE-04`
-While more than one workspace exists, open or hibernated, the system shall show
-each workspace's name in its sidebar's header; while only one exists, the system
+While more than one workspace window is open, the system shall show each
+workspace's name in its sidebar's header; while only one is open, the system
 shall show no name.
 
 #### `WORKSPACE-05`
 When the user closes a workspace's window, the system shall ask whether to
-hibernate or discard that workspace, with Cancel leaving it open.
+hibernate or discard that workspace, with Cancel leaving it open, unless
+WORKSPACE-16 applies.
 
 #### `WORKSPACE-06`
 When the user hibernates a workspace, the system shall close its window, detach
@@ -107,6 +108,23 @@ has none.
 #### `WORKSPACE-13`
 The system shall offer, in the Dock menu, the open workspaces (or, with only
 one, its tabs), the hibernated workspaces, New Tab, and New Workspace.
+
+#### `WORKSPACE-14`
+While the user hasn't named an open workspace, the system shall name it after the
+beacon project most of its tabs are on, the selected tab's on a tie, numbering a
+name another workspace already has (`bridge 2`); while none of its tabs has a
+project, it shall keep the name it has. Renaming it to an empty name shall
+return it to this naming.
+
+#### `WORKSPACE-15`
+When zellij exits in a workspace's last tab because its session ended, the
+system shall do what closing the window does (WORKSPACE-05, WORKSPACE-16), and
+open a new tab in the window if the user cancels.
+
+#### `WORKSPACE-16`
+When the user closes a workspace's window and it holds at most one tab, with no
+agent (Claude Code, Codex, or Grok Build) running in it, the system shall discard
+the workspace without asking.
 
 ### `TAB`
 Tabs and their sessions
@@ -143,7 +161,7 @@ show the tab as detached and reattach it when the user presses Return in it.
 
 #### `TAB-08`
 When zellij exits in a tab because its session ended, the system shall close the
-tab.
+tab, or ask as WORKSPACE-15 does when it was the workspace's last.
 
 #### `TAB-09`
 When the user splits the focused pane right or down, the system shall open a new
@@ -190,14 +208,20 @@ show a New tab row under the last tab; double-clicking empty sidebar space shall
 also open a tab.
 
 #### `SIDEBAR-07`
-The system shall place, beside the traffic lights, the sidebar button, the events
-button, and the settings button, keeping lit the button whose side panel page is
-showing.
+The system shall place the sidebar button, the events button, and the settings
+button together, centered at the bottom of the sidebar, keeping lit the button
+whose side panel page is showing, and start the tabs just below the traffic
+lights.
 
 #### `SIDEBAR-08`
 The system shall draw the window as one flat surface with the terminal as a card
 on it, mark the selected tab with a faint wash, and use no color in the chrome
 other than beacon's.
+
+#### `SIDEBAR-09`
+While the sidebar is hidden, when the pointer rests in the window's top-left
+corner, the system shall show the traffic lights, and hide them again once it
+leaves.
 
 ### `SHORTCUT`
 Keyboard shortcuts
@@ -220,14 +244,14 @@ When the user presses ⌘D or ⇧⌘D, the system shall split the focused pane r
 or down (TAB-09).
 
 #### `SHORTCUT-05`
-When the user presses ⌃⌘S, the system shall pin or hide the sidebar.
+When the user presses ⌘/, the system shall pin or hide the sidebar.
 
 #### `SHORTCUT-06`
 When the user presses ⌘N, the system shall open a new workspace; ⇧⌘W shall close
 the front workspace (WORKSPACE-05).
 
 #### `SHORTCUT-07`
-When the user presses ⇧⌘E or ⌘,, the system shall show the events or settings
+When the user presses ⌘. or ⌘,, the system shall show the events or settings
 page in the side panel, or close the panel when that page is already showing.
 
 #### `SHORTCUT-08`
@@ -243,7 +267,7 @@ Quit, close, and restore
 
 #### `HIBERNATE-01`
 When the user quits, the system shall ask whether to hibernate, the default, or
-discard.
+discard, unless HIBERNATE-08 applies.
 
 #### `HIBERNATE-02`
 When the user hibernates on quit, the system shall detach every client, leave
@@ -269,6 +293,11 @@ no workspace claims as a tab in the front workspace.
 #### `HIBERNATE-07`
 The system shall end, adopt, or reattach only sessions named with its own
 channel's prefix and a valid id.
+
+#### `HIBERNATE-08`
+When the user quits with at most one tab across every workspace, hibernated ones
+included, and no agent (Claude Code, Codex, or Grok Build) running in it, the
+system shall hibernate without asking.
 
 ### `STATE`
 What Bridge keeps on disk
@@ -320,6 +349,11 @@ from a commented template first.
 #### `SETTINGS-06`
 When the user chooses Settings… with no window open, the system shall open
 `config.kdl` itself.
+
+#### `SETTINGS-07`
+When the settings page opens, the system shall put the keyboard in its filter.
+When the user types in it, the system shall list only the settings whose name,
+value, or source holds every word typed.
 
 ### `ZELLIJ`
 The bundled zellij
@@ -405,6 +439,7 @@ the session that announced it (with beacon's dot where that session runs in a
 Bridge tab), and each listener that replied or failed.
 
 #### `EVENTS-04`
+When the events page opens, the system shall put the keyboard in its filter.
 When the user types in the filter, the system shall list only the events whose
 key, project, task, branch, body, or replies hold every word typed.
 

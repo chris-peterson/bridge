@@ -11,6 +11,12 @@ struct ProcessEntry: Equatable {
         let name = (command as NSString).lastPathComponent.lowercased()
         return name.contains("claude")
     }
+
+    /// An agent rig launches (Claude Code, Codex, Grok Build), or one started by hand.
+    var isAgent: Bool {
+        let name = (command as NSString).lastPathComponent.lowercased()
+        return ["claude", "codex", "grok"].contains { name.contains($0) }
+    }
 }
 
 enum ProcessInspector {
@@ -39,6 +45,15 @@ enum ProcessInspector {
 
     static func group(_ entries: [ProcessEntry]) -> [String: [ProcessEntry]] {
         Dictionary(grouping: entries.filter { $0.tty != "??" && !$0.tty.isEmpty }, by: \.tty)
+    }
+
+    /// The Bridge tabs (`BRIDGE_TAB_ID`) with an agent running in them.
+    static func tabsRunningAgents() -> Set<String> {
+        var tabs: Set<String> = []
+        for entry in processesByTTY().values.joined() where entry.isAgent {
+            if let tab = environment(of: entry.pid)?["BRIDGE_TAB_ID"] { tabs.insert(tab) }
+        }
+        return tabs
     }
 
     static func normalizeTTY(_ path: String) -> String {

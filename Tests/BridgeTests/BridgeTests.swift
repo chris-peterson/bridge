@@ -305,13 +305,48 @@ final class KDLTests: XCTestCase {
     }
 }
 
+final class WorkspaceNamingTests: XCTestCase {
+    func testNamesAfterTheMostCommonProject() {
+        XCTAssertEqual(WorkspaceNaming.automaticName(projects: ["bridge", "anchor", "bridge"], selectedIndex: 1), "bridge")
+    }
+
+    func testTieGoesToTheSelectedTab() {
+        XCTAssertEqual(WorkspaceNaming.automaticName(projects: ["bridge", "anchor"], selectedIndex: 1), "anchor")
+        XCTAssertEqual(WorkspaceNaming.automaticName(projects: ["bridge", "anchor", nil], selectedIndex: 2), "bridge")
+    }
+
+    func testNoProjectNoName() {
+        XCTAssertNil(WorkspaceNaming.automaticName(projects: [nil, ""], selectedIndex: 0))
+    }
+
+    func testNumbersARepeatedName() {
+        XCTAssertEqual(WorkspaceNaming.distinct(["bridge", "bridge", "anchor"], taken: ["anchor"]), ["bridge", "bridge 2", "anchor 2"])
+    }
+
+    func testRecognizesTheDefaultName() {
+        XCTAssertTrue(WorkspaceNaming.isDefault("Workspace 3"))
+        XCTAssertFalse(WorkspaceNaming.isDefault("Workspace"))
+        XCTAssertFalse(WorkspaceNaming.isDefault("Clients"))
+    }
+
+    func testOlderStateCountsACustomNameAsTheUsers() throws {
+        let state = try StateFile.decode("""
+            version 1
+            workspace "Workspace 2" id="aaaaaa"
+            workspace "Clients" id="bbbbbb"
+            workspace "bridge" id="cccccc" named=false
+            """)
+        XCTAssertEqual(state.workspaces.map(\.named), [false, true, false])
+    }
+}
+
 final class StateFileTests: XCTestCase {
     func testRoundTrips() throws {
         let state = AppState(
             hibernatedAt: Date(timeIntervalSince1970: 1_800_000_000),
             workspaces: [
                 AppState.Workspace(
-                    id: "k3m9qa", name: "Clients", isOpen: true, selectedIndex: 1, sidebarPinned: false, sidebarWidth: 260,
+                    id: "k3m9qa", name: "Clients", named: true, isOpen: true, selectedIndex: 1, sidebarPinned: false, sidebarWidth: 260,
                     frame: "100 100 1280 820 0 0 3840 2130",
                     tabs: [
                         AppState.Tab(id: "a", session: "bridge-a", customTitle: nil, lastTitle: "bridge", lastSubtitle: "sidebar"),
@@ -468,7 +503,13 @@ final class EventTests: XCTestCase {
     }
 
     func testEventsAndSettingsHaveShortcuts() {
-        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyE, modifiers: [.command, .shift]), .toggleEvents)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.period, modifiers: [.command]), .toggleEvents)
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.comma, modifiers: [.command]), .toggleSettings)
+        XCTAssertNil(Shortcuts.action(keyCode: 14, modifiers: [.command]))
+    }
+
+    func testSidebarToggleIsCommandSlash() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.slash, modifiers: [.command]), .toggleSidebar)
+        XCTAssertNil(Shortcuts.action(keyCode: 1, modifiers: [.command]))
     }
 }

@@ -96,11 +96,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @discardableResult
     private func openWindow(for entry: AppState.Workspace) -> WorkspaceWindowController {
-        let controller = WorkspaceWindowController(workspaceID: entry.id, name: entry.name, frame: entry.frame, style: style)
+        let controller = WorkspaceWindowController(workspaceID: entry.id, name: entry.name, named: entry.named, frame: entry.frame, style: style)
+        controller.onRenamed = { [weak self] in self?.workspacesChanged() }
         controller.setPinned(entry.sidebarPinned, width: CGFloat(entry.sidebarWidth))
         controller.onNeedsSave = { [weak self] in self?.scheduleSave() }
         controller.panelHost = self
         controller.onCloseRequest = { [weak self] controller in self?.confirmClose(controller) }
+        controller.onLastTabExited = { [weak self] controller, kept in self?.confirmClose(controller, onCancel: kept) }
         controller.onAppAction = { [weak self] action, controller in
             switch action {
             case .newWorkspace: self?.newWorkspace()
@@ -125,8 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func newWorkspaceEntry() -> AppState.Workspace {
         let taken = Set(windows.map(\.name) + hibernated.map(\.name))
         var number = 1
-        while taken.contains("Workspace \(number)") { number += 1 }
-        return AppState.Workspace(id: Zellij.newTabID(), name: "Workspace \(number)")
+        while taken.contains(WorkspaceNaming.defaultName(number)) { number += 1 }
+        return AppState.Workspace(id: Zellij.newTabID(), name: WorkspaceNaming.defaultName(number))
     }
 
     func newWorkspace() {
@@ -146,15 +148,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Names show in the sidebars once there is more than one workspace to tell apart.
+    /// Names show in the sidebars only while more than one workspace window is open to tell
+    /// apart.
+    private var workspaceNamesShown: Bool { windows.count > 1 }
+
     private func workspacesChanged() {
-        let shown = windows.count + hibernated.count > 1
+        nameWorkspaces()
+        let shown = workspaceNamesShown
         windows.forEach { $0.setNameShown(shown) }
         scheduleSave()
     }
 
-    func confirmClose(_ controller: WorkspaceWindowController) {
+    /// Names each open workspace the user hasn't named after its tabs' projects (WORKSPACE-14).
+    /// One with no project yet keeps the name it has.
+    private func nameWorkspaces() {
+        var taken = Set(hibernated.map(\.name))
+        var automatic: [(WorkspaceWindowController, String)] = []
+        for controller in windows {
+            if !controller.named,
+               let wanted = WorkspaceNaming.automaticName(projects: controller.tabProjects, selectedIndex: controller.store.selectedIndex) {
+                automatic.append((controller, wanted))
+            } else {
+                taken.insert(controller.name)
+            }
+        }
+        let names = WorkspaceNaming.distinct(automatic.map(\.1), taken: taken)
+        for ((controller, _), name) in zip(automatic, names) where controller.name != name {
+            controller.name = name
+        }
+    }
+
+    /// True when the tabs are at most one, with no agent running in it (no Claude Code, Codex,
+    /// or Grok Build, under rig or not): nothing there is worth a question before it goes.
+    private func nothingToAsk(about tabs: [TabSession]) -> Bool {
+        guard tabs.count <= 1 else { return false }
+        guard let tab = tabs.first else { return true }
+        if tab.beacon != nil { return false }
+        return !ProcessInspector.tabsRunningAgents().contains(tab.id)
+    }
+
+    func confirmClose(_ controller: WorkspaceWindowController, onCancel: (() -> Void)? = nil) {
         guard let window = controller.window else { return }
+        // A lone shell closes the way a terminal window does: without asking, and without
+        // leaving a hibernated workspace behind (WORKSPACE-16).
+        if nothingToAsk(about: controller.store.tabs) {
+            close(controller, discard: true)
+            return
+        }
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = "Close “\(controller.name)”?"
@@ -170,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch response {
             case .alertFirstButtonReturn: self?.close(controller, discard: false)
             case .alertSecondButtonReturn: self?.close(controller, discard: true)
-            default: break
+            default: onCancel?()
             }
         }
     }
@@ -218,6 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastMatches = matches
         var newlyBlocked = false
         for controller in windows where controller.apply(beacon: matches).newlyBlocked { newlyBlocked = true }
+        nameWorkspaces()
         applyBadge()
         if newlyBlocked && !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
         // Tabs come and go under the events panel's sessions; tell it now and then.
@@ -260,8 +301,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let openTabs = windows.reduce(0) { $0 + $1.store.tabs.count }
         let sleepingTabs = hibernated.reduce(0) { $0 + $1.tabs.count }
         guard ready, openTabs + sleepingTabs > 0 else { return .terminateNow }
-        if poweringOff {
-            // Logout and shutdown can't wait on a question; keep everything.
+        if poweringOff || (hibernated.allSatisfy(\.tabs.isEmpty) && nothingToAsk(about: windows.flatMap(\.store.tabs))) {
+            // Logout and shutdown can't wait on a question, and a lone shell isn't worth one
+            // (HIBERNATE-08); either way, keep everything.
             hibernateAll { NSApp.reply(toApplicationShouldTerminate: true) }
             return .terminateLater
         }
@@ -428,11 +470,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addSubmenu(edit, title: "Edit", to: main)
 
         let view = NSMenu(title: "View")
-        let toggle = ActionMenuItem(title: "Toggle Sidebar", keyEquivalent: "s") { [weak self] in self?.current?.togglePinned() }
-        toggle.keyEquivalentModifierMask = [.command, .control]
+        let toggle = ActionMenuItem(title: "Toggle Sidebar", keyEquivalent: "/") { [weak self] in self?.current?.togglePinned() }
         view.addItem(toggle)
-        let events = ActionMenuItem(title: "Events", keyEquivalent: "e") { [weak self] in self?.current?.togglePanel(.events) }
-        events.keyEquivalentModifierMask = [.command, .shift]
+        let events = ActionMenuItem(title: "Events", keyEquivalent: ".") { [weak self] in self?.current?.togglePanel(.events) }
         view.addItem(events)
         let fullScreen = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullScreen.keyEquivalentModifierMask = [.command, .control]
@@ -531,7 +571,7 @@ extension AppDelegate: SidePanelHost {
                     guard let (controller, tab) = self.tab(forClaudeSession: id) else { continue }
                     var info = result[id] ?? SessionInfo()
                     info.tab = tab.title
-                    info.workspace = self.windows.count + self.hibernated.count > 1 ? controller.name : nil
+                    info.workspace = self.workspaceNamesShown ? controller.name : nil
                     info.color = tab.beacon?.primary.color.rawValue ?? info.color
                     result[id] = info
                 }

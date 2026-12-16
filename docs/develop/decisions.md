@@ -4,6 +4,24 @@ Why Bridge is built the way it is. Each entry says what was decided, what it was
 weighed against, and what would reopen it. The requirements these decisions
 produce are in [the spec](/SPEC.md).
 
+## UX tenets
+
+**Decided:** two tenets settle a UI question before taste does.
+
+- **Fewest keystrokes.** A view that opens is ready to type in: the keyboard
+  lands where the next keystroke goes, such as a page's filter or the terminal,
+  so nobody has to click into it first. A hint names its shortcut, so the next
+  time takes a key rather than the pointer.
+- **Search first.** A list someone has to scan gets a filter at its top, and
+  that filter takes the keyboard when the list opens. Searching beats scrolling
+  once a list grows past a screen, and a filter costs nothing while it's short.
+
+These come before the look of a thing: when a layout fights one of them, the
+layout gives way.
+
+**Reopen when** a view has nothing to type into or search, and forcing a field
+on it would cost more than it saves.
+
 ## One zellij session per tab
 
 **Decided:** each tab is a zellij client attached to its own session.
@@ -128,8 +146,8 @@ page you open, to show the replies:
 | Grok Build | Every plugin hook that ran after the call, its status and time, but not what it printed |
 | Codex | No record of its hooks found yet |
 
-Making this rig's job, rather than a new Bridge plugin's, keeps Bridge's
-required plugins to rig, beacon, and lookout. rig already exists to make one
+Making this rig's job, rather than a new Bridge plugin's, keeps Bridge from
+needing a plugin of its own. rig already exists to make one
 plugin work across all three tools. Each event is colored by its tool's brand
 color as rig's `theme.yml` defines it: Claude `#d97757`, Codex `#8b93ff`, Grok
 `#ffffff`.
@@ -140,6 +158,26 @@ to try a Codex or Grok hook live before relying on it.
 
 ## Required plugins
 
-**Decided:** Bridge is built to work with rig, beacon, and lookout. Other
-bridge.ai plugins (anchor, sextant, mate, …) are adopted explicitly, as Bridge
+**Decided:** Bridge is built to work with rig, beacon, lookout, and anchor.
+Other bridge.ai plugins (sextant, mate, …) are adopted explicitly, as Bridge
 comes to depend on them.
+
+anchor joined because its reviews are a place Bridge should be at its best.
+anchor opens a review (revdiff, or the editor for a draft) in a floating zellij
+pane beside the pane of the session that asked for it, so in Bridge it lands
+inside that session's tab and takes the keyboard there. Nothing in Bridge has to
+host it. The signal that a review is waiting comes the same way as any other:
+anchor announces `attention.requested`, beacon marks the session blocked with
+the 👀 lead, and Bridge paints the tab, ticks the rail, badges the Dock, and
+asks for attention when it isn't the active app. So a review that opens in a
+tab the user isn't looking at still reaches them.
+
+Checked in a Bridge tab (2026-12-15): anchor selects its zellij host, the pane
+opens floating in the tab with focus, and the command's exit status comes back.
+The pane runs the `zellij` on the user's PATH (0.46.1 here) against the server
+Bridge bundles (0.47.0). That works because zellij's IPC is versioned by
+contract (`contract_version_1`) rather than release.
+
+**Reopen when** zellij moves to a new IPC contract, since the PATH `zellij` and
+the bundled one could then stop talking. Anchor would then need to drive the
+server's own binary: the zellij process the pane descends from.

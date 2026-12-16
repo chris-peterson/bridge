@@ -11,10 +11,12 @@ final class FlippedView: NSView {
 
 /// The stacked tabs. Pinned, it is the window's own left column, the same surface as the
 /// gutter around the terminal; unpinned, it floats over the terminal's left edge while
-/// revealed, like the Dock. Its header holds one faint button, beside the traffic lights.
+/// revealed, like the Dock. Its header clears the traffic lights and holds the workspace's
+/// name; its footer centers the sidebar, events, and settings buttons.
 @MainActor
 final class SidebarView: NSView {
-    static let headerHeight: CGFloat = 52
+    static let headerHeight: CGFloat = 36
+    static let footerHeight: CGFloat = 36
     static let inset: CGFloat = 8
     static let spacing: CGFloat = 2
 
@@ -44,7 +46,7 @@ final class SidebarView: NSView {
     private(set) var isInteracting = false
 
     var floating = false { didSet { if floating != oldValue { updateChrome() } } }
-    /// The workspace's name, beside the header button; nil while there is only one workspace.
+    /// The workspace's name, beside the traffic lights; nil while there is only one workspace.
     var workspaceName: String? {
         didSet {
             nameField.stringValue = workspaceName ?? ""
@@ -74,7 +76,7 @@ final class SidebarView: NSView {
         addSubview(toggleButton)
 
         eventsButton.symbol("dot.radiowaves.left.and.right", size: 13)
-        eventsButton.toolTip = "Events (⇧⌘E)"
+        eventsButton.toolTip = "Events (⌘.)"
         eventsButton.target = self
         eventsButton.action = #selector(eventsClicked)
         addSubview(eventsButton)
@@ -107,7 +109,7 @@ final class SidebarView: NSView {
         layer?.cornerRadius = floating ? 10 : 0
         layer?.borderWidth = floating ? 1 : 0
         layer?.borderColor = Theme.hairline.cgColor
-        toggleButton.toolTip = floating ? "Keep Sidebar Open (⌃⌘S)" : "Hide Sidebar (⌃⌘S)"
+        toggleButton.toolTip = floating ? "Keep Sidebar Open (⌘/)" : "Hide Sidebar (⌘/)"
         updateNewTabRow()
         needsLayout = true
     }
@@ -123,24 +125,32 @@ final class SidebarView: NSView {
     }
 
     /// Where the sidebar's top-left corner sits in the window while it shows. Floating, it
-    /// slides in from off-screen, so its current frame can't place the header button.
+    /// slides in from off-screen, so its current frame can't place the workspace's name.
     var restingOffset = NSPoint.zero { didSet { if restingOffset != oldValue { needsLayout = true } } }
 
     override func layout() {
         super.layout()
-        // Just right of the traffic lights, centered on them.
-        var center = NSPoint(x: 84 - restingOffset.x, y: 14 - restingOffset.y)
+        // The name sits just right of the traffic lights, centered on them.
+        var nameStart = NSPoint(x: 78 - restingOffset.x, y: 14 - restingOffset.y)
         if let window, let zoom = window.standardWindowButton(.zoomButton), let host = zoom.superview,
            let contentHeight = window.contentView?.bounds.height {
             let frame = host.convert(zoom.frame, to: nil)
-            center = NSPoint(x: frame.maxX + 20 - restingOffset.x, y: contentHeight - frame.midY - restingOffset.y)
+            nameStart = NSPoint(x: frame.maxX + 12 - restingOffset.x, y: contentHeight - frame.midY - restingOffset.y)
         }
-        toggleButton.frame = NSRect(x: center.x - 13, y: center.y - 11, width: 26, height: 22)
-        eventsButton.frame = toggleButton.frame.offsetBy(dx: 28, dy: 0)
-        settingsButton.frame = eventsButton.frame.offsetBy(dx: 28, dy: 0)
-        nameField.frame = NSRect(x: settingsButton.frame.maxX + 8, y: center.y - 8, width: max(0, bounds.width - settingsButton.frame.maxX - 20), height: 16)
+        nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: max(0, bounds.width - nameStart.x - 12), height: 16)
+
+        // The buttons, centered in the footer.
+        let buttonSize = NSSize(width: 26, height: 22), step: CGFloat = 28
+        let footerMid = bounds.height - Self.footerHeight / 2 - (floating ? 2 : 0)
+        let firstX = bounds.midX - step - buttonSize.width / 2
+        for (index, button) in [toggleButton, eventsButton, settingsButton].enumerated() {
+            button.frame = NSRect(x: firstX + CGFloat(index) * step, y: footerMid - buttonSize.height / 2,
+                                  width: buttonSize.width, height: buttonSize.height)
+        }
+
         let top = Self.headerHeight - (floating ? 6 : 0)
-        scroll.frame = NSRect(x: 0, y: top, width: bounds.width, height: bounds.height - top)
+        let bottom = Self.footerHeight + (floating ? 2 : 0)
+        scroll.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top - bottom))
         layoutCards(animated: false)
     }
 

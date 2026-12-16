@@ -62,14 +62,14 @@ body.page-events:not(.detail) #list, body.page-events.detail #detail, body.page-
 .view::-webkit-scrollbar-thumb { background: rgba(255,255,255,.08); border-radius: 4px; }
 
 /* Stream */
-#filter-wrap { padding: 4px 10px 6px; position: sticky; top: 0; background: var(--ground); z-index: 1; }
-#filter {
+.filter-wrap { padding: 4px 10px 6px; position: sticky; top: 0; background: var(--ground); z-index: 1; }
+.filter {
   width: 100%; height: 28px; border-radius: 7px; border: 0; outline: 0;
   background: rgba(255,255,255,.045); color: var(--text); padding: 0 10px;
   font: 12.5px var(--sans); -webkit-user-select: text;
 }
-#filter::placeholder { color: var(--text3); }
-#filter:focus { background: rgba(255,255,255,.07); }
+.filter::placeholder { color: var(--text3); }
+.filter:focus { background: rgba(255,255,255,.07); }
 .day { color: var(--text3); font-size: 11.5px; padding: 12px 18px 4px; }
 .ev {
   display: block; width: calc(100% - 16px); margin: 0 8px; text-align: left;
@@ -157,7 +157,7 @@ pre.well.clipped:not(.open)::after {
 .listeners-note { color: var(--text3); font-size: 11.5px; margin: -6px 0 14px; }
 
 /* Settings */
-#settings { padding: 8px 18px 40px; }
+#settings-body { padding: 4px 18px 40px; }
 .setting { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
 .setting .label { color: var(--text2); }
 .setting .value { color: var(--text); text-align: right; }
@@ -188,14 +188,17 @@ pre.well.clipped:not(.open)::after {
   </button>
 </header>
 <main class="view" id="list">
-  <div id="filter-wrap"><input id="filter" placeholder="Filter by plugin, event, project, or value" spellcheck="false"></div>
+  <div class="filter-wrap"><input id="filter" class="filter" placeholder="Filter by plugin, event, project, or value" spellcheck="false"></div>
   <div id="rows"></div>
 </main>
 <main class="view" id="detail"></main>
-<main class="view" id="settings"></main>
+<main class="view" id="settings">
+  <div class="filter-wrap"><input id="settings-filter" class="filter" placeholder="Filter settings" spellcheck="false"></div>
+  <div id="settings-body"></div>
+</main>
 <script>
 const post = m => window.webkit.messageHandlers.bridge.postMessage(m);
-const state = { events: [], sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "" };
+const state = { events: [], sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "", settings: null, settingsFilter: "" };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -442,18 +445,33 @@ window.bridge = {
   sessions(map) { Object.assign(state.sessions, map); render(); },
   spec(spec) { state.spec = spec; render(); },
   command({ id, command }) { state.commands[id] = command; if (state.open === id) renderDetail(); },
-  settings(s) {
-    $("settings").innerHTML = `
-      ${s.rows.map(r => `<div class="setting"><div class="label">${esc(r.label)}</div><div class="value">${esc(r.value)}</div>
+  settings(s) { state.settings = s; renderSettings(); },
+  /// The page's filter, when it has one showing, takes the keyboard.
+  focusFilter() {
+    const field = state.page === "settings" ? $("settings-filter") : state.open ? null : $("filter");
+    if (field) { field.focus(); field.select(); }
+  },
+  openIndex(n) { const ev = state.events.filter(matches)[n]; if (ev) open(ev.id); },
+  back,
+};
+
+function renderSettings() {
+  const s = state.settings;
+  if (!s) return;
+  const words = state.settingsFilter.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = s.rows.filter(r => {
+    const hay = [r.label, r.value, r.source || "Default"].join(" ").toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
+  $("settings-body").innerHTML = `
+      ${rows.length ? "" : `<p class="note">No setting matches “${esc(state.settingsFilter)}”.</p>`}
+      ${rows.map(r => `<div class="setting"><div class="label">${esc(r.label)}</div><div class="value">${esc(r.value)}</div>
         <div class="source">${r.source ? esc(r.source) : "Default"}</div></div>`).join("")}
       <p class="note">Settings live in config.kdl. Bridge applies a change as soon as you save the file.</p>
       <button class="action" data-edit>Edit config.kdl</button>
       <div><button class="path" data-reveal="${esc(s.path)}" title="Show in Finder">${esc(tilde(s.path))}</button></div>
       ${s.error ? `<div class="problem">config.kdl didn’t read cleanly, so Bridge kept the settings it had.<div class="mono">${esc(s.error)}</div></div>` : ""}`;
-  },
-  openIndex(n) { const ev = state.events.filter(matches)[n]; if (ev) open(ev.id); },
-  back,
-};
+}
 
 document.addEventListener("click", e => {
   const t = e.target.closest("button, a, pre.well");
@@ -476,6 +494,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && state.open) { e.preventDefault(); back(); }
 });
 $("filter").addEventListener("input", e => { state.filter = e.target.value.trim(); renderList(); });
+$("settings-filter").addEventListener("input", e => { state.settingsFilter = e.target.value.trim(); renderSettings(); });
 setInterval(() => document.querySelectorAll("time[data-t]").forEach(t => (t.textContent = ago(+t.dataset.t))), 30000);
 render();
 </script>
