@@ -84,6 +84,73 @@ by an environment variable. Workspaces give the same separation with one Dock
 icon, one badge, and one place to quit from, and a workspace can be closed and
 reopened without its sessions stopping.
 
+## ⌘W closes nothing
+
+**Decided:** ⌘W is claimed and does nothing. A tab ends when its session does
+(`exit` in its last pane) or from Close Tab… in its menu.
+
+A tab is a running session, often an agent mid-task, not a document. ⌘W is
+pressed out of habit from browsers and editors, and even behind a confirmation
+it puts ending a session one keystroke and a Return away. Ending a session with
+`exit` is deliberate and already closes the tab. ⌘W is claimed rather than
+passed to the terminal, so it can't type a stray `w` into zellij either.
+
+**Reopen when** tabs hold something cheap to lose, or a confirmation proves
+enough on its own.
+
+## Font size from the keyboard is for now
+
+**Decided:** ⌘=, ⌘-, and ⌘0 change every tab's font size for the running app,
+and leave `config.kdl` alone.
+
+`config.kdl` is the settings' one source, and Bridge only reads it. A size that
+⌘= wrote back would rewrite a file the user edits by hand. Sizing up for a
+screen share or a projector is a thing of the moment, so the next launch starts
+at the file's size.
+
+**Reopen when** people keep the size they pick, and want it remembered.
+
+## Tab search is a palette
+
+**Decided:** ⌘P opens tab search as a palette over the terminal, across every
+workspace, rather than a filter at the top of the sidebar.
+
+The sidebar holds one workspace's tabs, and the tab you're after is often in
+another window or a hibernated workspace. A palette shows one ranked list of
+all of them, and leaves ⌘F free for a terminal's find. Matches on what a tab is
+(beacon's project and task, its own name and folder) come first. Matches on what
+its sessions said (the events they announced) come second, since an event can
+belong to a session that has since moved on to other work.
+
+**Reopen when** a sidebar filter is wanted for one workspace's tabs; it can sit
+beside the palette.
+
+## The session page reads rig from the process
+
+**Decided:** the session page shows what rig loaded into each agent by reading
+the variables rig launches it with (`RIG_CURRENT`, `RIG_PICKS`, `RIG_LIVE`) from
+the agent's own environment, the way Bridge already reads `BRIDGE_TAB_ID`.
+
+rig names what it launched in a banner when the session starts, and the banner
+scrolls away. The process's environment holds the same facts for as long as the
+session runs, rig doesn't have to know Bridge exists, and nothing new gets
+written anywhere. A switch relaunches the agent, so the environment always
+describes the agent running now.
+
+## Bridge Dev is marked across the window
+
+**Decided:** every Bridge Dev window wears its icon's orange: a border, a
+striped band along the terminal's top edge with a DEV label, a sidebar and
+gutters washed with it, and `DEV · ` before the title.
+
+The Dock icon alone left a Dev window looking like the Bridge you work in once
+it was in front, and a Dev window is where things get discarded. The orange is
+the icon's DEV band, and it's also beacon's color for a working session. That is
+acceptable because Dev's marks are the window's frame and stripes, never a dot
+on a tab, which is the only place beacon's color appears.
+
+**Reopen when** the shared orange is mistaken for a session's state.
+
 ## Settings and state in KDL
 
 **Decided:** `state.kdl` and `config.kdl`, written in KDL v1, read by Bridge's

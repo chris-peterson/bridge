@@ -31,6 +31,23 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(Shortcuts.action(keyCode: 2, modifiers: [.command, .option]))
     }
 
+    func testCommandWIsClaimedSoItClosesNothing() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 13, modifiers: [.command]), .ignore)
+        XCTAssertEqual(Shortcuts.action(keyCode: 13, modifiers: [.command, .shift]), .closeWorkspace)
+    }
+
+    func testFontSizeKeys() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 24, modifiers: [.command]), .fontBigger)
+        XCTAssertEqual(Shortcuts.action(keyCode: 24, modifiers: [.command, .shift]), .fontBigger)
+        XCTAssertEqual(Shortcuts.action(keyCode: 27, modifiers: [.command]), .fontSmaller)
+        XCTAssertEqual(Shortcuts.action(keyCode: 29, modifiers: [.command]), .fontReset)
+    }
+
+    func testSearchAndSessionKeys() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 35, modifiers: [.command]), .searchTabs)
+        XCTAssertEqual(Shortcuts.action(keyCode: 34, modifiers: [.command]), .toggleSession)
+    }
+
     func testHintsSwitchToShiftAfterNine() {
         XCTAssertEqual(Shortcuts.hint(forIndex: 0), "⌘1")
         XCTAssertEqual(Shortcuts.hint(forIndex: 8), "⌘9")
@@ -511,5 +528,92 @@ final class EventTests: XCTestCase {
     func testSidebarToggleIsCommandSlash() {
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.slash, modifiers: [.command]), .toggleSidebar)
         XCTAssertNil(Shortcuts.action(keyCode: 1, modifiers: [.command]))
+    }
+}
+
+final class TerminalStyleTests: XCTestCase {
+    func testResizingStaysBetweenEightAndForty() {
+        let style = TerminalStyle(font: NSFont.monospacedSystemFont(ofSize: 15, weight: .regular))
+        XCTAssertEqual(style.resized(by: 2).font.pointSize, 17)
+        XCTAssertEqual(style.resized(by: -20).font.pointSize, 8)
+        XCTAssertEqual(style.resized(by: 40).font.pointSize, 40)
+    }
+}
+
+final class RigLoadTests: XCTestCase {
+    func testASessionRigDidNotLaunchHasNoLoad() {
+        XCTAssertNil(RigLoad.from(environment: ["RIG_TOOL": "claude"]))
+    }
+
+    func testLabelReadsLikeRigsBanner() {
+        let load = RigLoad.from(environment: [
+            "RIG_TOOL": "claude",
+            "RIG_CURRENT": "web spec",
+            "RIG_PICKS": #"{"added":["x@m"],"removed":["a@m"],"loaded":[{"plugin":"beacon@cp"}]}"#,
+            "RIG_LIVE": "beacon@cp",
+            "RIG_SWITCHED": "",
+        ])
+        XCTAssertEqual(load?.label, "base + web + spec + x@m - a@m")
+        XCTAssertEqual(load?.pins, ["beacon@cp"])
+        XCTAssertEqual(load?.live, ["beacon@cp"])
+        XCTAssertEqual(load?.tool, "claude")
+        XCTAssertEqual(load?.switched, false)
+    }
+
+    func testBaseAloneIsJustBase() {
+        XCTAssertEqual(RigLoad.from(environment: ["RIG_CURRENT": "base", "RIG_PICKS": "{}"])?.label, "base")
+    }
+}
+
+final class TabSearchTests: XCTestCase {
+    private func tab(_ title: String, task: String = "", project: String? = nil, sessions: Set<String> = [], index: Int = 0) -> TabSearchCandidate {
+        TabSearchCandidate(
+            workspaceID: "w", workspace: "Workspace 1", hibernated: false, index: index,
+            title: title, subtitle: task, folder: nil, beacon: project.map { [$0, task] } ?? [],
+            lead: "", color: nil, sessionIDs: sessions
+        )
+    }
+
+    private func event(_ key: String, session: String, body: String = "{}", age: TimeInterval = 0) -> BridgeEvent {
+        BridgeEvent(
+            id: UUID().uuidString, key: key, publisher: "anchor", name: "review.requested", body: body,
+            time: Date().addingTimeInterval(-age), sessionID: session, transcript: "", toolUseID: "",
+            cwd: nil, branch: nil, subagent: false
+        )
+    }
+
+    func testEmptyQueryListsEveryTabInOrder() {
+        let tabs = [tab("a", index: 0), tab("b", index: 1)]
+        XCTAssertEqual(TabSearch.rank("  ", candidates: tabs, events: []).map(\.candidate.title), ["a", "b"])
+    }
+
+    func testBeaconMatchesComeBeforeEventMatches() {
+        let viaEvent = tab("docs", sessions: ["s1"], index: 0)
+        let viaBeacon = tab("bridge", task: "review flow", project: "bridge", index: 1)
+        let events = [event("codes.bridgeai.anchor/review.requested", session: "s1")]
+        let results = TabSearch.rank("review", candidates: [viaEvent, viaBeacon], events: events)
+        XCTAssertEqual(results.map(\.candidate.title), ["bridge", "docs"])
+        XCTAssertNil(results[0].event)
+        XCTAssertEqual(results[1].event?.sessionID, "s1")
+    }
+
+    func testEveryWordMustMatchAndTheNewestEventIsShown() {
+        let t = tab("docs", sessions: ["s1"])
+        let events = [
+            event("codes.bridgeai.anchor/review.requested", session: "s1", body: #"{"pr":12}"#, age: 600),
+            event("codes.bridgeai.anchor/review.requested", session: "s1", body: #"{"pr":12}"#, age: 60),
+            event("codes.bridgeai.anchor/review.requested", session: "s2", body: #"{"pr":12}"#, age: 0),
+        ]
+        let results = TabSearch.rank("review 12", candidates: [t], events: events)
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results[0].event?.time, events[1].time)
+        XCTAssertTrue(TabSearch.rank("review 99", candidates: [t], events: events).isEmpty)
+    }
+}
+
+final class TerminalViewTests: XCTestCase {
+    @MainActor
+    func testADragInTheTerminalNeverMovesTheWindow() {
+        XCTAssertFalse(BridgeTerminalView(frame: .zero).mouseDownCanMoveWindow)
     }
 }

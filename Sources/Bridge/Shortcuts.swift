@@ -5,7 +5,9 @@ enum TabAction: Equatable {
     case next
     case previous
     case newTab
-    case closeTab
+    /// ⌘W: claimed so it neither closes the tab nor reaches the terminal. A tab ends with its
+    /// session (`exit`) or from Close Tab in its menu (SHORTCUT-03).
+    case ignore
     case toggleSidebar
     case splitRight
     case splitDown
@@ -13,6 +15,11 @@ enum TabAction: Equatable {
     case closeWorkspace
     case toggleEvents
     case toggleSettings
+    case toggleSession
+    case searchTabs
+    case fontBigger
+    case fontSmaller
+    case fontReset
 }
 
 /// Tab shortcuts, matched by key code so ⇧⌘1 still reads as "1" on layouts where
@@ -31,6 +38,11 @@ enum Shortcuts {
     static let comma: UInt16 = 43
     static let period: UInt16 = 47
     static let slash: UInt16 = 44
+    static let equals: UInt16 = 24
+    static let minus: UInt16 = 27
+    static let key0: UInt16 = 29
+    static let keyP: UInt16 = 35
+    static let keyI: UInt16 = 34
 
     /// The most tabs a shortcut can reach: ⌘1–9, then ⇧⌘1–9.
     static let reachableTabs = 18
@@ -46,7 +58,7 @@ enum Shortcuts {
         case (upArrow, [.command]): return .previous
         case (downArrow, [.command]): return .next
         case (keyT, [.command]): return .newTab
-        case (keyW, [.command]): return .closeTab
+        case (keyW, [.command]): return .ignore
         case (keyW, [.command, .shift]): return .closeWorkspace
         case (keyN, [.command]): return .newWorkspace
         case (slash, [.command]): return .toggleSidebar
@@ -54,6 +66,12 @@ enum Shortcuts {
         case (keyD, [.command, .shift]): return .splitDown
         case (period, [.command]): return .toggleEvents
         case (comma, [.command]): return .toggleSettings
+        case (keyI, [.command]): return .toggleSession
+        case (keyP, [.command]): return .searchTabs
+        // ⌘= and ⌘+ (⇧⌘=) both grow the font, as in Terminal and browsers.
+        case (equals, [.command]), (equals, [.command, .shift]): return .fontBigger
+        case (minus, [.command]): return .fontSmaller
+        case (key0, [.command]): return .fontReset
         default: return nil
         }
     }

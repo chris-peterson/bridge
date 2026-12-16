@@ -57,7 +57,7 @@ body.detail #back { display: inline-flex; }
 body.detail header h1 { display: none; }
 
 .view { position: absolute; top: 36px; left: 0; right: 0; bottom: 0; overflow-y: auto; display: none; }
-body.page-events:not(.detail) #list, body.page-events.detail #detail, body.page-settings #settings { display: block; }
+body.page-events:not(.detail) #list, body.page-events.detail #detail, body.page-settings #settings, body.page-session #session { display: block; }
 .view::-webkit-scrollbar { width: 8px; }
 .view::-webkit-scrollbar-thumb { background: rgba(255,255,255,.08); border-radius: 4px; }
 
@@ -172,6 +172,26 @@ pre.well.clipped:not(.open)::after {
 .problem { margin-top: 14px; padding: 9px 11px; border-radius: 7px; background: rgba(255,85,85,.09); color: #ffb3b3; font-size: 12px; }
 .problem .mono { font-size: 11.5px; }
 
+/* Session */
+#session { padding: 4px 18px 40px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 7px 14px; margin: 8px 0 4px; }
+.facts .k { color: var(--text3); }
+.facts .v { color: var(--text); word-break: break-all; -webkit-user-select: text; cursor: text; }
+.facts .v.mono { font-size: 12px; }
+.facts .v button { color: var(--text); text-align: left; }
+.facts .v button:hover { color: var(--j-str); }
+.agent { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hair); }
+.agent .who { display: flex; align-items: center; gap: 8px; }
+.agent .tool { font: 600 11px var(--mono); letter-spacing: .02em; color: var(--tool); }
+.agent .project { font-weight: 600; }
+.agent .task { color: var(--text2); margin-top: 2px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--idle); flex: none; }
+.dot.working { background: var(--working); } .dot.blocked { background: var(--blocked); }
+.rigline { font: 12.5px var(--mono); color: var(--text); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font: 11px var(--mono); padding: 1px 6px; border-radius: 5px; background: var(--wash); color: var(--text2); }
+.chip.out { text-decoration: line-through; color: var(--text3); }
+
 @media (prefers-reduced-motion: reduce) { .ev.fresh { animation: none; } }
 </style>
 </head>
@@ -192,13 +212,14 @@ pre.well.clipped:not(.open)::after {
   <div id="rows"></div>
 </main>
 <main class="view" id="detail"></main>
+<main class="view" id="session"></main>
 <main class="view" id="settings">
   <div class="filter-wrap"><input id="settings-filter" class="filter" placeholder="Filter settings" spellcheck="false"></div>
   <div id="settings-body"></div>
 </main>
 <script>
 const post = m => window.webkit.messageHandlers.bridge.postMessage(m);
-const state = { events: [], sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "", settings: null, settingsFilter: "" };
+const state = { events: [], sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "", settings: null, settingsFilter: "", session: null };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -414,8 +435,9 @@ function renderDetail() {
 
 function render() {
   document.body.className = `page-${state.page}${state.open && state.page === "events" ? " detail" : ""}`;
-  $("heading").textContent = state.page === "settings" ? "Settings" : "Events";
+  $("heading").textContent = { settings: "Settings", session: "Session" }[state.page] || "Events";
   if (state.page === "events") { state.open ? renderDetail() : renderList(); }
+  if (state.page === "session") renderSession();
 }
 
 function open(id) {
@@ -446,6 +468,7 @@ window.bridge = {
   spec(spec) { state.spec = spec; render(); },
   command({ id, command }) { state.commands[id] = command; if (state.open === id) renderDetail(); },
   settings(s) { state.settings = s; renderSettings(); },
+  session(s) { state.session = s; renderSession(); },
   /// The page's filter, when it has one showing, takes the keyboard.
   focusFilter() {
     const field = state.page === "settings" ? $("settings-filter") : state.open ? null : $("filter");
@@ -471,6 +494,40 @@ function renderSettings() {
       <button class="action" data-edit>Edit config.kdl</button>
       <div><button class="path" data-reveal="${esc(s.path)}" title="Show in Finder">${esc(tilde(s.path))}</button></div>
       ${s.error ? `<div class="problem">config.kdl didn’t read cleanly, so Bridge kept the settings it had.<div class="mono">${esc(s.error)}</div></div>` : ""}`;
+}
+
+const TOOL_COLORS = { claude: "#d97757", codex: "#8b93ff", grok: "#ffffff" };
+
+/// The selected tab and each agent in its panes: what beacon says it's on, and what rig loaded
+/// into it, as rig's launch banner names it.
+function renderSession() {
+  const s = state.session;
+  if (!s) { $("session").innerHTML = ""; return; }
+  const fact = (k, v) => v ? `<div class="k">${k}</div><div class="v">${v}</div>` : "";
+  let html = `<div class="facts">
+    ${fact("Tab", esc(s.title))}
+    ${fact("Workspace", esc(s.workspace))}
+    ${fact("zellij", `<button class="mono" data-copy="${esc(s.session)}" title="Copy">${esc(s.session)}</button>`)}
+    ${s.folder ? fact("Folder", `<button class="mono" data-reveal="${esc(s.folder)}" title="Show in Finder">${esc(tilde(s.folder))}</button>`) : ""}
+  </div>`;
+  if (!s.agents.length) html += `<p class="note">No agent (Claude Code, Codex, or Grok Build) is running in this tab.</p>`;
+  for (const a of s.agents) {
+    const r = a.rig;
+    html += `<section class="agent" style="--tool:${TOOL_COLORS[a.tool] || "var(--text2)"}">
+      <div class="who">${a.status ? `<span class="dot ${esc(a.status)}"></span>` : ""}<span class="tool">${esc(a.tool)}</span>
+        ${a.project ? `<span class="project">${esc(a.project)}</span>` : ""}</div>
+      ${a.task ? `<div class="task">${esc(a.task)}</div>` : ""}
+      <div class="facts">
+        ${r ? fact(r.switched ? "Switched to" : "Rigs", `<span class="rigline">${esc(r.label)}</span>`)
+            : fact("Rigs", `<span style="color:var(--text3)">Not launched by rig</span>`)}
+        ${r && r.pins.length ? fact("Pins", `<div class="chips">${r.pins.map(p => `<span class="chip">${esc(p)}</span>`).join("")}</div>`) : ""}
+        ${a.sessionID ? fact("Session", `<button class="mono" data-copy="${esc(a.sessionID)}" title="Copy">${esc(a.sessionID)}</button>`) : ""}
+        ${fact("Process", `<span class="mono">${a.pid} · ${esc(a.tty)}</span>`)}
+      </div>
+      ${r ? r.live.map(p => `<div class="problem">❗ ${esc(p)}: loading the checkout this session runs in or above, so it runs on the files it edits.</div>`).join("") : ""}
+    </section>`;
+  }
+  $("session").innerHTML = html;
 }
 
 document.addEventListener("click", e => {

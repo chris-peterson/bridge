@@ -29,14 +29,15 @@ flowchart TD
 | Piece | Code | What it does |
 |:---|:---|:---|
 | App | `AppDelegate.swift`, `main.swift`, `WorkspaceNaming.swift` | Owns the workspaces: opens a window per open one, names the ones the user hasn't, keeps the hibernated ones, asks Hibernate or Discard, builds the menus, the Dock menu, and the badge. One copy runs at a time |
-| Workspace window | `WorkspaceWindowController.swift`, `Toast.swift` | One workspace: lays out the sidebar, the terminal card, and the side panel; handles the keys; creates, closes, and splits tabs |
+| Workspace window | `WorkspaceWindowController.swift`, `Toast.swift`, `DevFrame.swift` | One workspace: lays out the sidebar, the terminal card, and the side panel; handles the keys; creates, closes, and splits tabs |
 | Sidebar | `SidebarView.swift`, `TabCardView.swift` | The stacked tabs, the rail while hidden, drag to reorder, the footer buttons |
 | Tab | `TabSession.swift`, `TabStore.swift` | One tab: its terminal view and the zellij client running in it, and its state (running, detached, ended) |
 | Terminal | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | Runs the zellij client behind a pseudo-terminal and draws it. Nothing outside `TabSession` touches it |
 | zellij | `Zellij.swift`, `scripts/build-zellij.sh` | The CLI Bridge drives: attach, list, delete, split, and the pane probe. The binary is built from your checkout and bundled |
 | beacon | `Beacon.swift`, `ProcessInspector.swift` | Watches beacon's state folder and works out which tab each Claude Code session runs in |
 | Events | `Events.swift` | Reads events and the hooks that replied from agent records, the events spec's registry, and each session's beacon name |
-| Side panel | `SidePanel.swift`, `SidePanelPage.swift` | The events and settings pages, in a web view, talking to the app through messages |
+| Side panel | `SidePanel.swift`, `SidePanelPage.swift`, `TabInfo.swift` | The events, session, and settings pages, in a web view, talking to the app through messages. The session page's agents and what rig loaded come from `TabInfo.swift` |
+| Tab search | `TabSearch.swift`, `TabSearchView.swift` | The ⌘P palette: ranks every tab across workspaces, beacon and the tab's own text first, events second |
 | State and settings | `State.swift`, `KDL.swift`, `Settings.swift` | `state.kdl` and `config.kdl`, the KDL reader and writer, and applying a saved settings change |
 | Channel | `Environment.swift`, `scripts/bundle.sh` | Release or dev: the app's name, state folder, and session prefix |
 

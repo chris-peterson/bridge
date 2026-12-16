@@ -42,7 +42,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     let workspaceID: String
     var name: String {
         didSet {
-            window?.title = name
+            window?.title = Self.title(for: name)
             if sidebar.workspaceName != nil { sidebar.workspaceName = name }
             onNeedsSave?()
         }
@@ -67,6 +67,14 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The side panel's events and settings pages ask the app about sessions and settings.
     weak var panelHost: SidePanelHost?
     private let toast = ToastView(frame: .zero)
+    private var search: TabSearchView?
+    private let devFrame: DevFrame? = Channel.current == .dev ? DevFrame() : nil
+
+    /// The window's title: the workspace's name, marked DEV in Bridge Dev (BUILD-06), so the
+    /// Window menu, Mission Control, and ⌘` tell the two apart too.
+    static func title(for name: String) -> String {
+        Channel.current == .dev ? "DEV · \(name)" : name
+    }
     private let placeholder = NSTextField(labelWithString: "Starting zellij…")
 
     private(set) var pinned = true
@@ -78,6 +86,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private var keyMonitor: Any?
     private var paneTimer: Timer?
     private var paneCursor = 0
+    /// beacon's sessions as last matched, for the session page to join to agent processes.
+    private var beaconMatches: [BeaconMonitor.Match] = []
     private let paneQueue = DispatchQueue(label: "bridge.panes", qos: .utility)
 
     /// Called whenever something the state file records changes.
@@ -106,7 +116,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         window.isMovableByWindowBackground = true
         window.appearance = NSAppearance(named: .darkAqua)
         window.minSize = NSSize(width: 560, height: 360)
-        window.title = name
+        window.title = Self.title(for: name)
         window.tabbingMode = .disallowed
         window.collectionBehavior.insert(.fullScreenPrimary)
         super.init(window: window)
@@ -142,7 +152,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         store.tabs.map { tab in tab.beacon.map(\.primary.project).flatMap { $0.isEmpty ? nil : $0 } }
     }
 
-    /// Shows the workspace's name in the sidebar, which only matters once there are two.
+    /// Shows the workspace's name in the sidebar's header, above the tabs (WORKSPACE-04).
     func setNameShown(_ shown: Bool) {
         sidebar.workspaceName = shown ? name : nil
     }
@@ -169,7 +179,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         root.onLayout = { [weak self] in self?.layoutRoot() }
 
         backdrop.wantsLayer = true
-        backdrop.layer?.backgroundColor = Theme.chrome.cgColor
+        backdrop.layer?.backgroundColor = (Channel.current == .dev ? Theme.devChrome : Theme.chrome).cgColor
         backdrop.autoresizingMask = [.width, .height]
         root.addSubview(backdrop)
 
@@ -212,6 +222,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         root.addSubview(toast)
         // Last, so it sits over the card; it passes clicks through.
         root.addSubview(cornerZone)
+        if let devFrame { root.addSubview(devFrame) }
 
         sidebar.onSelect = { [weak self] index in self?.store.select(index) }
         sidebar.onClose = { [weak self] index in self?.confirmClose(index: index) }
@@ -221,6 +232,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         sidebar.onTogglePin = { [weak self] in self?.togglePinned() }
         sidebar.onToggleEvents = { [weak self] in self?.togglePanel(.events) }
         sidebar.onToggleSettings = { [weak self] in self?.togglePanel(.settings) }
+        sidebar.onToggleSession = { [weak self] in self?.togglePanel(.session) }
         sidebar.onCopySessionName = { [weak self] index in
             guard let self, self.store.tabs.indices.contains(index) else { return }
             NSPasteboard.general.clearContents()
@@ -260,6 +272,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
         placeholder.frame = NSRect(x: 0, y: card.bounds.midY - 10, width: card.bounds.width, height: 20)
         toast.frame = toastFrame(width: toast.frame.width)
+        layoutSearch()
+        devFrame?.frame = full
+        devFrame?.cardFrame = card.frame
     }
 
     private var terminalFrame: NSRect { card.bounds.insetBy(dx: 8, dy: 6) }
@@ -278,6 +293,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             self?.onNeedsSave?()
         }
         store.onSelectionChange = { [weak self] in
+            self?.refreshSessionPage()
             self?.showSelected()
             self?.probePanes(selectedOnly: true)
             self?.refreshSidebar()
@@ -674,7 +690,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             }
             return false
         }
-        if let tab = store.selected, tab.state == .detached, event.keyCode == 36 || event.keyCode == 76,
+        if !searchOpen, let tab = store.selected, tab.state == .detached, event.keyCode == 36 || event.keyCode == 76,
            event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
             reattach(tab)
             return true
@@ -700,20 +716,22 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             peek()
         case .newTab:
             newTab()
-        case .closeTab:
-            confirmClose()
+        case .ignore:
+            break
         case .toggleSidebar:
             togglePinned()
         case .splitRight:
             split(.right)
         case .splitDown:
             split(.down)
-        case .newWorkspace, .closeWorkspace:
+        case .newWorkspace, .closeWorkspace, .searchTabs, .fontBigger, .fontSmaller, .fontReset:
             onAppAction?(action, self)
         case .toggleEvents:
             togglePanel(.events)
         case .toggleSettings:
             togglePanel(.settings)
+        case .toggleSession:
+            togglePanel(.session)
         }
     }
 
@@ -742,10 +760,45 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
     }
 
+    /// The session page: the selected tab, and each agent running in its panes with what beacon
+    /// says it's on and what rig loaded into it (TAB-13, TAB-14).
+    func refreshSessionPage() {
+        guard panelPage == .session, let tab = store.selected else { return }
+        let tabID = tab.id, session = tab.sessionName
+        paneQueue.async { [weak self] in
+            let agents = ProcessInspector.agents(tabID: tabID, session: session)
+            DispatchQueue.main.async {
+                guard let self, self.panelPage == .session, self.store.selected?.id == tabID else { return }
+                let byTTY = Dictionary(self.beaconMatches.map { ($0.tty, $0) }, uniquingKeysWith: { a, _ in a })
+                let snapshot = TabInfoSnapshot(
+                    title: tab.title,
+                    session: session,
+                    folder: tab.pane?.cwd,
+                    workspace: self.name,
+                    agents: agents.map { agent in
+                        let match = byTTY[agent.tty]
+                        return TabInfoSnapshot.Agent(
+                            tool: agent.tool,
+                            pid: agent.pid,
+                            tty: agent.tty,
+                            project: match?.snapshot.project,
+                            task: match?.snapshot.line2,
+                            status: match?.snapshot.color.rawValue,
+                            sessionID: match?.claudeSessionID,
+                            rig: agent.rig
+                        )
+                    }
+                )
+                self.panel?.showSession(snapshot)
+            }
+        }
+    }
+
     private func makePanel() -> SidePanel {
         let panel = SidePanel(frame: .zero)
         panel.host = panelHost
         panel.onClose = { [weak self] in self?.closePanel() }
+        panel.onSessionRequest = { [weak self] in self?.refreshSessionPage() }
         root.addSubview(panel, positioned: .below, relativeTo: toast)
         self.panel = panel
         return panel
@@ -794,6 +847,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             guard let tab else { continue }
             byTab[tab.id, default: []].append(match.snapshot)
         }
+        beaconMatches = matches
+        let selectedBefore = store.selected?.beacon
         var newlyBlocked = false
         for tab in store.tabs {
             let next = BeaconParser.aggregate(byTab[tab.id] ?? [])
@@ -801,7 +856,60 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             tab.beacon = next
         }
         let blocked = store.tabs.filter { $0.beacon?.primary.color == .blocked }.count
+        if store.selected?.beacon != selectedBefore { refreshSessionPage() }
         return (blocked, newlyBlocked)
+    }
+
+    // MARK: Tab search
+
+    var searchOpen: Bool { search.map { !$0.isHidden } ?? false }
+
+    /// Opens tab search (SEARCH-01) over the terminal card, ready to type in.
+    func showSearch(candidates: [TabSearchCandidate], events: [BridgeEvent], onChoose: @escaping (TabSearchResult) -> Void) {
+        let view = search ?? makeSearch()
+        view.onChoose = { [weak self] result in
+            self?.closeSearch()
+            onChoose(result)
+        }
+        view.present(candidates: candidates, events: events)
+        view.isHidden = false
+        layoutSearch()
+        window?.makeFirstResponder(view.field)
+    }
+
+    func updateSearch(events: [BridgeEvent]) {
+        guard searchOpen else { return }
+        search?.updateEvents(events)
+    }
+
+    func closeSearch() {
+        guard let search, !search.isHidden else { return }
+        search.isHidden = true
+        if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
+    }
+
+    /// For the debug hook, which can't type: searches as if `query` were typed.
+    func debugSearch(_ query: String) {
+        guard let search else { return }
+        search.field.stringValue = query
+        search.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+    }
+
+    private func makeSearch() -> TabSearchView {
+        let view = TabSearchView(frame: .zero)
+        view.isHidden = true
+        view.onDismiss = { [weak self] in self?.closeSearch() }
+        view.onResize = { [weak self] in self?.layoutSearch() }
+        root.addSubview(view, positioned: .above, relativeTo: toast)
+        search = view
+        return view
+    }
+
+    private func layoutSearch() {
+        guard let search, !search.isHidden else { return }
+        let width = min(TabSearchView.width, card.frame.width - 40)
+        let height = search.preferredHeight
+        search.frame = NSRect(x: (card.frame.midX - width / 2).rounded(), y: card.frame.maxY - 56 - height, width: width, height: height)
     }
 
     // MARK: Toast
@@ -837,6 +945,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func windowDidMove(_ notification: Notification) { onNeedsSave?() }
 
     func windowDidBecomeKey(_ notification: Notification) {
+        // An open search keeps the keyboard; handing it to the terminal would end the search.
+        if searchOpen, let search { window?.makeFirstResponder(search.field); return }
         if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
     }
 

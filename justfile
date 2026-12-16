@@ -47,6 +47,11 @@ run:
     swift build
     BRIDGE_ZELLIJ="$PWD/.build/zellij-target/release/zellij" "$(swift build --show-bin-path)/Bridge"
 
+# Drive Bridge Dev's front window through its debug hook: `just debug snapshot`, `just debug search:review` (actions in DebugHook.swift)
+[group('dev')]
+debug action:
+    @osascript -l JavaScript -e 'ObjC.import("Foundation"); $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObjectUserInfoDeliverImmediately("codes.bridgeai.bridge.dev.debug", $(), $({action: "{{action}}"}), true)' >/dev/null
+
 # Tail the log of Bridge, or of Bridge Dev with `just log "Bridge Dev"`
 [group('dev')]
 log app="Bridge":

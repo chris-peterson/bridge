@@ -1,6 +1,13 @@
 import AppKit
 import SwiftTerm
 
+/// The terminal a tab draws in. The window moves when dragged by its background, and AppKit
+/// counts any view that isn't opaque as background, SwiftTerm's included, so a drag to select
+/// text would carry the window with it (TAB-13).
+final class BridgeTerminalView: LocalProcessTerminalView {
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
 /// One sidebar tab: a terminal view running a zellij client attached to the tab's own session.
 @MainActor
 final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
@@ -14,7 +21,7 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
 
     let id: String
     let sessionName: String
-    let terminal: LocalProcessTerminalView
+    let terminal: BridgeTerminalView
 
     var customTitle: String? { didSet { if customTitle != oldValue { changed() } } }
     var lastTitle: String?
@@ -31,7 +38,7 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     init(id: String, sessionName: String, style: TerminalStyle) {
         self.id = id
         self.sessionName = sessionName
-        self.terminal = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        self.terminal = BridgeTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         super.init()
         style.apply(to: terminal)
         terminal.processDelegate = self
@@ -128,6 +135,16 @@ struct TerminalStyle {
         let font = candidates.lazy.compactMap { NSFont(name: $0, size: size) }.first
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
         return TerminalStyle(font: font)
+    }
+
+    static let minimumSize: CGFloat = 8
+    static let maximumSize: CGFloat = 40
+
+    /// The same font `points` larger (or smaller, when negative), kept between 8 and 40 points.
+    func resized(by points: CGFloat) -> TerminalStyle {
+        let size = min(Self.maximumSize, max(Self.minimumSize, font.pointSize + points))
+        guard size != font.pointSize else { return self }
+        return TerminalStyle(font: NSFont(descriptor: font.fontDescriptor, size: size) ?? font)
     }
 
     @MainActor

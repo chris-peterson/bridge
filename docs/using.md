@@ -3,8 +3,10 @@
 ## Tabs
 
 Each tab is its own zellij session. A new tab (⌘T) opens beside the one you're
-in, in the folder its focused pane is in. Closing a tab (⌘W) ends its session
-after you confirm. Inside a tab everything is zellij's, with your own
+in, in the folder its focused pane is in. A tab ends when its session does:
+`exit` in its last pane closes it. ⌘W does nothing, so it can't end a session
+by habit; to close a tab without exiting, use Close Tab… in its right-click
+menu or the Tab menu, which asks first. Inside a tab everything is zellij's, with your own
 `~/.config/zellij`: Ctrl-key modes, panes, floating panes, Alt bindings. Option
 is sent as Meta so the Alt bindings work.
 
@@ -38,8 +40,9 @@ close, minimize, and zoom buttons come back on their own.
 - With the sidebar hidden, switching tabs from the keyboard flashes it open, so
   you see where you landed.
 
-The two buttons beside the sidebar button open the [events
-panel](beacon-and-events.md#events) and [settings](settings.md).
+The buttons beside the sidebar button open the [events
+panel](beacon-and-events.md?id=events), the [session page](using.md?id=the-session-page),
+and [settings](settings.md).
 
 ## Keys
 
@@ -49,17 +52,45 @@ panel](beacon-and-events.md#events) and [settings](settings.md).
 | ⇧⌘1 … ⇧⌘9 | Tabs 10–18 |
 | ⌘↑ / ⌘↓ | Previous / next tab, wrapping at the ends |
 | ⌘T | New tab, beside the current one, in its folder |
-| ⌘W | Close the tab, ending its session, after confirming |
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
 | ⌘/ | Pin or hide the sidebar |
+| ⌘P | Search tabs, across every workspace |
 | ⌘. | Show or hide the events panel |
+| ⌘I | Show or hide the session page |
 | ⌘, | Show or hide settings |
+| ⌘= / ⌘- / ⌘0 | Bigger / smaller / back to config.kdl's font size, every tab |
 | ⌘N | New workspace, in a new window |
 | ⇧⌘W | Close the workspace: hibernate or discard it |
 | ⌘` | Next workspace window |
 | ⌘Q | Hibernate or discard everything |
 
-Every other key goes to the tab, so zellij's own bindings work.
+Every other key goes to the tab, so zellij's own bindings work. ⌘W is the
+exception: it does nothing.
+
+The font size you pick with ⌘= and ⌘- lasts until ⌘0 or quitting; `config.kdl`
+keeps the size Bridge starts at.
+
+## Searching tabs
+
+⌘P opens tab search over the terminal, listing every tab: the window you're in
+first, then your other windows, then hibernated workspaces. Type and it narrows
+to tabs whose name, folder, workspace, or beacon project and task hold every
+word. Below those come tabs found only through an event one of their sessions
+announced (its key, body, or a reply), each showing that event and how long ago
+it was. The first result is highlighted, so Return goes straight to it. ↑ and ↓
+move, and Escape closes the search. Choosing a tab in a hibernated workspace
+reopens it.
+
+## The session page
+
+⌘I, or the ⓘ button at the bottom of the sidebar, shows the tab you're in: its
+name, workspace, zellij session, and folder, then each agent running in its
+panes. For an agent beacon tracks, you see its project, task, and session id.
+For one rig launched, you see what rig loaded, written the way rig's launch
+banner writes it (`base + web + spec`). You also see the pins it loads, and a
+warning when a pin's checkout is the one the session is working in, since the
+session then runs on the files it edits. The page follows you as you switch
+tabs, and the keyboard stays in the terminal.
 
 ## Workspaces
 
@@ -67,8 +98,8 @@ A workspace is a window with its own tabs, one per project or piece of work, the
 way VS Code keeps a window per folder. ⌘N opens a new one. ⌘1–9 and ⌘↑/⌘↓ move
 within the window you're in.
 
-While more than one workspace window is open, each sidebar shows its
-workspace's name beside the traffic lights. Until you name a workspace, Bridge
+While more than one workspace window is open, or once you've named it, each
+sidebar shows its workspace's name beside the traffic lights, above the tabs. Until you name a workspace, Bridge
 names it after the project most of its tabs are on, as beacon reports it, so a
 new window picks up a name once its first Claude Code session starts.
 Double-click the name, or use **Workspace › Rename Workspace…**, to rename it;

@@ -85,6 +85,8 @@ final class BeaconMonitor {
     struct Match {
         let tabID: String?
         let zellijSession: String?
+        /// The pane's terminal, which ties the session to its agent process (the session page).
+        var tty: String = ""
         /// Claude Code's own id for the session, which its transcript and events carry.
         var claudeSessionID: String? = nil
         let snapshot: BeaconSnapshot
@@ -214,7 +216,7 @@ final class BeaconMonitor {
             guard let snapshot = BeaconParser.snapshot(fromResolved: data, updated: updated) else { continue }
             let claudeSession = (try? String(contentsOf: stateDir.appendingPathComponent("\(record.hash).claude_session_id"), encoding: .utf8))?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            matches.append(Match(tabID: tabID, zellijSession: session, claudeSessionID: claudeSession, snapshot: snapshot))
+            matches.append(Match(tabID: tabID, zellijSession: session, tty: tty, claudeSessionID: claudeSession, snapshot: snapshot))
         }
         return matches
     }

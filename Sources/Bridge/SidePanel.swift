@@ -30,13 +30,15 @@ struct SettingsSnapshot: Encodable {
 @MainActor
 final class SidePanel: NSView, WKNavigationDelegate {
     enum Page: String {
-        case events, settings
+        case events, settings, session
     }
 
     static let defaultWidth: CGFloat = 392
 
     weak var host: SidePanelHost?
     var onClose: (() -> Void)?
+    /// The session page asks its window for the selected tab's facts, which only it knows.
+    var onSessionRequest: (() -> Void)?
     private(set) var page: Page?
     private let web: WKWebView
     private var loaded = false
@@ -70,8 +72,14 @@ final class SidePanel: NSView, WKNavigationDelegate {
         switch page {
         case .events: startEvents()
         case .settings: refreshSettings()
+        case .session: onSessionRequest?()
         }
-        focusFilter()
+        // The session page has nothing to type into, so the keyboard stays in the terminal.
+        if page != .session { focusFilter() }
+    }
+
+    func showSession(_ snapshot: TabInfoSnapshot) {
+        call("bridge.session", snapshot)
     }
 
     func focusFilter() {

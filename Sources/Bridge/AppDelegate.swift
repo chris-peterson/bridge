@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Tabs read from the state file, waiting for zellij before they attach.
     private var pending: [String: AppState.Workspace] = [:]
     private var style: TerminalStyle!
+    /// Points added to config.kdl's font size by ⌘= and ⌘-, for every tab, until ⌘0 or quit.
+    private var fontStep: CGFloat = 0
     private let settings = SettingsStore()
     private var sessions: SessionDirectory?
     private let sessionQueue = DispatchQueue(label: "bridge.sessions", qos: .utility)
@@ -17,6 +19,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var zellij: Zellij?
     private var beacon: BeaconMonitor?
     private var lastMatches: [BeaconMonitor.Match] = []
+    /// The events tab search looks through, watched from the first search on.
+    private var recentEvents: [BridgeEvent] = []
+    private var eventsToken: UUID?
     private var debugHook: DebugHook?
     private var saveWork: DispatchWorkItem?
     private var ready = false
@@ -92,6 +97,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         beacon = monitor
     }
 
+    // MARK: Tab search
+
+    /// ⌘P: tab search over every tab, the front workspace's first, then the other open
+    /// workspaces', then the hibernated ones' (SEARCH-01). ⌘P again closes it.
+    func searchTabs(from controller: WorkspaceWindowController) {
+        if controller.searchOpen { controller.closeSearch(); return }
+        if eventsToken == nil {
+            eventsToken = EventLog.shared.observe { [weak self] list in
+                self?.recentEvents = list
+                self?.windows.forEach { $0.updateSearch(events: list) }
+            }
+        }
+        controller.showSearch(candidates: searchCandidates(front: controller), events: recentEvents) { [weak self] result in
+            self?.go(to: result)
+        }
+    }
+
+    private func searchCandidates(front: WorkspaceWindowController) -> [TabSearchCandidate] {
+        func sessions(tabID: String, session: String) -> Set<String> {
+            Set(lastMatches.filter { $0.tabID == tabID || $0.zellijSession == session }.compactMap(\.claudeSessionID))
+        }
+        var result: [TabSearchCandidate] = []
+        for controller in [front] + windows.filter({ $0 !== front }) {
+            for (index, tab) in controller.store.tabs.enumerated() {
+                let beacon = tab.beacon?.primary
+                result.append(TabSearchCandidate(
+                    workspaceID: controller.workspaceID,
+                    workspace: controller.name,
+                    hibernated: false,
+                    index: index,
+                    title: tab.title,
+                    subtitle: tab.subtitle,
+                    folder: tab.pane?.cwd,
+                    beacon: beacon.map { [$0.project, $0.line2, $0.mode == "dev" ? "" : $0.mode, $0.note] } ?? [],
+                    lead: tab.lead,
+                    color: beacon?.color,
+                    sessionIDs: sessions(tabID: tab.id, session: tab.sessionName)
+                ))
+            }
+        }
+        for workspace in hibernated.reversed() {
+            for (index, tab) in workspace.tabs.enumerated() {
+                let beacon = BeaconParser.aggregate(lastMatches.filter { $0.tabID == tab.id || $0.zellijSession == tab.session }.map(\.snapshot))?.primary
+                result.append(TabSearchCandidate(
+                    workspaceID: workspace.id,
+                    workspace: workspace.name,
+                    hibernated: true,
+                    index: index,
+                    title: tab.customTitle ?? beacon?.project ?? tab.lastTitle ?? tab.session,
+                    subtitle: beacon?.line2 ?? tab.lastSubtitle ?? "",
+                    folder: nil,
+                    beacon: beacon.map { [$0.project, $0.line2, $0.mode == "dev" ? "" : $0.mode, $0.note] } ?? [],
+                    lead: beacon?.lead ?? "",
+                    color: beacon?.color,
+                    sessionIDs: sessions(tabID: tab.id, session: tab.session)
+                ))
+            }
+        }
+        return result
+    }
+
+    /// Brings the tab's window forward, reopening its workspace when it's hibernated, and
+    /// selects it (SEARCH-04).
+    private func go(to result: TabSearchResult) {
+        let tab = result.candidate
+        if tab.hibernated { reopen(tab.workspaceID) }
+        guard let controller = windows.first(where: { $0.workspaceID == tab.workspaceID }) else { return }
+        focus(controller)
+        controller.perform(.select(tab.index))
+    }
+
+    // MARK: Font size
+
+    /// ⌘= and ⌘- move every tab's font a point at a time from config.kdl's size; ⌘0 (nil)
+    /// goes back to it. config.kdl is left as it is (SHORTCUT-10).
+    private func adjustFont(by points: CGFloat?) {
+        let base = settings.style
+        let target = points.map { base.resized(by: fontStep + $0) } ?? base
+        let step = target.font.pointSize - base.font.pointSize
+        guard step != fontStep || points == nil else { NSSound.beep(); return }
+        fontStep = step
+        style = target
+        windows.forEach { $0.applyStyle(target) }
+        let size = Int(target.font.pointSize.rounded())
+        current?.showToast(step == 0 ? "\(size) pt, as config.kdl sets it" : "\(size) pt", key: step == 0 ? nil : "⌘0")
+    }
+
     // MARK: Workspaces
 
     @discardableResult
@@ -107,6 +199,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch action {
             case .newWorkspace: self?.newWorkspace()
             case .closeWorkspace: self?.confirmClose(controller)
+            case .searchTabs: self?.searchTabs(from: controller)
+            case .fontBigger: self?.adjustFont(by: 1)
+            case .fontSmaller: self?.adjustFont(by: -1)
+            case .fontReset: self?.adjustFont(by: nil)
             default: break
             }
         }
@@ -148,14 +244,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Names show in the sidebars only while more than one workspace window is open to tell
-    /// apart.
-    private var workspaceNamesShown: Bool { windows.count > 1 }
+    /// A workspace's name shows in its sidebar while there is another window to tell it from,
+    /// or once the user has named it, so a rename always lands somewhere visible (WORKSPACE-04).
+    private func nameShown(for controller: WorkspaceWindowController) -> Bool {
+        windows.count > 1 || controller.named
+    }
 
     private func workspacesChanged() {
         nameWorkspaces()
-        let shown = workspaceNamesShown
-        windows.forEach { $0.setNameShown(shown) }
+        windows.forEach { $0.setNameShown(nameShown(for: $0)) }
         scheduleSave()
     }
 
@@ -474,6 +571,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         view.addItem(toggle)
         let events = ActionMenuItem(title: "Events", keyEquivalent: ".") { [weak self] in self?.current?.togglePanel(.events) }
         view.addItem(events)
+        let info = ActionMenuItem(title: "Session Info", keyEquivalent: "i") { [weak self] in self?.current?.togglePanel(.session) }
+        view.addItem(info)
+        view.addItem(ActionMenuItem(title: "Search Tabs…", keyEquivalent: "p") { [weak self] in
+            if let current = self?.current { self?.searchTabs(from: current) }
+        })
+        view.addItem(.separator())
+        view.addItem(ActionMenuItem(title: "Bigger", keyEquivalent: "=") { [weak self] in self?.adjustFont(by: 1) })
+        view.addItem(ActionMenuItem(title: "Smaller", keyEquivalent: "-") { [weak self] in self?.adjustFont(by: -1) })
+        view.addItem(ActionMenuItem(title: "Actual Size", keyEquivalent: "0") { [weak self] in self?.adjustFont(by: nil) })
+        view.addItem(.separator())
         let fullScreen = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullScreen.keyEquivalentModifierMask = [.command, .control]
         addSubmenu(view, title: "View", to: main)
@@ -516,7 +623,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard menu === tabMenu, let controller = current else { return }
         menu.addItem(ActionMenuItem(title: "New Tab", keyEquivalent: "t") { controller.newTab() })
-        menu.addItem(ActionMenuItem(title: "Close Tab…", keyEquivalent: "w") { controller.confirmClose() })
+        menu.addItem(ActionMenuItem(title: "Close Tab…") { controller.confirmClose() })
         menu.addItem(ActionMenuItem(title: "Rename Tab…") { controller.rename() })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(title: "Split Right", keyEquivalent: "d") { controller.split(.right) })
@@ -553,7 +660,7 @@ extension AppDelegate: SidePanelHost {
     }
 
     private func settingsChanged() {
-        style = settings.style
+        style = settings.style.resized(by: fontStep)
         for controller in windows {
             controller.applyStyle(style)
             controller.refreshPanel(settings: true)
@@ -571,7 +678,7 @@ extension AppDelegate: SidePanelHost {
                     guard let (controller, tab) = self.tab(forClaudeSession: id) else { continue }
                     var info = result[id] ?? SessionInfo()
                     info.tab = tab.title
-                    info.workspace = self.workspaceNamesShown ? controller.name : nil
+                    info.workspace = self.nameShown(for: controller) ? controller.name : nil
                     info.color = tab.beacon?.primary.color.rawValue ?? info.color
                     result[id] = info
                 }

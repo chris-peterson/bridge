@@ -66,9 +66,10 @@ from the Workspace menu, the system shall show the new name in the window's
 title and its sidebar.
 
 #### `WORKSPACE-04`
-While more than one workspace window is open, the system shall show each
-workspace's name in its sidebar's header; while only one is open, the system
-shall show no name.
+While more than one workspace window is open, or the user has named the
+workspace, the system shall show the workspace's name in its sidebar's header,
+above the tabs; while its window is the only one and the app named it, the
+system shall show no name there.
 
 #### `WORKSPACE-05`
 When the user closes a workspace's window, the system shall ask whether to
@@ -178,6 +179,10 @@ The system shall send Option as Meta, so zellij's Alt bindings work.
 While Bridge runs, the system shall ask zellij for the focused pane's directory
 of the selected tab and one other tab in turn, every three seconds.
 
+#### `TAB-13`
+When the user drags in a tab's terminal, the system shall leave the window where
+it is, so the drag selects text.
+
 ### `SIDEBAR`
 The stacked-tab sidebar
 
@@ -208,15 +213,15 @@ show a New tab row under the last tab; double-clicking empty sidebar space shall
 also open a tab.
 
 #### `SIDEBAR-07`
-The system shall place the sidebar button, the events button, and the settings
-button together, centered at the bottom of the sidebar, keeping lit the button
-whose side panel page is showing, and start the tabs just below the traffic
-lights.
+The system shall place the sidebar button, the events button, the session
+button, and the settings button together, centered at the bottom of the sidebar,
+keeping lit the button whose side panel page is showing, and start the tabs just
+below the traffic lights.
 
 #### `SIDEBAR-08`
 The system shall draw the window as one flat surface with the terminal as a card
 on it, mark the selected tab with a faint wash, and use no color in the chrome
-other than beacon's.
+other than beacon's, and Bridge Dev's marks (BUILD-06).
 
 #### `SIDEBAR-09`
 While the sidebar is hidden, when the pointer rests in the window's top-left
@@ -236,8 +241,10 @@ When the user presses ⌘↑ or ⌘↓, the system shall select the previous or 
 wrapping at either end.
 
 #### `SHORTCUT-03`
-When the user presses ⌘T, the system shall open a new tab; ⌘W shall close the
-selected tab (TAB-03).
+When the user presses ⌘T, the system shall open a new tab. When the user presses
+⌘W, the system shall do nothing, neither closing the tab nor passing the key to
+it, so a tab ends only when its session does (TAB-08) or from Close Tab… in its
+menu (TAB-03).
 
 #### `SHORTCUT-04`
 When the user presses ⌘D or ⇧⌘D, the system shall split the focused pane right
@@ -251,8 +258,9 @@ When the user presses ⌘N, the system shall open a new workspace; ⇧⌘W shall
 the front workspace (WORKSPACE-05).
 
 #### `SHORTCUT-07`
-When the user presses ⌘. or ⌘,, the system shall show the events or settings
-page in the side panel, or close the panel when that page is already showing.
+When the user presses ⌘., ⌘I, or ⌘,, the system shall show the events, session,
+or settings page in the side panel, or close the panel when that page is already
+showing.
 
 #### `SHORTCUT-08`
 When the user presses ⌘Q, the system shall ask to hibernate or discard
@@ -261,6 +269,16 @@ When the user presses ⌘Q, the system shall ask to hibernate or discard
 #### `SHORTCUT-09`
 The system shall pass every key it doesn't bind to the selected tab, so zellij's
 own bindings work.
+
+#### `SHORTCUT-10`
+When the user presses ⌘= or ⌘+, or ⌘-, the system shall make every tab's font one
+point larger or smaller, between 8 and 40 points; ⌘0 shall return it to the size
+`config.kdl` sets. The system shall leave `config.kdl` as it is, and start each
+launch at its size.
+
+#### `SHORTCUT-11`
+When the user presses ⌘P, the system shall open tab search (SEARCH-01), or close
+it when it's open.
 
 ### `HIBERNATE`
 Quit, close, and restore
@@ -298,6 +316,62 @@ channel's prefix and a valid id.
 When the user quits with at most one tab across every workspace, hibernated ones
 included, and no agent (Claude Code, Codex, or Grok Build) running in it, the
 system shall hibernate without asking.
+
+### `SEARCH`
+Tab search
+
+#### `SEARCH-01`
+When the user opens tab search, the system shall show a field over the terminal
+card with the keyboard in it, and list every tab in every workspace: the front
+workspace's first, then the other open workspaces', then the hibernated ones'.
+
+#### `SEARCH-02`
+When the user types in tab search, the system shall list first the tabs whose own
+name, pane title, folder, workspace, or beacon project, task, or mode hold every
+word typed, then the tabs matched only by an event one of their agent sessions
+announced (its key, body, folder, branch, or replies), each group in the order
+SEARCH-01 gives.
+
+#### `SEARCH-03`
+The system shall show each result with its beacon dot and lead, its title, and
+its task or folder; a result matched by an event shall show that event's key and
+age in place of the task, and, while the tabs span more than one workspace, each
+result shall name its workspace, marking a hibernated one.
+
+#### `SEARCH-04`
+When the user presses Return or clicks a result, the system shall bring its
+window forward, reopening a hibernated workspace, and select the tab; ↑ and ↓
+shall move the highlight, which starts on the first result, and Escape or a
+click outside the search shall close it and return the keyboard to the terminal.
+
+### `SESSION`
+The session page
+
+#### `SESSION-01`
+When the user opens the session page, from ⌘I or the session button, the system
+shall show in the side panel the selected tab's name, workspace, zellij session,
+and folder, and each agent (Claude Code, Codex, or Grok Build) running in its
+panes, leaving the keyboard in the terminal.
+
+#### `SESSION-02`
+The system shall show for each agent its tool in that tool's brand color
+(EVENTS-13), its process and terminal, and, where beacon tracks it, beacon's dot,
+project, task, and session id.
+
+#### `SESSION-03`
+Where rig launched an agent, the system shall show what it loaded as rig's launch
+banner names it (`base + web + x@m - a@m`), labeled as a switch after one, the
+pins it loads, and a warning for each pin whose checkout the session runs in or
+above; where rig didn't, it shall say so.
+
+#### `SESSION-04`
+The system shall read what rig loaded from the agent process's environment
+(`RIG_TOOL`, `RIG_CURRENT`, `RIG_PICKS`, `RIG_LIVE`, `RIG_SWITCHED`), and never
+from rig's files.
+
+#### `SESSION-05`
+While the session page shows, the system shall follow the selected tab and its
+beacon state.
 
 ### `STATE`
 What Bridge keeps on disk
@@ -552,3 +626,9 @@ photographing its front window; the release build shall not listen.
 #### `BUILD-05`
 The system shall install the release build into `~/Applications` with
 `just install`, and build and open Bridge Dev with `just dev`.
+
+#### `BUILD-06`
+While running as Bridge Dev, the system shall mark every window in its icon's
+orange: a border around the window, a striped band along the terminal card's top
+edge with a DEV label, a sidebar and gutters washed with the orange, and `DEV · `
+before the window's title. The release build shall show none of it.

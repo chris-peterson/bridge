@@ -3,26 +3,29 @@
 Tracking status of the requirements declared in [`SPEC.md`](SPEC.md).
 Maintained by `/sextant:spec-status`.
 
-**Last audit:** 2026-12-15
+**Last audit:** 2026-12-16
 **Spec version:** root SPEC.md (unversioned)
 **App version:** 0.1.0 (unreleased)
-**Coverage:** 93 Covered, 3 Partial, 6 Missing, 1 Contradicts
+**Coverage:** 106 Covered, 3 Partial, 6 Missing, 1 Contradicts
 **Evidence pointers:** file
 
 ## Status by category
 
 | Prefix | Count | Status | Notes |
 |--------|------:|--------|-------|
-| WORKSPACE-01..16 | 16 | All Covered | `AppDelegate.swift` (`openWindow`, `newWorkspaceEntry`, `confirmClose`, `close`, `reopen`, `workspacesChanged`, `applicationShouldHandleReopen`, `applicationDockMenu`), `WorkspaceWindowController.swift` (`name`, `renameWorkspace`, `setNameShown`, `init` restoring the frame), `main.swift` for WORKSPACE-11, `WorkspaceNaming.swift` and `nameWorkspaces` for WORKSPACE-14, `onLastTabExited` for WORKSPACE-15, `nothingToAsk` for WORKSPACE-16. Driven in Bridge Dev through the debug hook (2026-12-15): two workspaces, rename, close with hibernate, reopen, Dock reopen, discard, and a second launch handing off |
-| TAB-01..12 | 12 | All Covered | `Zellij.swift` (`newTabID`, `sessionName`, `isOwnSession`, `split`, `paneTitle`), `TabSession.swift` (states, `processTerminated`), `WorkspaceWindowController.swift` (`newTab`, `confirmClose`, `rename`, `split`, `probePanes`), `SidebarView.swift` (drag and context menu); tests in `BridgeTests.swift` for ids, names, and titles |
-| SIDEBAR-01..08 | 8 | All Covered | `SidebarView.swift`, `TabCardView.swift` (`TabCardView`, `HoverButton`, `RailView`), `WorkspaceWindowController.swift` (`layoutRoot`, `railHover`, `peek`, `setPinned`); checked by eye from debug-hook snapshots |
-| SIDEBAR-09 | Partial | `HoverZone` in `TabCardView.swift`, `cornerHover` in `WorkspaceWindowController.swift`; not yet driven, since the debug hook can't move the pointer |
-| SHORTCUT-01..09 | 9 | All Covered | `Shortcuts.swift` (`action`, `hint`), `WorkspaceWindowController.swift` (`installKeyMonitor`, `perform`), menus in `AppDelegate.swift`; tests in `BridgeTests.swift` |
+| WORKSPACE-01..16 | 16 | All Covered | `AppDelegate.swift` (`openWindow`, `newWorkspaceEntry`, `confirmClose`, `close`, `reopen`, `workspacesChanged`, `applicationShouldHandleReopen`, `applicationDockMenu`), `WorkspaceWindowController.swift` (`name`, `renameWorkspace`, `setNameShown`, `init` restoring the frame), `main.swift` for WORKSPACE-11, `WorkspaceNaming.swift` and `nameWorkspaces` for WORKSPACE-14, `onLastTabExited` for WORKSPACE-15, `nothingToAsk` for WORKSPACE-16. Driven in Bridge Dev through the debug hook (2026-12-15): two workspaces, rename, close with hibernate, reopen, Dock reopen, discard, and a second launch handing off. WORKSPACE-04's name on a lone named workspace (`nameShown(for:)`) driven 2026-12-16: a rename shows it above the tabs, clearing it hides it |
+| TAB-01..13 | 13 | All Covered | TAB-13 (2026-12-16): `BridgeTerminalView` in `TabSession.swift` keeps a drag in the terminal from moving the window; tested in `TerminalViewTests`, not driven, since the debug hook can't drag. `Zellij.swift` (`newTabID`, `sessionName`, `isOwnSession`, `split`, `paneTitle`), `TabSession.swift` (states, `processTerminated`), `WorkspaceWindowController.swift` (`newTab`, `confirmClose`, `rename`, `split`, `probePanes`), `SidebarView.swift` (drag and context menu); tests in `BridgeTests.swift` for ids, names, and titles |
+| SIDEBAR-01..08 | 8 | All Covered | SIDEBAR-07's session button and SIDEBAR-08's Dev exception added 2026-12-16. `SidebarView.swift`, `TabCardView.swift` (`TabCardView`, `HoverButton`, `RailView`), `WorkspaceWindowController.swift` (`layoutRoot`, `railHover`, `peek`, `setPinned`); checked by eye from debug-hook snapshots |
+| SIDEBAR-09 | 1 | Partial | `HoverZone` in `TabCardView.swift`, `cornerHover` in `WorkspaceWindowController.swift`; not yet driven, since the debug hook can't move the pointer |
+| SHORTCUT-01..11 | 11 | All Covered | ⌘W claimed as `.ignore` and Close Tab's key equivalent dropped (SHORTCUT-03); ⌘I (SHORTCUT-07); font size in `AppDelegate.adjustFont` with `TerminalStyle.resized` (SHORTCUT-10), unit-tested but not driven, since the debug hook can't press keys; ⌘P (SHORTCUT-11). `Shortcuts.swift` (`action`, `hint`), `WorkspaceWindowController.swift` (`installKeyMonitor`, `perform`), menus in `AppDelegate.swift`; tests in `BridgeTests.swift` |
+| SEARCH-01..04 | 4 | All Covered | `TabSearch.swift` (`rank`, tested in `TabSearchTests`), `TabSearchView.swift`, `AppDelegate.swift` (`searchTabs`, `searchCandidates`, `go(to:)`), `WorkspaceWindowController.swift` (`showSearch`). Driven in Bridge Dev (2026-12-16) against scratch beacon state and a scratch transcript: a beacon match, and a tab found by its event's body with the event's key and age. Return and click (SEARCH-04) not driven, since the debug hook can't press keys |
+| SESSION-01..05 | 5 | All Covered | `TabInfo.swift` (`RigLoad.from`, tested in `RigLoadTests`; `ProcessInspector.agents`), `WorkspaceWindowController.refreshSessionPage`, `SidePanel.swift` and `SidePanelPage.swift` (`renderSession`). Driven in Bridge Dev (2026-12-16) with a stand-in `claude` process carrying rig's variables: rigs, pins, the live-checkout warning, and beacon's project and task showed |
 | HIBERNATE-01..08 | 8 | All Covered | `AppDelegate.swift` (`applicationShouldTerminate`, `nothingToAsk`, `hibernateAll`, `discardAll`, `willPowerOff`, `scheduleSave`, `start` adopting orphans), `Zellij.swift` (`isOwnSession`); quit and relaunch driven in Bridge Dev |
 | STATE-01..04 | 4 | All Covered | `State.swift` (`StateFile`), `KDL.swift`; round-trip and parser tests in `BridgeTests.swift` (`KDLTests`, `StateFileTests`) |
 | SETTINGS-01..07 | 7 | All Covered | `Settings.swift` (`SettingsStore`, polling every 1.5 s), `State.swift` (`BridgeConfig`), `TabSession.swift` (`TerminalStyle.load`), `SidePanel.swift` and `SidePanelPage.swift` for the page; a font change, a bad file, and its error were driven in Bridge Dev (2026-12-15) |
 | ZELLIJ-01..06 | 6 | All Covered | `scripts/build-zellij.sh`, `scripts/bundle.sh`, `Environment.swift` (`zellijBinary`, `LoginEnvironment`), `Zellij.swift` (`attachArguments`); ZELLIJ-04's bar misplacement reproduced against zellij 0.47.0 |
 | BEACON-01..07 | 7 | All Covered | `Environment.swift` (`beaconStateDir`), `Beacon.swift` (`BeaconMonitor.scan`, `BeaconParser`), `ProcessInspector.swift`, `WorkspaceWindowController.swift` (`apply(beacon:)`), `AppDelegate.swift` (`applyBadge`); parser tests in `BridgeTests.swift`; driven against a scratch `BEACON_DATA_DIR` |
+| BUILD-01..06 | 6 | All Covered | `scripts/bundle.sh`, `scripts/make-icon.swift`, `Environment.swift` (`Channel`), `DebugHook.swift`, `justfile`; BUILD-06 in `DevFrame.swift`, `Theme.devChrome`, and `WorkspaceWindowController.title(for:)`, checked by eye in Bridge Dev (2026-12-16) |
 | EVENTS-01..11 | 11 | All Covered | `Events.swift` (`EventParser`, `EventLog`, `EventSpec`, `SessionDirectory`), `SidePanel.swift`, `SidePanelPage.swift`, `AppDelegate.swift` (`describeSessions`, `showSession`); parser tests in `BridgeTests.swift` (`EventTests`); list, page, Go to tab, and live arrival driven in Bridge Dev against a scratch `CLAUDE_CONFIG_DIR` (2026-12-15) |
 
 ### Not yet built
@@ -42,3 +45,5 @@ Maintained by `/sextant:spec-status`.
 ## Audit history
 
 - 2026-12-15: spec bootstrapped from the work so far; first audit.
+- 2026-12-16: WORKSPACE-04 shows a named workspace's name even when its window is the only one. Added SEARCH-01..04 (tab search), SESSION-01..05 (the session page, with what rig loaded), SHORTCUT-10 (font size), SHORTCUT-11 (⌘P), and BUILD-06 (Dev's window marks); SHORTCUT-03 now leaves ⌘W unbound; TAB-13 fixes a drag in the terminal moving the window; SHORTCUT-07 and SIDEBAR-07 add the session page; SIDEBAR-08 allows Dev's marks.
+- 2026-12-16 (spec-status): coverage refreshed against the code, 116 requirements; SIDEBAR-09's row given its missing count column.

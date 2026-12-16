@@ -25,6 +25,7 @@ final class SidebarView: NSView {
     private let toggleButton = HoverButton()
     private let eventsButton = HoverButton()
     private let settingsButton = HoverButton()
+    private let sessionButton = HoverButton()
     private let nameField = NSTextField(labelWithString: "")
     private let newTabRow = NewTabRow()
     private(set) var cards: [TabCardView] = []
@@ -39,6 +40,7 @@ final class SidebarView: NSView {
     var onTogglePin: (() -> Void)?
     var onToggleEvents: (() -> Void)?
     var onToggleSettings: (() -> Void)?
+    var onToggleSession: (() -> Void)?
     var onCopySessionName: ((Int) -> Void)?
     var onHover: ((Bool) -> Void)?
     var onRenameWorkspace: (() -> Void)?
@@ -46,7 +48,8 @@ final class SidebarView: NSView {
     private(set) var isInteracting = false
 
     var floating = false { didSet { if floating != oldValue { updateChrome() } } }
-    /// The workspace's name, beside the traffic lights; nil while there is only one workspace.
+    /// The workspace's name, beside the traffic lights; nil while it's the only workspace and
+    /// the user hasn't named it.
     var workspaceName: String? {
         didSet {
             nameField.stringValue = workspaceName ?? ""
@@ -87,6 +90,12 @@ final class SidebarView: NSView {
         settingsButton.action = #selector(settingsClicked)
         addSubview(settingsButton)
 
+        sessionButton.symbol("info.circle", size: 13)
+        sessionButton.toolTip = "Session Info (⌘I)"
+        sessionButton.target = self
+        sessionButton.action = #selector(sessionClicked)
+        addSubview(sessionButton)
+
         nameField.font = .systemFont(ofSize: 12, weight: .medium)
         nameField.textColor = Theme.tertiaryText
         nameField.lineBreakMode = .byTruncatingTail
@@ -105,7 +114,8 @@ final class SidebarView: NSView {
     private func updateChrome() {
         // Pinned, it shows the window behind it; floating, it is that surface lifted over the
         // terminal, opaque so nothing reads through it.
-        layer?.backgroundColor = floating ? Theme.chrome.withAlphaComponent(0.98).cgColor : NSColor.clear.cgColor
+        let surface = Channel.current == .dev ? Theme.devChrome : Theme.chrome
+        layer?.backgroundColor = floating ? surface.withAlphaComponent(0.98).cgColor : NSColor.clear.cgColor
         layer?.cornerRadius = floating ? 10 : 0
         layer?.borderWidth = floating ? 1 : 0
         layer?.borderColor = Theme.hairline.cgColor
@@ -142,8 +152,9 @@ final class SidebarView: NSView {
         // The buttons, centered in the footer.
         let buttonSize = NSSize(width: 26, height: 22), step: CGFloat = 28
         let footerMid = bounds.height - Self.footerHeight / 2 - (floating ? 2 : 0)
-        let firstX = bounds.midX - step - buttonSize.width / 2
-        for (index, button) in [toggleButton, eventsButton, settingsButton].enumerated() {
+        let buttons = [toggleButton, eventsButton, sessionButton, settingsButton]
+        let firstX = bounds.midX - step * CGFloat(buttons.count - 1) / 2 - buttonSize.width / 2
+        for (index, button) in buttons.enumerated() {
             button.frame = NSRect(x: firstX + CGFloat(index) * step, y: footerMid - buttonSize.height / 2,
                                   width: buttonSize.width, height: buttonSize.height)
         }
@@ -311,11 +322,13 @@ final class SidebarView: NSView {
     @objc private func toggleClicked() { onTogglePin?() }
     @objc private func eventsClicked() { onToggleEvents?() }
     @objc private func settingsClicked() { onToggleSettings?() }
+    @objc private func sessionClicked() { onToggleSession?() }
 
     /// Lights the header button whose page the side panel is showing.
     func setPanelPage(_ page: SidePanel.Page?) {
         eventsButton.isOn = page == .events
         settingsButton.isOn = page == .settings
+        sessionButton.isOn = page == .session
     }
 }
 

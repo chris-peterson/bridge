@@ -5,7 +5,7 @@ import AppKit
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
 /// front: snapshot, newTab, select:<n>, next, previous, togglePin, reveal, hide, hover,
 /// command, idle, splitRight, splitDown, ctrl:<letter>, escape, newWorkspace, focus:<n>,
-/// events, settings, panelClose, panelSnapshot (panel.png, since a window capture leaves the
+/// events, settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth event's page), back, js:<script> (logged),
 /// rename:<name>, closeWorkspace, discardWorkspace, reopen, hibernate, discard.
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
@@ -57,6 +57,8 @@ final class DebugHook: NSObject {
         case "splitDown": controller.split(.down)
         case "events": controller.showPanel(.events)
         case "settings": controller.showPanel(.settings)
+        case "session": controller.showPanel(.session)
+        case "search": app.searchTabs(from: controller)
         case "panelClose": controller.closePanel()
         case "panelSnapshot": controller.debugPanel(snapshot: Paths.appSupport.appendingPathComponent("panel.png"))
         case "back": controller.debugPanel(open: nil)
@@ -70,8 +72,15 @@ final class DebugHook: NSObject {
                 controller.debugPanel(evaluate: String(action.dropFirst(3)))
             } else if action.hasPrefix("event:"), let index = Int(action.dropFirst(6)) {
                 controller.debugPanel(open: index)
+            } else if action.hasPrefix("search:") {
+                if !controller.searchOpen { app.searchTabs(from: controller) }
+                controller.debugSearch(String(action.dropFirst(7)))
             } else if action.hasPrefix("rename:") {
-                controller.name = String(action.dropFirst(7))
+                // As the Rename Workspace sheet does: an empty name hands naming back to the app.
+                let name = String(action.dropFirst(7))
+                controller.named = !name.isEmpty
+                if !name.isEmpty { controller.name = name }
+                controller.onRenamed?()
             } else if action.hasPrefix("ctrl:"), let letter = action.dropFirst(5).first?.asciiValue {
                 // Types Ctrl+<letter> into the selected tab, as the keyboard would.
                 controller.store.selected?.terminal.send([letter & 0x1f])
