@@ -34,13 +34,14 @@ slides in over the terminal; rest it in the top-left corner and the window's
 close, minimize, and zoom buttons come back on their own.
 
 - Hold ⌘ to see each tab's shortcut.
-- With the pointer in the sidebar, a **New tab** row appears under the last tab.
-  Double-clicking empty sidebar space opens one too.
+- The **+** beside the sidebar button opens a new tab, as does double-clicking
+  empty sidebar space.
 - Drag the pinned sidebar's edge to make it wider or narrower.
-- With the sidebar hidden, switching tabs from the keyboard flashes it open, so
-  you see where you landed.
+- With the sidebar hidden, switching tabs from the keyboard shows where you
+  landed over the top of the terminal (`⌘1 beacon`) for a moment, and the
+  sidebar stays hidden.
 
-The buttons beside the sidebar button open the [events
+The buttons after the **+** open the [events
 panel](beacon-and-events.md?id=events), the [session page](using.md?id=the-session-page),
 the [calendar](using.md?id=the-calendar) once it's turned on, and
 [settings](settings.md).
@@ -60,7 +61,7 @@ the [calendar](using.md?id=the-calendar) once it's turned on, and
 | ⌘I | Show or hide the session page |
 | ⌘J | Show or hide the calendar |
 | ⌘, | Show or hide settings |
-| ⌘= / ⌘- / ⌘0 | Bigger / smaller / back to config.kdl's font size, every tab |
+| ⌘= / ⌘- / ⌘0 | Bigger / smaller / back to config.kdl's sizes: the terminal, the sidebar's tabs, and the side panel |
 | ⌘N | New workspace, in a new window |
 | ⇧⌘W | Close the workspace: hibernate or discard it |
 | ⌘` | Next workspace window |
@@ -69,8 +70,8 @@ the [calendar](using.md?id=the-calendar) once it's turned on, and
 Every other key goes to the tab, so zellij's own bindings work. ⌘W is the
 exception: it does nothing.
 
-The font size you pick with ⌘= and ⌘- lasts until ⌘0 or quitting; `config.kdl`
-keeps the size Bridge starts at.
+The size you pick with ⌘= and ⌘- lasts until ⌘0 or quitting; `config.kdl`
+keeps the sizes Bridge starts at.
 
 ## Searching tabs
 
@@ -93,6 +94,9 @@ banner writes it (`base + web + spec`). You also see the pins it loads, and a
 warning when a pin's checkout is the one the session is working in, since the
 session then runs on the files it edits. The page follows you as you switch
 tabs, and the keyboard stays in the terminal.
+
+The copy icon after the zellij session, the folder, a session id, or a process
+id copies it, and turns into a green check to say it did.
 
 ## The calendar
 

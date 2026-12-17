@@ -25,6 +25,7 @@ enum SidePanelPage {
   --j-num: #bd93f9;
   --j-lit: #ff79c6;
   --zoom: #4f8bff;
+  --copied: #50fa7b;
   --mono: "SF Mono", ui-monospace, Menlo, monospace;
   --sans: -apple-system, "SF Pro Text", system-ui, sans-serif;
 }
@@ -39,6 +40,21 @@ html, body {
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
 :focus-visible { outline: 2px solid rgba(139,233,253,.55); outline-offset: 1px; border-radius: 6px; }
 .mono { font-family: var(--mono); }
+
+/* Copy: an icon beside a value worth pasting elsewhere; a green check for a moment once it has. */
+.copyable { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.copyable > :first-child { min-width: 0; word-break: break-all; }
+.copy {
+  flex: none; width: 20px; height: 18px; border-radius: 5px; color: var(--text3);
+  display: inline-grid; place-items: center; opacity: .55;
+}
+.copy svg { width: 13px; height: 13px; }
+.copyable:hover .copy, .copy:focus-visible { opacity: 1; }
+.copy:hover { color: var(--text); background: var(--hover); }
+.copy.done, .copy.done:hover { color: var(--copied); background: none; opacity: 1; }
+.copy.done svg { animation: copied .18s ease-out; }
+@keyframes copied { from { transform: scale(.6); } }
+@media (prefers-reduced-motion: reduce) { .copy.done svg { animation: none; } }
 
 /* Header: level with the traffic lights. */
 header {
@@ -108,8 +124,7 @@ time { color: var(--text3); font-size: 11.5px; font-variant-numeric: tabular-num
 .title { font: 600 16px/1.35 var(--mono); margin: 4px 0 2px; word-break: break-all; }
 .title .pub { color: var(--hue); }
 .title .sep { color: var(--text3); font-weight: 400; }
-.fullkey { font: 11px var(--mono); color: var(--text3); }
-.fullkey:hover { color: var(--text2); }
+.fullkey { font: 11px var(--mono); color: var(--text3); -webkit-user-select: text; cursor: text; }
 .when { color: var(--text2); font-size: 12.5px; margin: 10px 0 4px; max-width: 34em; }
 .stamp { color: var(--text3); font-size: 11.5px; }
 
@@ -162,6 +177,28 @@ pre.well.clipped:not(.open)::after {
 .setting { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
 .setting .label { color: var(--text2); }
 .setting .value { color: var(--text); text-align: right; }
+.setting .control { display: flex; align-items: center; justify-content: flex-end; }
+
+/* A switch: the knob slides right and the track lights when on. */
+.switch { width: 30px; height: 18px; border-radius: 9px; background: rgba(255,255,255,.14); position: relative; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #d7d9e4; transition: transform .15s; }
+.switch[aria-checked="true"] { background: #6c8cff; }
+.switch[aria-checked="true"]::after { transform: translateX(12px); background: #fff; }
+.switch:disabled, .stepper button:disabled, .choice:disabled { opacity: .4; }
+
+.stepper { display: inline-flex; align-items: center; border-radius: 7px; background: rgba(255,255,255,.06); }
+.stepper button { width: 24px; height: 22px; border-radius: 7px; color: var(--text2); font-size: 14px; line-height: 1; }
+.stepper button:not(:disabled):hover { color: var(--text); background: var(--hover); }
+.stepper output { min-width: 4.2em; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); font-size: 12.5px; }
+
+.choice {
+  -webkit-appearance: none; appearance: none; max-width: 190px; font: 12.5px var(--sans); color: var(--text);
+  background: rgba(255,255,255,.06) no-repeat right 8px center / 8px 5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M.5.5 4 4 7.5.5' fill='none' stroke='%23a9adc1' stroke-width='1.2'/%3E%3C/svg%3E");
+  border: 0; border-radius: 7px; padding: 3px 24px 3px 9px; text-overflow: ellipsis;
+}
+.choice:hover { background-color: rgba(255,255,255,.1); }
+@media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
 .setting .source { grid-column: 1 / -1; font: 11px var(--mono); color: var(--text3); }
 .note { color: var(--text3); font-size: 12px; margin: 14px 0; max-width: 32em; }
 .action {
@@ -179,8 +216,8 @@ pre.well.clipped:not(.open)::after {
 .facts .k { color: var(--text3); }
 .facts .v { color: var(--text); word-break: break-all; -webkit-user-select: text; cursor: text; }
 .facts .v.mono { font-size: 12px; }
-.facts .v button { color: var(--text); text-align: left; }
-.facts .v button:hover { color: var(--j-str); }
+.facts .v button:not(.copy) { color: var(--text); text-align: left; }
+.facts .v button:not(.copy):hover { color: var(--j-str); }
 .agent { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hair); }
 .agent .who { display: flex; align-items: center; gap: 8px; }
 .agent .tool { font: 600 11px var(--mono); letter-spacing: .02em; color: var(--tool); }
@@ -242,7 +279,12 @@ pre.well.clipped:not(.open)::after {
 </main>
 <script>
 const post = m => window.webkit.messageHandlers.bridge.postMessage(m);
-const state = { events: [], sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "", settings: null, settingsFilter: "", session: null, calendar: null };
+const COPY_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2V3.5A1.5 1.5 0 0 0 9 2H4A1.5 1.5 0 0 0 2.5 3.5V9A1.5 1.5 0 0 0 4 10.5h.3" stroke-linecap="round"/></svg>`;
+const CHECK_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-7"/></svg>`;
+/// A value with a copy button after it. `shown` is the value's own markup; `text` is what's copied.
+const copyable = (shown, text, what) =>
+  `<span class="copyable">${shown}<button class="copy" data-copy="${esc(text)}" title="Copy ${what}" aria-label="Copy ${what}">${COPY_ICON}</button></span>`;
+const state = { events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "", settings: null, settingsFilter: "", session: null, calendar: null };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -365,6 +407,10 @@ function matches(ev) {
 function renderList() {
   const rows = $("rows");
   const shown = state.events.filter(matches);
+  if (!state.eventsRead) {
+    rows.innerHTML = `<div class="empty"><strong>Loading…</strong>Reading the last day’s transcripts for events.</div>`;
+    return;
+  }
   if (!state.events.length) {
     rows.innerHTML = `<div class="empty"><strong>No events in the last day</strong>Plugins announce an event when something they did lands: a commit pushed, a change request opened, a session started. Each one shows here as it happens.</div>`;
     return;
@@ -409,7 +455,7 @@ function renderDetail() {
 
   let html = `
     <div class="title" style="--hue:${hue(ev.publisher)}"><span class="pub">${esc(ev.publisher)}</span><span class="sep">/</span>${esc(ev.name)}</div>
-    <button class="fullkey" data-copy="${esc(ev.key)}" title="Copy the key">${esc(ev.key)}</button>
+    ${copyable(`<span class="fullkey">${esc(ev.key)}</span>`, ev.key, "key")}
     ${spec?.when ? `<p class="when">When ${esc(spec.when)}</p>` : ""}
     <div class="stamp">${esc(fullTime(ev.time))}</div>
     <div class="wire">`;
@@ -481,6 +527,7 @@ function back() {
 window.bridge = {
   page(p) { state.page = p; if (p !== "events") state.open = null; render(); },
   events(list) {
+    state.eventsRead = true;
     if (state.seen === null && list.length === 0) { state.events = list; render(); return; }
     const before = state.seen;
     state.events = list;
@@ -503,6 +550,20 @@ window.bridge = {
   back,
 };
 
+/// A setting's control: a switch, a menu of choices, or a number stepped a point at a time.
+function control(c, shown, off) {
+  const dis = off ? " disabled" : "";
+  const key = esc(c.key);
+  if (c.kind === "toggle")
+    return `<button class="switch" role="switch" aria-checked="${c.value}" data-set="${key}"${dis}></button>`;
+  if (c.kind === "choice")
+    return `<select class="choice" data-set="${key}"${dis}>${c.options.map(o => `<option value="${esc(o.value)}"${o.value === c.value ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
+  if (c.kind === "stepper")
+    return `<span class="stepper"><button data-set="${key}" data-step="-1" title="Smaller"${c.value <= c.min || off ? " disabled" : ""}>−</button><output>${esc(shown)}</output><button data-set="${key}" data-step="1" title="Larger"${c.value >= c.max || off ? " disabled" : ""}>+</button></span>`;
+  return esc(shown);
+}
+const controlOf = key => (state.settings?.rows || []).map(r => r.control).find(c => c && c.key === key);
+
 function renderSettings() {
   const s = state.settings;
   if (!s) return;
@@ -513,9 +574,9 @@ function renderSettings() {
   });
   $("settings-body").innerHTML = `
       ${rows.length ? "" : `<p class="note">No setting matches “${esc(state.settingsFilter)}”.</p>`}
-      ${rows.map(r => `<div class="setting"><div class="label">${esc(r.label)}</div><div class="value">${esc(r.value)}</div>
+      ${rows.map(r => `<div class="setting"><div class="label">${esc(r.label)}</div>${r.control ? `<div class="control">${control(r.control, r.value, !!s.error)}</div>` : `<div class="value">${esc(r.value)}</div>`}
         <div class="source">${r.source ? esc(r.source) : "Default"}</div></div>`).join("")}
-      <p class="note">Settings live in config.kdl. Bridge applies a change as soon as you save the file.</p>
+      <p class="note">Settings live in config.kdl. A change here is written there, leaving the rest of the file as it is; Bridge also applies an edit to the file as soon as you save it.</p>
       <button class="action" data-edit>Edit config.kdl</button>
       <div><button class="path" data-reveal="${esc(s.path)}" title="Show in Finder">${esc(tilde(s.path))}</button></div>
       ${s.error ? `<div class="problem">config.kdl didn’t read cleanly, so Bridge kept the settings it had.<div class="mono">${esc(s.error)}</div></div>` : ""}`;
@@ -532,8 +593,8 @@ function renderSession() {
   let html = `<div class="facts">
     ${fact("Tab", esc(s.title))}
     ${fact("Workspace", esc(s.workspace))}
-    ${fact("zellij", `<button class="mono" data-copy="${esc(s.session)}" title="Copy">${esc(s.session)}</button>`)}
-    ${s.folder ? fact("Folder", `<button class="mono" data-reveal="${esc(s.folder)}" title="Show in Finder">${esc(tilde(s.folder))}</button>`) : ""}
+    ${fact("zellij", copyable(`<span class="mono">${esc(s.session)}</span>`, s.session, "session name"))}
+    ${s.folder ? fact("Folder", copyable(`<button class="mono" data-reveal="${esc(s.folder)}" title="Show in Finder">${esc(tilde(s.folder))}</button>`, s.folder, "path")) : ""}
   </div>`;
   if (!s.agents.length) html += `<p class="note">No agent (Claude Code, Codex, or Grok Build) is running in this tab.</p>`;
   for (const a of s.agents) {
@@ -546,8 +607,8 @@ function renderSession() {
         ${r ? fact(r.switched ? "Switched to" : "Rigs", `<span class="rigline">${esc(r.label)}</span>`)
             : fact("Rigs", `<span style="color:var(--text3)">Not launched by rig</span>`)}
         ${r && r.pins.length ? fact("Pins", `<div class="chips">${r.pins.map(p => `<span class="chip">${esc(p)}</span>`).join("")}</div>`) : ""}
-        ${a.sessionID ? fact("Session", `<button class="mono" data-copy="${esc(a.sessionID)}" title="Copy">${esc(a.sessionID)}</button>`) : ""}
-        ${fact("Process", `<span class="mono">${a.pid} · ${esc(a.tty)}</span>`)}
+        ${a.sessionID ? fact("Session", copyable(`<span class="mono">${esc(a.sessionID)}</span>`, a.sessionID, "session id")) : ""}
+        ${fact("Process", copyable(`<span class="mono">${a.pid} · ${esc(a.tty)}</span>`, String(a.pid), "process id"))}
       </div>
       ${r ? r.live.map(p => `<div class="problem">❗ ${esc(p)}: loading the checkout this session runs in or above, so it runs on the files it edits.</div>`).join("") : ""}
     </section>`;
@@ -628,9 +689,17 @@ document.addEventListener("click", e => {
   if ("edit" in t.dataset) return post({ type: "editSettings" });
   if ("privacy" in t.dataset) return post({ type: "calendarPrivacy" });
   if (t.dataset.day !== undefined) return post({ type: "calendarDay", step: Number(t.dataset.day) });
+  if (t.dataset.set && t.tagName === "BUTTON") {
+    const c = controlOf(t.dataset.set);
+    if (!c) return;
+    const value = c.kind === "toggle" ? !c.value : c.value + Number(t.dataset.step);
+    return post({ type: "setSetting", key: c.key, value });
+  }
   if (t.dataset.copy) {
     post({ type: "copy", text: t.dataset.copy });
-    const was = t.textContent; t.textContent = "Copied"; setTimeout(() => (t.textContent = was), 1100);
+    clearTimeout(t.copiedTimer);
+    t.innerHTML = CHECK_ICON; t.classList.add("done");
+    t.copiedTimer = setTimeout(() => { t.innerHTML = COPY_ICON; t.classList.remove("done"); }, 1200);
     return;
   }
   if (t.matches("pre.well.clipped")) t.classList.add("open");
@@ -639,6 +708,10 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && state.open) { e.preventDefault(); back(); }
 });
 $("filter").addEventListener("input", e => { state.filter = e.target.value.trim(); renderList(); });
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.matches("select[data-set]")) post({ type: "setSetting", key: t.dataset.set, value: t.value });
+});
 $("settings-filter").addEventListener("input", e => { state.settingsFilter = e.target.value.trim(); renderSettings(); });
 setInterval(() => document.querySelectorAll("time[data-t]").forEach(t => (t.textContent = ago(+t.dataset.t))), 30000);
 // Join comes and goes by the clock, so the calendar redraws itself while it shows.

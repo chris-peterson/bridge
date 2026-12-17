@@ -3,7 +3,7 @@ import AppKit
 /// Lets a script drive and photograph Bridge Dev, for checking layout without Screen Recording
 /// rights or Accessibility. Only Bridge Dev listens. Post the distributed notification
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
-/// front: snapshot, newTab, select:<n>, next, previous, togglePin, reveal, hide, hover,
+/// front: snapshot, newTab, select:<n>, next, previous, togglePin, reveal, hide,
 /// command, idle, splitRight, splitDown, ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// events, settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth event's page), back, js:<script> (logged),
@@ -54,9 +54,8 @@ final class DebugHook: NSObject {
         case "togglePin": controller.togglePinned()
         case "reveal": controller.debugReveal(true)
         case "hide": controller.debugReveal(false)
-        case "hover": controller.debugPointer(sidebar: true, command: false)
-        case "command": controller.debugPointer(sidebar: false, command: true)
-        case "idle": controller.debugPointer(sidebar: false, command: false)
+        case "command": controller.debugPointer(command: true)
+        case "idle": controller.debugPointer(command: false)
         case "splitRight": controller.split(.right)
         case "splitDown": controller.split(.down)
         case "events": controller.showPanel(.events)

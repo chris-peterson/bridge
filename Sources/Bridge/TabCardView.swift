@@ -16,7 +16,14 @@ struct CardModel: Equatable {
 /// is a faint wash, and the shortcut shows only while ⌘ is held.
 @MainActor
 final class TabCardView: NSView {
-    static let height: CGFloat = 46
+    /// The tab title's size in points, from config.kdl's `tabs size=` plus ⌘= and ⌘-'s step;
+    /// every row's text, spacing, and height scale with it (SETTINGS-09).
+    static var textSize: CGFloat = 14
+    static let defaultTextSize: CGFloat = 14
+    static let minimumTextSize: CGFloat = 10
+    static let maximumTextSize: CGFloat = 24
+    private static var scale: CGFloat { textSize / 13 }
+    static var height: CGFloat { (46 * scale).rounded() }
 
     let tabID: String
     var model = CardModel() { didSet { if model != oldValue { apply(old: oldValue) } } }
@@ -54,8 +61,6 @@ final class TabCardView: NSView {
             field.cell?.truncatesLastVisibleLine = true
             addSubview(field)
         }
-        subtitleField.font = .systemFont(ofSize: 11.5)
-        hintField.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         hintField.textColor = Theme.secondaryText
         hintField.alignment = .right
 
@@ -74,19 +79,27 @@ final class TabCardView: NSView {
         super.layout()
         let width = bounds.width
         let hasSubtitle = !model.subtitle.isEmpty
-        let line1Y: CGFloat = hasSubtitle ? 6 : 14
+        let k = Self.scale
+        let line1Y = (hasSubtitle ? 6 : 14) * k
         let textX: CGFloat = 26
         let trailing: CGFloat = 34
-        dot.position = CGPoint(x: 13.5, y: line1Y + 9)
-        titleField.frame = NSRect(x: textX, y: line1Y, width: width - textX - trailing, height: 18)
-        subtitleField.frame = NSRect(x: textX, y: 25, width: width - textX - 12, height: 16)
+        let titleHeight = (18 * k).rounded()
+        dot.position = CGPoint(x: 13.5, y: line1Y + titleHeight / 2)
+        titleField.frame = NSRect(x: textX, y: line1Y, width: width - textX - trailing, height: titleHeight)
+        subtitleField.frame = NSRect(x: textX, y: (25 * k).rounded(), width: width - textX - 12, height: (16 * k).rounded())
         subtitleField.isHidden = !hasSubtitle
-        hintField.frame = NSRect(x: width - 50, y: line1Y + 2, width: 40, height: 14)
-        closeButton.frame = NSRect(x: width - 26, y: line1Y + 1, width: 16, height: 16)
+        hintField.frame = NSRect(x: width - 50, y: line1Y + (titleHeight - 14 * k) / 2, width: 40, height: (14 * k).rounded())
+        closeButton.frame = NSRect(x: width - 26, y: line1Y + (titleHeight - 16) / 2, width: 16, height: 16)
     }
+
+    /// After `textSize` changes.
+    func restyle() { apply(old: nil) }
 
     private func apply(old: CardModel?) {
         let m = model
+        let k = Self.scale
+        subtitleField.font = .systemFont(ofSize: 11.5 * k)
+        hintField.font = .monospacedDigitSystemFont(ofSize: 11 * k, weight: .regular)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = (m.selected ? Theme.wash : hovering ? Theme.hoverWash : .clear).cgColor
@@ -104,15 +117,15 @@ final class TabCardView: NSView {
 
         let title = NSMutableAttributedString()
         if !m.lead.isEmpty {
-            title.append(NSAttributedString(string: m.lead + " ", attributes: [.font: NSFont.systemFont(ofSize: 11.5)]))
+            title.append(NSAttributedString(string: m.lead + " ", attributes: [.font: NSFont.systemFont(ofSize: 11.5 * k)]))
         }
         title.append(NSAttributedString(string: m.title, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: m.selected ? .medium : .regular),
+            .font: NSFont.systemFont(ofSize: Self.textSize, weight: m.selected ? .medium : .regular),
             .foregroundColor: m.selected ? Theme.foreground : Theme.secondaryText,
         ]))
         if m.extraSessions > 0 {
             title.append(NSAttributedString(string: "  +\(m.extraSessions)", attributes: [
-                .font: NSFont.systemFont(ofSize: 11),
+                .font: NSFont.systemFont(ofSize: 11 * k),
                 .foregroundColor: Theme.tertiaryText,
             ]))
         }

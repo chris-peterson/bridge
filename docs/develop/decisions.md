@@ -103,12 +103,27 @@ enough on its own.
 **Decided:** ⌘=, ⌘-, and ⌘0 change every tab's font size for the running app,
 and leave `config.kdl` alone.
 
-`config.kdl` is the settings' one source, and Bridge only reads it. A size that
-⌘= wrote back would rewrite a file the user edits by hand. Sizing up for a
-screen share or a projector is a thing of the moment, so the next launch starts
-at the file's size.
+`config.kdl` is the settings' one source, and Bridge writes it only when the
+settings page changes a setting. Sizing up for a screen share or a projector is
+a thing of the moment, so ⌘= doesn't write it back, and the next launch starts
+at the file's size. ⌘= moves the sidebar's tabs and the side panel by the same
+step, since sizing up the terminal alone left the rest of the window small.
 
 **Reopen when** people keep the size they pick, and want it remembered.
+
+## The settings page writes config.kdl, a line at a time
+
+**Decided:** each setting on the settings page has a control, and a change
+rewrites only that setting's top-level line in `config.kdl`: replaced, its
+template comment uncommented, or added at the end, and removed when set back to
+its default.
+
+Turning on the calendar shouldn't mean finding a file and learning its syntax.
+`config.kdl` stays the one source, so a hand edit and the page never disagree,
+and editing by line rather than re-serializing the parsed file keeps the user's
+comments, order, and anything Bridge doesn't know about.
+
+**Reopen when** settings nest in blocks, which a line edit can't place.
 
 ## Tab search is a palette
 

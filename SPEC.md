@@ -205,19 +205,20 @@ leaves it.
 
 #### `SIDEBAR-04`
 When the user switches tabs from the keyboard while the sidebar is hidden, the
-system shall reveal the sidebar briefly, so the jump is visible.
+system shall show the tab it landed on, its shortcut then its name (`⌘1 beacon`),
+over the top of the terminal for a moment, and leave the sidebar hidden.
 
 #### `SIDEBAR-05`
 While ⌘ is held, the system shall show each tab's shortcut on its row.
 
 #### `SIDEBAR-06`
-While the pointer is in the sidebar, or the sidebar has slid in, the system shall
-show a New tab row under the last tab; double-clicking empty sidebar space shall
-also open a tab.
+The system shall open a new tab from the new tab button at the bottom of the
+sidebar, and from a double-click on empty sidebar space, and show no New tab row
+among the tabs.
 
 #### `SIDEBAR-07`
-The system shall place the sidebar button, the events button, the session
-button, the calendar button while CALENDAR-01 turns it on, and the settings
+The system shall place the sidebar button, the new tab button, the events
+button, the session button, the calendar button while CALENDAR-01 turns it on, and the settings
 button together, centered at the bottom of the sidebar, keeping lit the button
 whose side panel page is showing, and start the tabs just below the traffic
 lights.
@@ -276,9 +277,10 @@ own bindings work.
 
 #### `SHORTCUT-10`
 When the user presses ⌘= or ⌘+, or ⌘-, the system shall make every tab's font one
-point larger or smaller, between 8 and 40 points; ⌘0 shall return it to the size
-`config.kdl` sets. The system shall leave `config.kdl` as it is, and start each
-launch at its size.
+point larger or smaller, between 8 and 40 points, and the sidebar's tabs
+(SETTINGS-09) and the side panel by the same step; ⌘0 shall return them to the
+sizes `config.kdl` sets. The system shall leave `config.kdl` as it is, and start
+each launch at its sizes.
 
 #### `SHORTCUT-11`
 When the user presses ⌘P, the system shall open tab search (SEARCH-01), or close
@@ -377,6 +379,13 @@ from rig's files.
 While the session page shows, the system shall follow the selected tab and its
 beacon state.
 
+#### `SESSION-06`
+The system shall put a copy button, an icon, after each value worth pasting
+elsewhere: on the session page the zellij session, the folder's full path, and
+each agent's session id and process id, and on an event's page its key. When the
+user clicks one, the system shall copy that value and show a green check in the
+icon's place for about a second.
+
 ### `CALENDAR`
 The calendar page
 
@@ -465,9 +474,12 @@ If `config.kdl` doesn't read cleanly, then the system shall keep the settings it
 had and show the error, with its line, on the settings page.
 
 #### `SETTINGS-04`
-The system shall show a settings page in the side panel listing each setting,
-its value, and the line in `config.kdl` that set it (or Default), with an Edit
-config.kdl button and the file's path.
+The system shall show a settings page in the side panel listing each setting
+with a control that changes it (a menu of the installed monospaced fonts, a
+stepper for each size, a switch for the calendar), and the line in `config.kdl`
+that set it (or Default), with an Edit config.kdl button and the file's path.
+While `config.kdl` doesn't read cleanly (SETTINGS-03), the controls shall be
+disabled.
 
 #### `SETTINGS-05`
 When the user edits `config.kdl` and it doesn't exist, the system shall write it
@@ -481,6 +493,18 @@ When the user chooses Settings… with no window open, the system shall open
 When the settings page opens, the system shall put the keyboard in its filter.
 When the user types in it, the system shall list only the settings whose name,
 value, or source holds every word typed.
+
+#### `SETTINGS-08`
+When the user changes a setting on the settings page, the system shall write it
+into `config.kdl` by replacing that setting's top-level line, dropping any
+repeats of it, or uncommenting the template's line for it, or adding a line at
+the end, leaving every other line as it was, and apply it at once. Setting a
+value back to its default shall remove its line. When there is no `config.kdl`,
+the system shall start from the commented template.
+
+#### `SETTINGS-09`
+The system shall size the sidebar's tab titles from `tabs size=<points>`, 14
+points without one, between 10 and 24, scaling the rest of each row with it.
 
 ### `ZELLIJ`
 The bundled zellij
@@ -552,7 +576,9 @@ bridge.ai events
 
 #### `EVENTS-01`
 When the user turns on events, the system shall show a panel on the window's
-right listing events, newest first, grouped by day, each with its age.
+right listing events, newest first, grouped by day, each with its age. Until
+the first read of the transcripts finishes, the panel shall say it's loading
+rather than that there are no events.
 
 #### `EVENTS-02`
 The system shall treat as an event only a line that starts with

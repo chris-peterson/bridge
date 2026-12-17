@@ -7,6 +7,8 @@ protocol SidePanelHost: AnyObject {
     func describeSessions(_ ids: Set<String>, completion: @escaping ([String: SessionInfo]) -> Void)
     func showSession(_ id: String)
     func editSettings()
+    /// The settings page changed a setting: write it to config.kdl (SETTINGS-08).
+    func setSetting(_ key: String, to value: Any)
     var settingsSnapshot: SettingsSnapshot { get }
     /// Whether config.kdl turns the calendar page on (CALENDAR-01).
     var calendarEnabled: Bool { get }
@@ -21,6 +23,35 @@ struct SettingsSnapshot: Encodable {
         var value: String
         /// The line in config.kdl that set it, or nil for the default.
         var source: String?
+        /// How the page changes it.
+        var control: Control?
+    }
+
+    /// A toggle, a choice among options, or a number stepped between min and max.
+    struct Control: Encodable {
+        var kind: String
+        var key: String
+        var value: Value
+        var options: [Option]? = nil
+        var min: Double? = nil
+        var max: Double? = nil
+    }
+
+    enum Value: Encodable {
+        case string(String), number(Double), bool(Bool)
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            switch self {
+            case .string(let s): try container.encode(s)
+            case .number(let n): try container.encode(n)
+            case .bool(let b): try container.encode(b)
+            }
+        }
+    }
+
+    struct Option: Encodable {
+        var value: String
+        var label: String
     }
 
     var path: String
@@ -54,6 +85,10 @@ final class SidePanel: NSView, WKNavigationDelegate {
     /// The calendar page's day, as days from today, so a page left open turns over at midnight.
     private var calendarOffset = 0
 
+    /// The pages' zoom: 1 at config.kdl's sizes, following ⌘= and ⌘- with the tabs.
+    static var zoom: CGFloat = 1
+    func applyZoom() { web.pageZoom = Self.zoom }
+
     override init(frame: NSRect) {
         let configuration = WKWebViewConfiguration()
         let proxy = MessageProxy()
@@ -66,6 +101,7 @@ final class SidePanel: NSView, WKNavigationDelegate {
         web.underPageBackgroundColor = Theme.chrome
         web.autoresizingMask = [.width, .height]
         web.frame = bounds
+        web.pageZoom = Self.zoom
         addSubview(web)
         web.loadHTMLString(SidePanelPage.html, baseURL: nil)
     }
@@ -238,6 +274,8 @@ final class SidePanel: NSView, WKNavigationDelegate {
         case "close": onClose?()
         case "showSession": (message["session"] as? String).map { host?.showSession($0) }
         case "editSettings": host?.editSettings()
+        case "setSetting":
+            if let key = message["key"] as? String, let value = message["value"] { host?.setSetting(key, to: value) }
         case "calendarDay":
             // -1 or 1 steps a day; 0 returns to today.
             let step = message["step"] as? Int ?? 0

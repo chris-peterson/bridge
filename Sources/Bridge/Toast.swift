@@ -14,6 +14,9 @@ final class ToastView: NSView {
     private let keycapBox = NSView()
 
     private(set) var text = ""
+    /// The keycap before the message rather than after it, as the tab-jump overlay reads
+    /// (`⌘1  beacon`).
+    var keyFirst = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -74,10 +77,12 @@ final class ToastView: NSView {
         let labelHeight = label.intrinsicContentSize.height
         let keyWidth = keycapBox.isHidden ? 0 : keycapWidth + Self.keyGap
         let labelWidth = max(0, bounds.width - Self.paddingX * 2 - keyWidth)
-        label.frame = NSRect(x: Self.paddingX, y: (bounds.height - labelHeight) / 2, width: labelWidth, height: labelHeight)
+        let labelX = keyFirst ? Self.paddingX + keyWidth : Self.paddingX
+        label.frame = NSRect(x: labelX, y: (bounds.height - labelHeight) / 2, width: labelWidth, height: labelHeight)
         guard !keycapBox.isHidden else { return }
         let capHeight: CGFloat = 20
-        keycapBox.frame = NSRect(x: label.frame.maxX + Self.keyGap, y: (bounds.height - capHeight) / 2, width: keycapWidth, height: capHeight)
+        let capX = keyFirst ? Self.paddingX : label.frame.maxX + Self.keyGap
+        keycapBox.frame = NSRect(x: capX, y: (bounds.height - capHeight) / 2, width: keycapWidth, height: capHeight)
         let keyHeight = keycap.intrinsicContentSize.height
         keycap.frame = NSRect(x: 0, y: (capHeight - keyHeight) / 2, width: keycapWidth, height: keyHeight)
     }

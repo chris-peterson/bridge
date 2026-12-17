@@ -67,6 +67,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The side panel's events and settings pages ask the app about sessions and settings.
     weak var panelHost: SidePanelHost?
     private let toast = ToastView(frame: .zero)
+    /// The tab a keyboard jump landed on, over the terminal while the sidebar is hidden (SIDEBAR-04).
+    private let jumpOverlay = ToastView(frame: .zero)
+    private var jumpShown = 0
     private var search: TabSearchView?
     private let devFrame: DevFrame? = Channel.current == .dev ? DevFrame() : nil
 
@@ -220,6 +223,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
         toast.alphaValue = 0
         root.addSubview(toast)
+        jumpOverlay.keyFirst = true
+        jumpOverlay.alphaValue = 0
+        root.addSubview(jumpOverlay)
         // Last, so it sits over the card; it passes clicks through.
         root.addSubview(cornerZone)
         if let devFrame { root.addSubview(devFrame) }
@@ -273,6 +279,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
         placeholder.frame = NSRect(x: 0, y: card.bounds.midY - 10, width: card.bounds.width, height: 20)
         toast.frame = toastFrame(width: toast.frame.width)
+        jumpOverlay.frame = jumpFrame(width: jumpOverlay.frame.width)
         layoutSearch()
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
@@ -654,17 +661,33 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// The pointer-driven states, for the debug hook, which has no pointer.
-    func debugPointer(sidebar inSidebar: Bool, command: Bool) {
-        sidebar.setHovering(inSidebar)
+    func debugPointer(command: Bool) {
         commandHeld = command
         refreshSidebar()
     }
 
     /// A keyboard switch with the sidebar hidden shows it briefly, so the jump is visible.
+    /// A keyboard switch with the sidebar hidden names the tab it landed on, with its
+    /// shortcut, over the top of the terminal for a moment, and leaves the sidebar hidden.
     private func peek() {
-        guard !pinned else { return }
-        reveal(true)
-        scheduleHide(after: 0.9)
+        guard !pinned, !revealed, let tab = store.selected else { return }
+        let index = store.selectedIndex
+        let width = jumpOverlay.show(tab.title, key: Shortcuts.hint(forIndex: index))
+        jumpOverlay.frame = jumpFrame(width: width)
+        jumpShown += 1
+        let shown = jumpShown
+        jumpOverlay.layer?.removeAllAnimations()
+        jumpOverlay.alphaValue = 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
+            guard let self, self.jumpShown == shown else { return }
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.3; self.jumpOverlay.animator().alphaValue = 0 }
+        }
+    }
+
+    private func jumpFrame(width: CGFloat) -> NSRect {
+        let width = min(card.frame.width - 40, width)
+        return NSRect(x: (card.frame.midX - width / 2).rounded(), y: card.frame.maxY - 56 - ToastView.height,
+                      width: width, height: ToastView.height)
     }
 
     // MARK: Keyboard
@@ -835,6 +858,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func applyStyle(_ style: TerminalStyle) {
         self.style = style
         for tab in store.tabs { style.apply(to: tab.terminal) }
+        sidebar.restyleCards()
+        panel?.applyZoom()
         layoutRoot()
     }
 

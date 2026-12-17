@@ -12,7 +12,7 @@ final class FlippedView: NSView {
 /// The stacked tabs. Pinned, it is the window's own left column, the same surface as the
 /// gutter around the terminal; unpinned, it floats over the terminal's left edge while
 /// revealed, like the Dock. Its header clears the traffic lights and holds the workspace's
-/// name; its footer centers the sidebar, events, and settings buttons.
+/// name; its footer centers the sidebar, new tab, events, session, and settings buttons.
 @MainActor
 final class SidebarView: NSView {
     static let headerHeight: CGFloat = 36
@@ -23,15 +23,14 @@ final class SidebarView: NSView {
     private let scroll = NSScrollView()
     private let document = FlippedView()
     private let toggleButton = HoverButton()
+    private let newTabButton = HoverButton()
     private let eventsButton = HoverButton()
     private let settingsButton = HoverButton()
     private let sessionButton = HoverButton()
     private let calendarButton = HoverButton()
     private let nameField = NSTextField(labelWithString: "")
-    private let newTabRow = NewTabRow()
     private(set) var cards: [TabCardView] = []
     private var draggingCard: TabCardView?
-    private var hovering = false { didSet { if hovering != oldValue { updateNewTabRow() } } }
 
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
@@ -80,6 +79,12 @@ final class SidebarView: NSView {
         toggleButton.action = #selector(toggleClicked)
         addSubview(toggleButton)
 
+        newTabButton.symbol("plus", size: 13)
+        newTabButton.toolTip = "New Tab (⌘T)"
+        newTabButton.target = self
+        newTabButton.action = #selector(newTabClicked)
+        addSubview(newTabButton)
+
         eventsButton.symbol("dot.radiowaves.left.and.right", size: 13)
         eventsButton.toolTip = "Events (⌘.)"
         eventsButton.target = self
@@ -112,10 +117,7 @@ final class SidebarView: NSView {
         nameField.toolTip = "Double-click to rename the workspace"
         addSubview(nameField)
 
-        newTabRow.onClick = { [weak self] in self?.onNewTab?() }
-        document.addSubview(newTabRow)
         updateChrome()
-        updateNewTabRow()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -129,18 +131,7 @@ final class SidebarView: NSView {
         layer?.borderWidth = floating ? 1 : 0
         layer?.borderColor = Theme.hairline.cgColor
         toggleButton.toolTip = floating ? "Keep Sidebar Open (⌘/)" : "Hide Sidebar (⌘/)"
-        updateNewTabRow()
         needsLayout = true
-    }
-
-    /// Pinned, the row waits for the pointer; floating, the sidebar is only out when the
-    /// pointer is on it, so the row always shows.
-    private func updateNewTabRow() {
-        let visible = floating || hovering
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            newTabRow.animator().alphaValue = visible ? 1 : 0
-        }
     }
 
     /// Where the sidebar's top-left corner sits in the window while it shows. Floating, it
@@ -161,7 +152,7 @@ final class SidebarView: NSView {
         // The buttons, centered in the footer.
         let buttonSize = NSSize(width: 26, height: 22), step: CGFloat = 28
         let footerMid = bounds.height - Self.footerHeight / 2 - (floating ? 2 : 0)
-        let buttons = [toggleButton, eventsButton, sessionButton, calendarButton, settingsButton].filter { !$0.isHidden }
+        let buttons = [toggleButton, newTabButton, eventsButton, sessionButton, calendarButton, settingsButton].filter { !$0.isHidden }
         let firstX = bounds.midX - step * CGFloat(buttons.count - 1) / 2 - buttonSize.width / 2
         for (index, button) in buttons.enumerated() {
             button.frame = NSRect(x: firstX + CGFloat(index) * step, y: footerMid - buttonSize.height / 2,
@@ -210,9 +201,7 @@ final class SidebarView: NSView {
     }
 
     func layoutCards(animated: Bool) {
-        let newTabFrame = frame(forIndex: cards.count).insetBy(dx: 0, dy: 0)
-        let rowFrame = NSRect(x: newTabFrame.minX, y: newTabFrame.minY + 2, width: newTabFrame.width, height: NewTabRow.height)
-        let height = rowFrame.maxY + 8
+        let height = frame(forIndex: cards.count).minY + 8
         document.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(height, scroll.contentSize.height))
         NSAnimationContext.runAnimationGroup { context in
             context.duration = animated ? 0.18 : 0
@@ -221,8 +210,13 @@ final class SidebarView: NSView {
                 let target = frame(forIndex: index)
                 if animated { card.animator().frame = target } else { card.frame = target }
             }
-            if animated { newTabRow.animator().frame = rowFrame } else { newTabRow.frame = rowFrame }
         }
+    }
+
+    /// After `TabCardView.textSize` changes.
+    func restyleCards() {
+        cards.forEach { $0.restyle() }
+        layoutCards(animated: false)
     }
 
     func scrollToCard(at index: Int) {
@@ -315,20 +309,11 @@ final class SidebarView: NSView {
         }
     }
 
-    override func mouseEntered(with event: NSEvent) {
-        hovering = true
-        onHover?(true)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        hovering = false
-        onHover?(false)
-    }
-
-    /// For the debug hook, which has no pointer to move.
-    func setHovering(_ value: Bool) { hovering = value }
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
 
     @objc private func toggleClicked() { onTogglePin?() }
+    @objc private func newTabClicked() { onNewTab?() }
     @objc private func eventsClicked() { onToggleEvents?() }
     @objc private func settingsClicked() { onToggleSettings?() }
     @objc private func sessionClicked() { onToggleSession?() }
@@ -354,63 +339,6 @@ final class SidebarView: NSView {
         sessionButton.isOn = page == .session
         calendarButton.isOn = page == .calendar
     }
-}
-
-/// "New tab", under the last tab: faint, and only while the pointer is in the sidebar.
-@MainActor
-final class NewTabRow: NSView {
-    static let height: CGFloat = 30
-
-    var onClick: (() -> Void)?
-    private let icon = NSImageView()
-    private let label = NSTextField(labelWithString: "New tab")
-    private var hovering = false { didSet { apply() } }
-
-    override var isFlipped: Bool { true }
-    override var mouseDownCanMoveWindow: Bool { false }
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.cornerRadius = 7
-        layer?.cornerCurve = .continuous
-        icon.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
-        label.font = .systemFont(ofSize: 12)
-        addSubview(icon)
-        addSubview(label)
-        toolTip = "New Tab (⌘T)"
-        apply()
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    override func layout() {
-        super.layout()
-        icon.frame = NSRect(x: 7, y: (bounds.height - 14) / 2, width: 14, height: 14)
-        label.frame = NSRect(x: 26, y: (bounds.height - 16) / 2, width: bounds.width - 30, height: 16)
-    }
-
-    private func apply() {
-        let tint = hovering ? Theme.secondaryText : Theme.tertiaryText
-        icon.contentTintColor = tint
-        label.textColor = tint
-        layer?.backgroundColor = (hovering ? Theme.hoverWash : .clear).cgColor
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-    override func mouseUp(with event: NSEvent) {
-        hovering = false
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
-    }
-    override func mouseDown(with event: NSEvent) {}
 }
 
 /// A menu item that runs a closure.

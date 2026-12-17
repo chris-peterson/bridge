@@ -177,8 +177,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Font size
 
-    /// ⌘= and ⌘- move every tab's font a point at a time from config.kdl's size; ⌘0 (nil)
-    /// goes back to it. config.kdl is left as it is (SHORTCUT-10).
+    /// ⌘= and ⌘- move every tab's font a point at a time from config.kdl's size, and the
+    /// sidebar's tabs and the side panel with it; ⌘0 (nil) goes back to it. config.kdl is left
+    /// as it is (SHORTCUT-10).
     private func adjustFont(by points: CGFloat?) {
         let base = settings.style
         let target = points.map { base.resized(by: fontStep + $0) } ?? base
@@ -186,9 +187,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard step != fontStep || points == nil else { NSSound.beep(); return }
         fontStep = step
         style = target
+        applyTextSizes()
         windows.forEach { $0.applyStyle(target) }
         let size = Int(target.font.pointSize.rounded())
         current?.showToast(step == 0 ? "\(size) pt, as config.kdl sets it" : "\(size) pt", key: step == 0 ? nil : "⌘0")
+    }
+
+    /// The tabs' text from config.kdl's `tabs size=` plus the keyboard's step, and the panel's
+    /// zoom by the same step (SETTINGS-09, SHORTCUT-10).
+    private func applyTextSizes() {
+        let base = settings.tabsTextSize
+        TabCardView.textSize = min(TabCardView.maximumTextSize, max(TabCardView.minimumTextSize, base + fontStep))
+        SidePanel.zoom = TabCardView.textSize / base
     }
 
     // MARK: Workspaces
@@ -721,8 +731,11 @@ extension AppDelegate: SidePanelHost {
         NSWorkspace.shared.open(BridgeConfig.ensureFile(at: settings.url))
     }
 
+    func setSetting(_ key: String, to value: Any) { settings.set(key, to: value) }
+
     private func settingsChanged() {
         style = settings.style.resized(by: fontStep)
+        applyTextSizes()
         for controller in windows {
             controller.applyStyle(style)
             controller.setCalendarEnabled(settings.config.calendarOn)

@@ -668,3 +668,46 @@ final class TerminalViewTests: XCTestCase {
         XCTAssertFalse(BridgeTerminalView(frame: .zero).mouseDownCanMoveWindow)
     }
 }
+
+final class ConfigEditTests: XCTestCase {
+    func testReplacesTheLiveLineAndKeepsComments() {
+        let text = "// mine\nfont \"Menlo-Regular\" size=13\ncalendar false\n"
+        XCTAssertEqual(ConfigEdit.set("calendar", to: "calendar true", in: text), "// mine\nfont \"Menlo-Regular\" size=13\ncalendar true\n")
+    }
+
+    func testUncommentsTheTemplateLine() {
+        let edited = ConfigEdit.set("calendar", to: "calendar true", in: BridgeConfig.template)
+        XCTAssertTrue(edited.contains("\ncalendar true\n"))
+        XCTAssertFalse(edited.contains("// calendar true"))
+        XCTAssertTrue(edited.contains("// font \"PTMono-Regular\" size=15"))
+        XCTAssertEqual(try BridgeConfig.parse(edited).calendar, true)
+    }
+
+    func testAppendsWhenAbsent() {
+        XCTAssertEqual(ConfigEdit.set("tabs", to: "tabs size=16", in: "calendar true\n"), "calendar true\ntabs size=16\n")
+        XCTAssertEqual(ConfigEdit.set("tabs", to: "tabs size=16", in: ""), "tabs size=16\n")
+    }
+
+    func testRemovesForTheDefaultAndDropsRepeats() {
+        let text = "font size=12\ncalendar true\nfont \"Menlo-Regular\"\n"
+        XCTAssertEqual(ConfigEdit.set("font", to: "font size=18", in: text), "font size=18\ncalendar true\n")
+        XCTAssertEqual(ConfigEdit.set("font", to: nil, in: text), "calendar true\n")
+    }
+
+    func testIgnoresNestedNodesAndPrefixes() {
+        let text = "fonts 1\ngroup {\n    calendar false\n}\n"
+        XCTAssertEqual(ConfigEdit.set("calendar", to: "calendar true", in: text), text + "calendar true\n")
+    }
+
+    func testConfigLines() {
+        var config = BridgeConfig()
+        XCTAssertNil(config.line(for: "font"))
+        config.fontSize = 16
+        XCTAssertEqual(config.line(for: "font"), "font size=16")
+        config.fontName = "Menlo-Regular"
+        XCTAssertEqual(config.line(for: "font"), "font \"Menlo-Regular\" size=16")
+        config.tabsSize = 15
+        XCTAssertEqual(config.line(for: "tabs"), "tabs size=15")
+        XCTAssertEqual(try BridgeConfig.parse("tabs size=15").tabsSize, 15)
+    }
+}
