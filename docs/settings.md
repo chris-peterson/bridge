@@ -3,8 +3,8 @@
 The gear beside the sidebar button, or ⌘,, shows Bridge's settings and where
 each comes from. The page opens with its filter ready to type in.
 
-Change a setting right on the page: pick a font, step a size, or flip the
-calendar on. Each change is written into `config.kdl` and applied at once.
+Change a setting right on the page: pick a font, step the font size or the
+interface scale, or flip the calendar on. Each change is written into `config.kdl` and applied at once.
 
 Settings live in `config.kdl`, written in [KDL](https://kdl.dev) like zellij's
 own config. A change from the page rewrites only that setting's line and leaves
@@ -21,11 +21,13 @@ Without a font line, Bridge uses PT Mono, then SF Mono, then Menlo, at 15
 points.
 
 ```text
-tabs size=<points>
+interface scale=<ratio>
 ```
 
-The size of the tab names in the sidebar; the rest of each row scales with it.
-Without it, 14 points.
+Everything outside the terminal, the tab names in the sidebar and the side
+panel, sized as a share of the terminal's font: `0.9` makes it 90% of the font
+size, from 0.5 to 1. Without it, 1, the same size as the terminal. There's one
+font size, so ⌘= and ⌘- move the interface with the terminal.
 
 ```text
 calendar true

@@ -37,9 +37,9 @@ its tab takes the project's name and its color.
 - [Develop](develop/architecture.md): how Bridge is put together, and why.
 
 > [!WARNING]
-> **Quit asks a real question.** ⌘Q offers Hibernate, which keeps every session
-> running, Claude Code included, or Discard, which ends them all, in every
-> workspace. Hibernate is the default; read the prompt before pressing Return.
+> **Quitting leaves your sessions running.** ⌘Q hibernates without asking: every
+> session keeps running, Claude Code included, and the next launch reattaches
+> them. To end a session, close its tab (right-click › Close Tab…) or `exit` it.
 >
 > **A tab's color needs beacon.** Without beacon installed in the Claude Code
 > session, a tab shows its folder and stays gray, whatever the session is doing.

@@ -7,7 +7,7 @@ import AppKit
 /// command, idle, splitRight, splitDown, ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// events, settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth event's page), back, js:<script> (logged),
-/// rename:<name>, calendarClock:<minutes> (shifts the meeting nudge's clock), closeWorkspace, discardWorkspace, reopen, hibernate, discard.
+/// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeWorkspace, discardWorkspace, reopen, hibernate, discard.
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
 @MainActor
 final class DebugHook: NSObject {
@@ -40,6 +40,7 @@ final class DebugHook: NSObject {
         }
         if action.hasPrefix("calendarClock:"), let minutes = Double(action.dropFirst(14)) {
             CalendarFeed.shared.clockOffset = minutes * 60
+            CalendarFeed.shared.changed()
             return app.checkMeetings()
         }
         if action.hasPrefix("focus:"), let index = Int(action.dropFirst(6)), app.windows.indices.contains(index) {
@@ -66,6 +67,7 @@ final class DebugHook: NSObject {
         case "panelClose": controller.closePanel()
         case "panelSnapshot": controller.debugPanel(snapshot: Paths.appSupport.appendingPathComponent("panel.png"))
         case "back": controller.debugPanel(open: nil)
+        case "performClose": controller.window?.performClose(nil)
         case "closeWorkspace": app.close(controller, discard: false)
         case "discardWorkspace": app.close(controller, discard: true)
         case "escape": controller.store.selected?.terminal.send([0x1b])

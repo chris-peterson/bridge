@@ -75,9 +75,8 @@ above the tabs; while its window is the only one and the app named it, the
 system shall show no name there.
 
 #### `WORKSPACE-05`
-When the user closes a workspace's window, the system shall ask whether to
-hibernate or discard that workspace, with Cancel leaving it open, unless
-WORKSPACE-16 applies.
+When the user closes a workspace's window, the system shall hibernate that
+workspace without asking (WORKSPACE-06), unless WORKSPACE-16 applies.
 
 #### `WORKSPACE-06`
 When the user hibernates a workspace, the system shall close its window, detach
@@ -85,8 +84,8 @@ its tabs' clients, leave its sessions running, and list it under Hibernated in
 the Workspace menu and the Dock menu.
 
 #### `WORKSPACE-07`
-When the user discards a workspace, the system shall end its tabs' sessions and
-forget the workspace.
+When the system discards a workspace (WORKSPACE-15, WORKSPACE-16), it shall end
+its tabs' sessions and forget the workspace.
 
 #### `WORKSPACE-08`
 When the user chooses a hibernated workspace, the system shall reopen its window
@@ -122,8 +121,7 @@ return it to this naming.
 
 #### `WORKSPACE-15`
 When zellij exits in a workspace's last tab because its session ended, the
-system shall do what closing the window does (WORKSPACE-05, WORKSPACE-16), and
-open a new tab in the window if the user cancels.
+system shall discard the workspace and close its window.
 
 #### `WORKSPACE-16`
 When the user closes a workspace's window and it holds at most one tab, with no
@@ -139,8 +137,8 @@ named with the channel's session prefix and six characters drawn from
 `abcdefghijkmnpqrstuvwxyz23456789`.
 
 #### `TAB-02`
-When the user opens a new tab, the system shall insert it after the selected tab
-and start it in the selected tab's focused pane's directory.
+When the user opens a new tab, the system shall add it after the last tab, select
+it, and start it in the selected tab's focused pane's directory.
 
 #### `TAB-03`
 When the user closes a tab, the system shall ask to confirm, then end its
@@ -165,7 +163,7 @@ show the tab as detached and reattach it when the user presses Return in it.
 
 #### `TAB-08`
 When zellij exits in a tab because its session ended, the system shall close the
-tab, or ask as WORKSPACE-15 does when it was the workspace's last.
+tab, or close the workspace as WORKSPACE-15 does when it was the workspace's last.
 
 #### `TAB-09`
 When the user splits the focused pane right or down, the system shall open a new
@@ -212,13 +210,13 @@ over the top of the terminal for a moment, and leave the sidebar hidden.
 While ⌘ is held, the system shall show each tab's shortcut on its row.
 
 #### `SIDEBAR-06`
-The system shall open a new tab from the new tab button at the bottom of the
-sidebar, and from a double-click on empty sidebar space, and show no New tab row
-among the tabs.
+The system shall show a new tab row just below the last tab, following it as tabs
+are added, closed, and moved: a plus in the tabs' dot column, which names itself
+on hover and shows ⌘T while ⌘ is held. The system shall open a new tab from that
+row and from a double-click on empty sidebar space.
 
 #### `SIDEBAR-07`
-The system shall place the sidebar button, the new tab button, the events
-button, the session button, the calendar button while CALENDAR-01 turns it on, and the settings
+The system shall place the sidebar button, the events button, the session button, the calendar button while CALENDAR-01 turns it on, and the settings
 button together, centered at the bottom of the sidebar, keeping lit the button
 whose side panel page is showing, and start the tabs just below the traffic
 lights.
@@ -259,8 +257,8 @@ or down (TAB-09).
 When the user presses ⌘/, the system shall pin or hide the sidebar.
 
 #### `SHORTCUT-06`
-When the user presses ⌘N, the system shall open a new workspace; ⇧⌘W shall close
-the front workspace (WORKSPACE-05).
+When the user presses ⌘N, the system shall open a new workspace. ⇧⌘W shall be
+left to the selected tab (SHORTCUT-09).
 
 #### `SHORTCUT-07`
 When the user presses ⌘., ⌘I, ⌘J, or ⌘,, the system shall show the events,
@@ -277,9 +275,8 @@ own bindings work.
 
 #### `SHORTCUT-10`
 When the user presses ⌘= or ⌘+, or ⌘-, the system shall make every tab's font one
-point larger or smaller, between 8 and 40 points, and the sidebar's tabs
-(SETTINGS-09) and the side panel by the same step; ⌘0 shall return them to the
-sizes `config.kdl` sets. The system shall leave `config.kdl` as it is, and start
+point larger or smaller, between 8 and 40 points, with the interface following it
+(SETTINGS-09); ⌘0 shall return it to the size `config.kdl` sets. The system shall leave `config.kdl` as it is, and start
 each launch at its sizes.
 
 #### `SHORTCUT-11`
@@ -290,21 +287,25 @@ it when it's open.
 Quit, close, and restore
 
 #### `HIBERNATE-01`
-When the user quits, the system shall ask whether to hibernate, the default, or
-discard, unless HIBERNATE-08 applies.
+When the user quits, the system shall hibernate without asking, unless
+HIBERNATE-08 applies.
 
 #### `HIBERNATE-02`
 When the user hibernates on quit, the system shall detach every client, leave
 every session running, and at the next launch reopen each workspace that was
 open, with its tabs reattached in order and the same tab selected.
 
-#### `HIBERNATE-03`
-When the user discards on quit, the system shall ask to confirm, then end every
+#### ~~`HIBERNATE-03`~~
+~~When the user discards on quit, the system shall ask to confirm, then end every
 session of the channel, in every workspace (hibernated ones included), delete
-their resurrection data, and start the next launch with one new workspace.
+their resurrection data, and start the next launch with one new workspace.~~
+
+_Retired 2026-12-17: quitting no longer offers Discard; it always hibernates,
+and only HIBERNATE-08's lone shell is cleaned up. The ID is not reused._
 
 #### `HIBERNATE-04`
-When macOS logs out or shuts down, the system shall hibernate without asking.
+When macOS logs out or shuts down, the system shall hibernate, even where
+HIBERNATE-08 would discard.
 
 #### `HIBERNATE-05`
 The system shall save its state on every change, so that after a crash the next
@@ -320,8 +321,10 @@ channel's prefix and a valid id.
 
 #### `HIBERNATE-08`
 When the user quits with at most one tab across every workspace, hibernated ones
-included, and no agent (Claude Code, Codex, or Grok Build) running in it, the
-system shall hibernate without asking.
+included, and no agent (Claude Code, Codex, or Grok Build, under rig or not)
+running in it, the system shall end that tab's session and every other session
+of the channel, delete their resurrection data, and start the next launch with
+one new workspace.
 
 ### `SEARCH`
 Tab search
@@ -405,8 +408,10 @@ accepted, and its location, leaving the keyboard in the terminal.
 #### `CALENDAR-03`
 The system shall find a meeting's Zoom link in its location, URL, or notes, and
 show it as a Join button from 5 minutes before the meeting starts until 10
-minutes after, and at no other time; before then, the meeting shall say when
-Join opens.
+minutes after; before then, the meeting shall say when Join opens. From then
+until the meeting ends, the system shall show the link as an amber Join late
+button and say how many minutes the meeting is in. Join late is not a Join
+button to CALENDAR-08 or CALENDAR-09.
 
 #### `CALENDAR-04`
 While the page shows today, the system shall mark the meeting under way, else
@@ -434,6 +439,13 @@ not the calendar page is open; it shall not count the meeting in the Dock badge
 #### `CALENDAR-09`
 While a meeting's Join button shows and the user hasn't seen the calendar page
 since it appeared, the system shall mark the calendar button.
+
+#### `CALENDAR-10`
+If the organizer canceled a meeting (EventKit says it's canceled, or its title
+starts with Exchange's `Canceled:` or `Cancelled:`), then the system shall strike
+it through and say Canceled, without that prefix in its title, and show no Join,
+Join late, or Zoom note for it; it shall never mark it as under way or next
+(CALENDAR-04), nor request attention for it (CALENDAR-08).
 
 ### `STATE`
 What Bridge keeps on disk
@@ -476,7 +488,7 @@ had and show the error, with its line, on the settings page.
 #### `SETTINGS-04`
 The system shall show a settings page in the side panel listing each setting
 with a control that changes it (a menu of the installed monospaced fonts, a
-stepper for each size, a switch for the calendar), and the line in `config.kdl`
+stepper for the font size and the interface scale, a switch for the calendar), and the line in `config.kdl`
 that set it (or Default), with an Edit config.kdl button and the file's path.
 While `config.kdl` doesn't read cleanly (SETTINGS-03), the controls shall be
 disabled.
@@ -503,8 +515,10 @@ value back to its default shall remove its line. When there is no `config.kdl`,
 the system shall start from the commented template.
 
 #### `SETTINGS-09`
-The system shall size the sidebar's tab titles from `tabs size=<points>`, 14
-points without one, between 10 and 24, scaling the rest of each row with it.
+The system shall size everything outside the terminal panes, the sidebar's tab
+titles and the side panel's text, at `interface scale=<ratio>` of the terminal's
+font size as it stands, 1 without one, between 0.5 and 1 in steps of 0.05, and
+kept between 10 and 24 points; the rest of each tab's row scales with its title.
 
 ### `ZELLIJ`
 The bundled zellij

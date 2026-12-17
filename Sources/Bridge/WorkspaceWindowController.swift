@@ -99,7 +99,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     var onCloseRequest: ((WorkspaceWindowController) -> Void)?
     /// The workspace's last tab ended on its own (`exit` in its last pane): ask what closing
     /// the window asks, and call the closure given if the user keeps the window instead.
-    var onLastTabExited: ((WorkspaceWindowController, @escaping () -> Void) -> Void)?
+    var onLastTabExited: ((WorkspaceWindowController) -> Void)?
     /// Shortcuts that reach past this window: new and close workspace.
     var onAppAction: ((TabAction, WorkspaceWindowController) -> Void)?
 
@@ -427,7 +427,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         let id = Zellij.newTabID()
         let tab = TabSession(id: id, sessionName: Zellij.sessionName(forTab: id), style: style)
         attach(tab)
-        store.insert(tab, at: store.isEmpty ? 0 : store.selectedIndex + 1)
+        // At the end, beside the new tab row it's opened from (TAB-02).
+        store.insert(tab)
         if let zellij { tab.start(with: zellij, in: directory) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.probePanes(selectedOnly: true) }
         return tab
@@ -458,11 +459,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
         guard store.isEmpty else { return }
         if exited, let onLastTabExited {
-            Log.info("last tab of workspace \(name) ended: asking to close it")
-            onLastTabExited(self) { [weak self] in
-                guard let self, self.store.isEmpty else { return }
-                self.newTab()
-            }
+            Log.info("last tab of workspace \(name) ended: closing it")
+            onLastTabExited(self)
         } else {
             newTab()
         }
@@ -748,7 +746,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             split(.right)
         case .splitDown:
             split(.down)
-        case .newWorkspace, .closeWorkspace, .searchTabs, .fontBigger, .fontSmaller, .fontReset:
+        case .newWorkspace, .searchTabs, .fontBigger, .fontSmaller, .fontReset:
             onAppAction?(action, self)
         case .toggleEvents:
             togglePanel(.events)

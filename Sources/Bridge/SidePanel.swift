@@ -35,6 +35,8 @@ struct SettingsSnapshot: Encodable {
         var options: [Option]? = nil
         var min: Double? = nil
         var max: Double? = nil
+        /// How far one press of a stepper moves it; 1 without one.
+        var step: Double? = nil
     }
 
     enum Value: Encodable {

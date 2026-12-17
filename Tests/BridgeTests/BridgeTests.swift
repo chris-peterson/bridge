@@ -38,7 +38,8 @@ final class ShortcutTests: XCTestCase {
 
     func testCommandWIsClaimedSoItClosesNothing() {
         XCTAssertEqual(Shortcuts.action(keyCode: 13, modifiers: [.command]), .ignore)
-        XCTAssertEqual(Shortcuts.action(keyCode: 13, modifiers: [.command, .shift]), .closeWorkspace)
+        // ⇧⌘W is Bridge's no longer, so it reaches the terminal.
+        XCTAssertNil(Shortcuts.action(keyCode: 13, modifiers: [.command, .shift]))
     }
 
     func testFontSizeKeys() {
@@ -450,6 +451,28 @@ final class JoinWindowTests: XCTestCase {
         let m = [meeting("noZoom", zoom: nil), meeting("declined", status: "declined"), meeting("allDay", allDay: true), meeting("tentative", status: "tentative")]
         XCTAssertEqual(JoinWindow.open(m, at: nine).map(\.id), ["tentative"])
     }
+
+    func testSkipsCanceledMeetings() {
+        var canceled = meeting("canceled")
+        canceled.canceled = true
+        XCTAssertEqual(JoinWindow.open([canceled, meeting("on")], at: nine).map(\.id), ["on"])
+    }
+}
+
+final class CancellationTests: XCTestCase {
+    func testExchangeTitlePrefixMarksAMeetingCanceled() {
+        XCTAssertTrue(Cancellation.marked("Canceled: LCT Meeting"))
+        XCTAssertTrue(Cancellation.marked("Cancelled: LCT Meeting"))
+        XCTAssertTrue(Cancellation.marked("canceled:LCT Meeting"))
+        XCTAssertFalse(Cancellation.marked("Discuss canceled: orders"))
+        XCTAssertFalse(Cancellation.marked("LCT Meeting"))
+    }
+
+    func testTitleDropsThePrefix() {
+        XCTAssertEqual(Cancellation.title("Canceled: LCT Meeting"), "LCT Meeting")
+        XCTAssertEqual(Cancellation.title("LCT Meeting"), "LCT Meeting")
+        XCTAssertEqual(Cancellation.title("Canceled:"), "Canceled:")
+    }
 }
 
 @MainActor
@@ -684,8 +707,8 @@ final class ConfigEditTests: XCTestCase {
     }
 
     func testAppendsWhenAbsent() {
-        XCTAssertEqual(ConfigEdit.set("tabs", to: "tabs size=16", in: "calendar true\n"), "calendar true\ntabs size=16\n")
-        XCTAssertEqual(ConfigEdit.set("tabs", to: "tabs size=16", in: ""), "tabs size=16\n")
+        XCTAssertEqual(ConfigEdit.set("interface", to: "interface scale=0.9", in: "calendar true\n"), "calendar true\ninterface scale=0.9\n")
+        XCTAssertEqual(ConfigEdit.set("interface", to: "interface scale=0.9", in: ""), "interface scale=0.9\n")
     }
 
     func testRemovesForTheDefaultAndDropsRepeats() {
@@ -706,8 +729,20 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(config.line(for: "font"), "font size=16")
         config.fontName = "Menlo-Regular"
         XCTAssertEqual(config.line(for: "font"), "font \"Menlo-Regular\" size=16")
-        config.tabsSize = 15
-        XCTAssertEqual(config.line(for: "tabs"), "tabs size=15")
-        XCTAssertEqual(try BridgeConfig.parse("tabs size=15").tabsSize, 15)
+        config.interfaceScale = 0.9
+        XCTAssertEqual(config.line(for: "interface"), "interface scale=0.9")
+        XCTAssertEqual(try BridgeConfig.parse("interface scale=0.9").interfaceScale, 0.9)
+    }
+
+    func testInterfaceFollowsTheTerminalFont() {
+        XCTAssertEqual(Interface.textSize(terminal: 15, scale: nil), 15)
+        XCTAssertEqual(Interface.textSize(terminal: 16, scale: 0.9), 14)
+        XCTAssertEqual(Interface.textSize(terminal: 18, scale: 0.9), 16)
+        // Kept to what the sidebar's rows hold, and to a scale between 0.5 and 1.
+        XCTAssertEqual(Interface.textSize(terminal: 40, scale: 1), Interface.maximumTextSize)
+        XCTAssertEqual(Interface.textSize(terminal: 12, scale: 0.1), Interface.minimumTextSize)
+        XCTAssertEqual(Interface.scale(1.4), 1)
+        XCTAssertEqual(Interface.scale(0.951), 0.95)
+        XCTAssertEqual(Interface.percent(0.85), "85%")
     }
 }

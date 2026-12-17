@@ -2,8 +2,8 @@
 
 ## Tabs
 
-Each tab is its own zellij session. A new tab (⌘T) opens beside the one you're
-in, in the folder its focused pane is in. A tab ends when its session does:
+Each tab is its own zellij session. A new tab (⌘T) opens at the end of the
+list, in the folder the current tab's focused pane is in. A tab ends when its session does:
 `exit` in its last pane closes it. ⌘W does nothing, so it can't end a session
 by habit; to close a tab without exiting, use Close Tab… in its right-click
 menu or the Tab menu, which asks first. Inside a tab everything is zellij's, with your own
@@ -34,7 +34,7 @@ slides in over the terminal; rest it in the top-left corner and the window's
 close, minimize, and zoom buttons come back on their own.
 
 - Hold ⌘ to see each tab's shortcut.
-- The **+** beside the sidebar button opens a new tab, as does double-clicking
+- The **+** just below the last tab opens a new tab, as does double-clicking
   empty sidebar space.
 - Drag the pinned sidebar's edge to make it wider or narrower.
 - With the sidebar hidden, switching tabs from the keyboard shows where you
@@ -53,7 +53,7 @@ the [calendar](using.md?id=the-calendar) once it's turned on, and
 | ⌘1 … ⌘9 | Tabs 1–9 |
 | ⇧⌘1 … ⇧⌘9 | Tabs 10–18 |
 | ⌘↑ / ⌘↓ | Previous / next tab, wrapping at the ends |
-| ⌘T | New tab, beside the current one, in its folder |
+| ⌘T | New tab, at the end, in the current tab's folder |
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
 | ⌘/ | Pin or hide the sidebar |
 | ⌘P | Search tabs, across every workspace |
@@ -63,9 +63,8 @@ the [calendar](using.md?id=the-calendar) once it's turned on, and
 | ⌘, | Show or hide settings |
 | ⌘= / ⌘- / ⌘0 | Bigger / smaller / back to config.kdl's sizes: the terminal, the sidebar's tabs, and the side panel |
 | ⌘N | New workspace, in a new window |
-| ⇧⌘W | Close the workspace: hibernate or discard it |
 | ⌘` | Next workspace window |
-| ⌘Q | Hibernate or discard everything |
+| ⌘Q | Quit, hibernating everything |
 
 Every other key goes to the tab, so zellij's own bindings work. ⌘W is the
 exception: it does nothing.
@@ -131,30 +130,31 @@ new window picks up a name once its first Claude Code session starts.
 Double-click the name, or use **Workspace › Rename Workspace…**, to rename it;
 renaming it to nothing hands the name back to Bridge.
 
-Closing a workspace's window asks the same question as quitting, for that
-workspace alone, unless all it holds is one tab with no agent (Claude Code,
-Codex, or Grok Build) running in it; that closes without asking, as a terminal
-window does. Quitting with only that one tab hibernates it without asking.
-Otherwise:
-
-- **Hibernate** closes the window and leaves its sessions running. The
-  Workspace menu and the Dock menu list it under Hibernated; choosing it reopens
-  the window with its tabs.
-- **Discard** ends its sessions and forgets the workspace.
+Closing a workspace's window hibernates it without asking: its sessions keep
+running, and the Workspace menu and the Dock menu list it under Hibernated;
+choosing it reopens the window with its tabs. The exception is a lone shell, one
+tab with no agent (Claude Code, Codex, or Grok Build) running in it, which closes
+for good, as a terminal window does. So does a workspace whose last tab's session
+ends.
 
 Closing the last window leaves Bridge running. Clicking its Dock icon reopens
 the workspace you hibernated most recently, or a new one.
 
-## Quitting: hibernate or discard
+## Quitting hibernates
 
-| Choice | Sessions | Next launch |
-|:---|:---|:---|
-| **Hibernate** (default) | Every client detaches; every session keeps running, Claude Code included | Reopens every workspace that was open and reattaches its tabs, in order, with the same tab selected |
-| **Discard** | Every one of Bridge's sessions, in every workspace, hibernated ones included, is ended and its saved layout deleted | One new workspace |
+⌘Q doesn't ask. Every client detaches and every session keeps running, Claude
+Code included. The next launch reopens every workspace that was open and
+reattaches its tabs, in order, with the same tab selected.
+
+The one exception is a lone shell: with a single tab across every workspace,
+hibernated ones included, and no agent running in it, quitting ends it and
+cleans up, and the next launch starts with one new workspace. To end a
+session yourself, close its tab: right-click it and choose Close Tab…, or
+`exit` its last pane.
 
 After a reboot a hibernated session is no longer running, but zellij saved it:
 reattaching brings back its layout, with each command pane waiting for Enter to
-run again. Logging out or shutting down hibernates without asking.
+run again. Logging out or shutting down always hibernates, a lone shell included.
 
 If Bridge crashes, the next launch restores as if you had hibernated, since
 Bridge saves its state on every change. Any of Bridge's sessions still running

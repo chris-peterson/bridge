@@ -138,8 +138,9 @@ struct BridgeConfig: Equatable {
     var fontSize: Double?
     /// The calendar page (CALENDAR-01), as config.kdl sets it; nil while it doesn't.
     var calendar: Bool?
-    /// The sidebar's tab titles, in points (SETTINGS-09); nil for the default.
-    var tabsSize: Double?
+    /// Everything outside the terminal panes, as a share of the terminal's font size
+    /// (SETTINGS-09); nil for the default, 1.
+    var interfaceScale: Double?
 
     /// Off unless config.kdl turns it on, since reading the calendar takes macOS's calendar access.
     var calendarOn: Bool { calendar ?? false }
@@ -150,8 +151,9 @@ struct BridgeConfig: Equatable {
         // The terminal's font, by PostScript name, and its size in points.
         // font "PTMono-Regular" size=15
 
-        // The size of the sidebar's tab titles, in points; the rest of each row scales with it.
-        // tabs size=14
+        // Everything outside the terminal (the sidebar's tabs and the side panel), sized as a
+        // share of the terminal's font, from 0.5 to 1.
+        // interface scale=1
 
         // The calendar page (⌘J): the day's meetings from the Calendar app's accounts, with
         // Zoom's Join while each starts. Bridge asks macOS for calendar access the first time.
@@ -166,8 +168,8 @@ struct BridgeConfig: Equatable {
             case "font":
                 config.fontName = node.arguments.first?.string ?? config.fontName
                 config.fontSize = node["size"]?.number ?? config.fontSize
-            case "tabs":
-                config.tabsSize = node["size"]?.number ?? config.tabsSize
+            case "interface":
+                config.interfaceScale = node["scale"]?.number ?? config.interfaceScale
             case "calendar":
                 // A bare `calendar` turns it on, as `calendar true` does.
                 config.calendar = node.arguments.first?.bool ?? true

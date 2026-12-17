@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let saved = StateFile.load()
         style = settings.style
+        applyTextSizes()
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settings.watch()
         sessions = SessionDirectory(stateDir: Paths.beaconStateDir(environment: ProcessInfo.processInfo.environment))
@@ -193,12 +194,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         current?.showToast(step == 0 ? "\(size) pt, as config.kdl sets it" : "\(size) pt", key: step == 0 ? nil : "⌘0")
     }
 
-    /// The tabs' text from config.kdl's `tabs size=` plus the keyboard's step, and the panel's
-    /// zoom by the same step (SETTINGS-09, SHORTCUT-10).
+    /// The sidebar's tabs and the side panel at config.kdl's `interface scale=` of the terminal's
+    /// font as it stands, ⌘= and ⌘-'s step included (SETTINGS-09, SHORTCUT-10).
     private func applyTextSizes() {
-        let base = settings.tabsTextSize
-        TabCardView.textSize = min(TabCardView.maximumTextSize, max(TabCardView.minimumTextSize, base + fontStep))
-        SidePanel.zoom = TabCardView.textSize / base
+        let size = Interface.textSize(terminal: style.font.pointSize, scale: settings.config.interfaceScale)
+        TabCardView.textSize = size
+        SidePanel.zoom = size / Interface.panelTextSize
     }
 
     // MARK: Workspaces
@@ -211,12 +212,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.onNeedsSave = { [weak self] in self?.scheduleSave() }
         controller.panelHost = self
         controller.setCalendarEnabled(settings.config.calendarOn)
-        controller.onCloseRequest = { [weak self] controller in self?.confirmClose(controller) }
-        controller.onLastTabExited = { [weak self] controller, kept in self?.confirmClose(controller, onCancel: kept) }
+        controller.onCloseRequest = { [weak self] controller in self?.closeWorkspace(controller) }
+        controller.onLastTabExited = { [weak self] controller in self?.closeWorkspace(controller) }
         controller.onAppAction = { [weak self] action, controller in
             switch action {
             case .newWorkspace: self?.newWorkspace()
-            case .closeWorkspace: self?.confirmClose(controller)
             case .searchTabs: self?.searchTabs(from: controller)
             case .fontBigger: self?.adjustFont(by: 1)
             case .fontSmaller: self?.adjustFont(by: -1)
@@ -302,32 +302,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return !ProcessInspector.tabsRunningAgents().contains(tab.id)
     }
 
-    func confirmClose(_ controller: WorkspaceWindowController, onCancel: (() -> Void)? = nil) {
-        guard let window = controller.window else { return }
-        // A lone shell closes the way a terminal window does: without asking, and without
-        // leaving a hibernated workspace behind (WORKSPACE-16).
-        if nothingToAsk(about: controller.store.tabs) {
-            close(controller, discard: true)
-            return
-        }
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = "Close “\(controller.name)”?"
-        alert.informativeText = """
-            Hibernate keeps its \(plural(controller.store.tabs.count, "tab")) running in zellij. Reopen the workspace from the Workspace menu or the Dock.
-
-            Discard ends its sessions and the processes in them, and removes the workspace.
-            """
-        alert.addButton(withTitle: "Hibernate")
-        alert.addButton(withTitle: "Discard").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
-        alert.beginSheetModal(for: window) { [weak self] response in
-            switch response {
-            case .alertFirstButtonReturn: self?.close(controller, discard: false)
-            case .alertSecondButtonReturn: self?.close(controller, discard: true)
-            default: onCancel?()
-            }
-        }
+    /// Closing a workspace's window hibernates it without asking (WORKSPACE-05); a lone shell, or
+    /// a workspace whose last session ended, closes the way a terminal window does, without
+    /// leaving a hibernated workspace behind (WORKSPACE-15, WORKSPACE-16).
+    func closeWorkspace(_ controller: WorkspaceWindowController) {
+        close(controller, discard: nothingToAsk(about: controller.store.tabs))
     }
 
     func close(_ controller: WorkspaceWindowController, discard: Bool) {
@@ -463,46 +442,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let openTabs = windows.reduce(0) { $0 + $1.store.tabs.count }
         let sleepingTabs = hibernated.reduce(0) { $0 + $1.tabs.count }
         guard ready, openTabs + sleepingTabs > 0 else { return .terminateNow }
-        if poweringOff || (hibernated.allSatisfy(\.tabs.isEmpty) && nothingToAsk(about: windows.flatMap(\.store.tabs))) {
-            // Logout and shutdown can't wait on a question, and a lone shell isn't worth one
-            // (HIBERNATE-08); either way, keep everything.
-            hibernateAll { NSApp.reply(toApplicationShouldTerminate: true) }
-            return .terminateLater
-        }
-
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = "Quit \(Channel.current.appName)?"
-        let open = windows.count == 1 ? "your \(plural(openTabs, "tab"))" : "\(plural(openTabs, "tab")) in \(windows.count) workspaces"
-        let sleeping = hibernated.isEmpty ? "" : ", hibernated workspaces included"
-        alert.informativeText = """
-            Hibernate keeps \(open) running in zellij and reopens them when Bridge opens again.
-
-            Discard ends every session\(sleeping), and Bridge starts fresh next time.
-            """
-        alert.addButton(withTitle: "Hibernate")
-        alert.addButton(withTitle: "Discard").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
-        let decide: (NSApplication.ModalResponse) -> Void = { [weak self] response in
-            switch response {
-            case .alertFirstButtonReturn: self?.hibernateAll { NSApp.reply(toApplicationShouldTerminate: true) }
-            case .alertSecondButtonReturn: self?.discardAll { NSApp.reply(toApplicationShouldTerminate: true) }
-            default: NSApp.reply(toApplicationShouldTerminate: false)
-            }
-        }
-        if let front = current, let window = front.window {
-            if window.isMiniaturized { window.deminiaturize(nil) }
-            front.showWindow(nil)
-            alert.beginSheetModal(for: window, completionHandler: decide)
+        if !poweringOff && hibernated.allSatisfy(\.tabs.isEmpty) && nothingToAsk(about: windows.flatMap(\.store.tabs)) {
+            // A lone shell has nothing to come back to, so it shuts down cleanly (HIBERNATE-08).
+            discardAll { NSApp.reply(toApplicationShouldTerminate: true) }
         } else {
-            decide(alert.runModal())
+            // Everything else keeps running in zellij for the next launch, without asking
+            // (HIBERNATE-01); logout and shutdown can't wait on a discard either (HIBERNATE-04).
+            hibernateAll { NSApp.reply(toApplicationShouldTerminate: true) }
         }
         return .terminateLater
     }
 
     private func plural(_ count: Int, _ noun: String) -> String { "\(count) \(noun)\(count == 1 ? "" : "s")" }
 
-    /// The quit alert's two choices, without the alert (DebugHook).
+    /// Quitting by hibernating or by discarding, whatever the tabs (DebugHook).
     func debugQuit(hibernate: Bool) {
         let finish = { NSApp.terminate(nil) }
         if hibernate { hibernateAll(then: finish) } else { discardAll(then: finish) }
@@ -619,7 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit \(appName)…", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         addSubmenu(appMenu, title: appName, to: main)
 
         workspaceMenu.delegate = self
@@ -678,11 +631,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if menu === workspaceMenu {
             menu.addItem(ActionMenuItem(title: "New Workspace", keyEquivalent: "n") { [weak self] in self?.newWorkspace() })
             menu.addItem(ActionMenuItem(title: "Rename Workspace…") { [weak self] in self?.current?.renameWorkspace() })
-            let close = ActionMenuItem(title: "Close Workspace…", keyEquivalent: "w") { [weak self] in
-                if let current = self?.current { self?.confirmClose(current) }
-            }
-            close.keyEquivalentModifierMask = [.command, .shift]
-            menu.addItem(close)
             menu.addItem(.separator())
             addWorkspaceItems(to: menu)
             return

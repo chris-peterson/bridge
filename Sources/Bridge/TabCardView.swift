@@ -16,12 +16,9 @@ struct CardModel: Equatable {
 /// is a faint wash, and the shortcut shows only while ⌘ is held.
 @MainActor
 final class TabCardView: NSView {
-    /// The tab title's size in points, from config.kdl's `tabs size=` plus ⌘= and ⌘-'s step;
-    /// every row's text, spacing, and height scale with it (SETTINGS-09).
-    static var textSize: CGFloat = 14
-    static let defaultTextSize: CGFloat = 14
-    static let minimumTextSize: CGFloat = 10
-    static let maximumTextSize: CGFloat = 24
+    /// The tab title's size in points: the interface's text size (SETTINGS-09), which follows the
+    /// terminal's font and ⌘= and ⌘-; every row's text, spacing, and height scale with it.
+    static var textSize: CGFloat = 15
     private static var scale: CGFloat { textSize / 13 }
     static var height: CGFloat { (46 * scale).rounded() }
 
@@ -308,4 +305,92 @@ final class RailView: NSView {
 
     override func mouseEntered(with event: NSEvent) { onHover?(true) }
     override func mouseExited(with event: NSEvent) { onHover?(false) }
+}
+
+/// The row just below the last tab that opens a new one (SIDEBAR-06): a plus in the column where
+/// each tab's beacon dot sits, so it reads as the next empty slot. Hovering washes it like a tab
+/// and names it; holding ⌘ shows ⌘T, as the tabs show their own keys.
+@MainActor
+final class NewTabRow: NSView {
+    private let plus = NSImageView()
+    private let label = NSTextField(labelWithString: "New tab")
+    private let hint = NSTextField(labelWithString: "⌘T")
+    private var hovering = false { didSet { if hovering != oldValue { apply() } } }
+    var commandHeld = false { didSet { if commandHeld != oldValue { apply() } } }
+    var onClick: (() -> Void)?
+
+    static var height: CGFloat { (30 * TabCardView.textSize / 13).rounded() }
+
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.cornerCurve = .continuous
+        toolTip = "New Tab (⌘T)"
+        setAccessibilityRole(.button)
+        setAccessibilityLabel("New Tab")
+        plus.imageScaling = .scaleNone
+        for field in [label, hint] {
+            field.lineBreakMode = .byTruncatingTail
+            field.maximumNumberOfLines = 1
+            addSubview(field)
+        }
+        hint.alignment = .right
+        addSubview(plus)
+        restyle()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// After `TabCardView.textSize` changes.
+    func restyle() {
+        let size = TabCardView.textSize
+        plus.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: (size * 0.78).rounded(), weight: .medium))
+        label.font = .systemFont(ofSize: size, weight: .regular)
+        hint.font = .systemFont(ofSize: (size * 0.85).rounded(), weight: .regular)
+        apply()
+        needsLayout = true
+    }
+
+    private func apply() {
+        layer?.backgroundColor = (hovering ? Theme.hoverWash : .clear).cgColor
+        plus.contentTintColor = hovering ? Theme.foreground : Theme.tertiaryText
+        label.textColor = Theme.secondaryText
+        label.isHidden = !hovering || commandHeld
+        hint.textColor = Theme.secondaryText
+        hint.isHidden = !commandHeld
+    }
+
+    override func layout() {
+        super.layout()
+        let lineHeight = (18 * TabCardView.textSize / 13).rounded()
+        let y = (bounds.height - lineHeight) / 2
+        // The plus centers on the tabs' dot column, 13.5 points in; the label starts with their titles.
+        plus.frame = NSRect(x: 13.5 - lineHeight / 2, y: y, width: lineHeight, height: lineHeight)
+        label.frame = NSRect(x: 26, y: y, width: max(0, bounds.width - 26 - 50), height: lineHeight)
+        let hintHeight = (14 * TabCardView.textSize / 13).rounded()
+        hint.frame = NSRect(x: bounds.width - 50, y: (bounds.height - hintHeight) / 2, width: 40, height: hintHeight)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return true
+    }
 }

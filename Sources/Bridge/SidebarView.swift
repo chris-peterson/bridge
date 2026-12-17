@@ -12,7 +12,8 @@ final class FlippedView: NSView {
 /// The stacked tabs. Pinned, it is the window's own left column, the same surface as the
 /// gutter around the terminal; unpinned, it floats over the terminal's left edge while
 /// revealed, like the Dock. Its header clears the traffic lights and holds the workspace's
-/// name; its footer centers the sidebar, new tab, events, session, and settings buttons.
+/// name; a new tab row follows the last tab, and the footer centers the sidebar, events,
+/// session, calendar, and settings buttons.
 @MainActor
 final class SidebarView: NSView {
     static let headerHeight: CGFloat = 36
@@ -23,7 +24,7 @@ final class SidebarView: NSView {
     private let scroll = NSScrollView()
     private let document = FlippedView()
     private let toggleButton = HoverButton()
-    private let newTabButton = HoverButton()
+    private let newTabRow = NewTabRow()
     private let eventsButton = HoverButton()
     private let settingsButton = HoverButton()
     private let sessionButton = HoverButton()
@@ -79,11 +80,8 @@ final class SidebarView: NSView {
         toggleButton.action = #selector(toggleClicked)
         addSubview(toggleButton)
 
-        newTabButton.symbol("plus", size: 13)
-        newTabButton.toolTip = "New Tab (⌘T)"
-        newTabButton.target = self
-        newTabButton.action = #selector(newTabClicked)
-        addSubview(newTabButton)
+        newTabRow.onClick = { [weak self] in self?.onNewTab?() }
+        document.addSubview(newTabRow)
 
         eventsButton.symbol("dot.radiowaves.left.and.right", size: 13)
         eventsButton.toolTip = "Events (⌘.)"
@@ -152,7 +150,7 @@ final class SidebarView: NSView {
         // The buttons, centered in the footer.
         let buttonSize = NSSize(width: 26, height: 22), step: CGFloat = 28
         let footerMid = bounds.height - Self.footerHeight / 2 - (floating ? 2 : 0)
-        let buttons = [toggleButton, newTabButton, eventsButton, sessionButton, calendarButton, settingsButton].filter { !$0.isHidden }
+        let buttons = [toggleButton, eventsButton, sessionButton, calendarButton, settingsButton].filter { !$0.isHidden }
         let firstX = bounds.midX - step * CGFloat(buttons.count - 1) / 2 - buttonSize.width / 2
         for (index, button) in buttons.enumerated() {
             button.frame = NSRect(x: firstX + CGFloat(index) * step, y: footerMid - buttonSize.height / 2,
@@ -178,6 +176,7 @@ final class SidebarView: NSView {
         byID.values.forEach { $0.removeFromSuperview() }
         let structural = next.map(\.tabID) != cards.map(\.tabID)
         cards = next
+        newTabRow.commandHeld = models.first?.model.commandHeld ?? false
         if structural { layoutCards(animated: draggingCard != nil) }
     }
 
@@ -201,7 +200,9 @@ final class SidebarView: NSView {
     }
 
     func layoutCards(animated: Bool) {
-        let height = frame(forIndex: cards.count).minY + 8
+        var row = frame(forIndex: cards.count)
+        row.size.height = NewTabRow.height
+        let height = row.maxY + 8
         document.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(height, scroll.contentSize.height))
         NSAnimationContext.runAnimationGroup { context in
             context.duration = animated ? 0.18 : 0
@@ -210,12 +211,14 @@ final class SidebarView: NSView {
                 let target = frame(forIndex: index)
                 if animated { card.animator().frame = target } else { card.frame = target }
             }
+            if animated { newTabRow.animator().frame = row } else { newTabRow.frame = row }
         }
     }
 
     /// After `TabCardView.textSize` changes.
     func restyleCards() {
         cards.forEach { $0.restyle() }
+        newTabRow.restyle()
         layoutCards(animated: false)
     }
 
@@ -313,7 +316,6 @@ final class SidebarView: NSView {
     override func mouseExited(with event: NSEvent) { onHover?(false) }
 
     @objc private func toggleClicked() { onTogglePin?() }
-    @objc private func newTabClicked() { onNewTab?() }
     @objc private func eventsClicked() { onToggleEvents?() }
     @objc private func settingsClicked() { onToggleSettings?() }
     @objc private func sessionClicked() { onToggleSession?() }

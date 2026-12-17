@@ -106,10 +106,25 @@ and leave `config.kdl` alone.
 `config.kdl` is the settings' one source, and Bridge writes it only when the
 settings page changes a setting. Sizing up for a screen share or a projector is
 a thing of the moment, so ⌘= doesn't write it back, and the next launch starts
-at the file's size. ⌘= moves the sidebar's tabs and the side panel by the same
-step, since sizing up the terminal alone left the rest of the window small.
+at the file's size. ⌘= moves the sidebar's tabs and the side panel with it,
+since sizing up the terminal alone left the rest of the window small.
 
 **Reopen when** people keep the size they pick, and want it remembered.
+
+## One font size, and the interface as a share of it
+
+**Decided:** `font size=` is the only size in `config.kdl`. Everything outside
+the terminal panes (the sidebar's tabs and the side panel) is sized by
+`interface scale=`, a share of that font from 0.5 to 1, defaulting to 1.
+
+It replaced `tabs size=`, a second size in points. With ⌘= already moving the
+tabs and the panel along with the terminal, two sizes made it hard to tell which
+one was in charge, and `tabs size=` never reached the panel at all. A share keeps
+the window in proportion at every font size, so one setting covers it. It stops at
+1 because the interface reads as chrome next to the terminal, not above it.
+
+**Reopen when** someone wants the interface bigger than the terminal, or the
+sidebar and the panel sized apart.
 
 ## The settings page writes config.kdl, a line at a time
 
@@ -151,6 +166,22 @@ scrolls away. The process's environment holds the same facts for as long as the
 session runs, rig doesn't have to know Bridge exists, and nothing new gets
 written anywhere. A switch relaunches the agent, so the environment always
 describes the agent running now.
+
+## Closing and quitting hibernate, without asking
+
+**Decided:** ⌘Q and closing a workspace's window hibernate without a question.
+Only a lone shell (one tab, no agent in it) is discarded, so a throwaway window
+leaves nothing behind. There's no ⇧⌘W; a session ends when its tab is closed or
+its last pane exits.
+
+Both used to ask Hibernate or Discard. The answer was nearly always Hibernate, so
+the question cost a keystroke every time and put a destructive choice one key
+away from the default. Hibernating is cheap (a detached zellij session) and
+undoable (reopen it, or close its tabs), while a discard isn't, so the safe
+choice is the one taken without asking.
+
+**Reopen when** hibernated workspaces pile up unused, and a way to clear them
+out in one go earns its place.
 
 ## The calendar reads macOS's copy, and is off until turned on
 

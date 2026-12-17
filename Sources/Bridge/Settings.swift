@@ -26,9 +26,6 @@ final class SettingsStore {
 
     var style: TerminalStyle { TerminalStyle.load(config: config) }
 
-    var tabsTextSize: CGFloat {
-        min(TabCardView.maximumTextSize, max(TabCardView.minimumTextSize, config.tabsSize.map { CGFloat($0) } ?? TabCardView.defaultTextSize))
-    }
 
     var snapshot: SettingsSnapshot {
         let font = style.font
@@ -53,9 +50,9 @@ final class SettingsStore {
                 .init(label: "Font size", value: "\(KDL.literal(.number(size))) pt", source: source,
                       control: .init(kind: "stepper", key: "fontSize", value: .number(size),
                                      min: Double(TerminalStyle.minimumSize), max: Double(TerminalStyle.maximumSize))),
-                .init(label: "Tab text size", value: "\(KDL.literal(.number(Double(tabsTextSize)))) pt", source: config.line(for: "tabs"),
-                      control: .init(kind: "stepper", key: "tabsSize", value: .number(Double(tabsTextSize)),
-                                     min: Double(TabCardView.minimumTextSize), max: Double(TabCardView.maximumTextSize))),
+                .init(label: "Interface scale", value: Interface.percent(Interface.scale(config.interfaceScale)), source: config.line(for: "interface"),
+                      control: .init(kind: "stepper", key: "interfaceScale", value: .number(Interface.scale(config.interfaceScale)),
+                                     min: Interface.minimumScale, max: Interface.maximumScale, step: Interface.scaleStep)),
                 .init(label: "Calendar page (⌘J)", value: config.calendarOn ? "On" : "Off", source: config.calendar.map { "calendar \($0)" },
                       control: .init(kind: "toggle", key: "calendar", value: .bool(config.calendarOn))),
             ],
@@ -76,10 +73,10 @@ final class SettingsStore {
             guard let size = (value as? NSNumber)?.doubleValue else { return }
             let clamped = min(Double(TerminalStyle.maximumSize), max(Double(TerminalStyle.minimumSize), size))
             next.fontSize = clamped == 15 && next.fontName == nil ? nil : clamped
-        case "tabsSize":
-            guard let size = (value as? NSNumber)?.doubleValue else { return }
-            let clamped = min(Double(TabCardView.maximumTextSize), max(Double(TabCardView.minimumTextSize), size))
-            next.tabsSize = clamped == Double(TabCardView.defaultTextSize) ? nil : clamped
+        case "interfaceScale":
+            guard let raw = (value as? NSNumber)?.doubleValue else { return }
+            let scale = Interface.scale(raw)
+            next.interfaceScale = scale == Interface.maximumScale ? nil : scale
         case "calendar":
             guard let on = value as? Bool else { return }
             next.calendar = on
@@ -87,7 +84,7 @@ final class SettingsStore {
             return
         }
         guard next != config else { return }
-        let node = ["calendar": "calendar", "tabsSize": "tabs"][key] ?? "font"
+        let node = ["calendar": "calendar", "interfaceScale": "interface"][key] ?? "font"
         let text = (try? String(contentsOf: url, encoding: .utf8)) ?? BridgeConfig.template
         let edited = ConfigEdit.set(node, to: next.line(for: node), in: text)
         do {
@@ -127,6 +124,34 @@ final class SettingsStore {
     }
 }
 
+/// Everything outside the terminal panes, the sidebar's tabs and the side panel, sized as a share
+/// of the terminal's one font size, so ⌘= and ⌘- move it all together (SETTINGS-09, SHORTCUT-10).
+enum Interface {
+    static let minimumScale = 0.5
+    static let maximumScale = 1.0
+    static let scaleStep = 0.05
+    /// The bounds of the interface's text, in points, which the sidebar's rows are drawn to hold.
+    static let minimumTextSize: CGFloat = 10
+    static let maximumTextSize: CGFloat = 24
+    /// The side panel's body text, in points, at a page zoom of 1.
+    static let panelTextSize: CGFloat = 13
+
+    /// `scale` kept between 0.5 and 1, to the hundredth; 1 when config.kdl sets none.
+    static func scale(_ scale: Double?) -> Double {
+        guard let scale, scale.isFinite else { return maximumScale }
+        return (min(maximumScale, max(minimumScale, scale)) * 100).rounded() / 100
+    }
+
+    /// The interface's text size for a terminal font of `terminal` points, kept to what the
+    /// sidebar's rows can hold.
+    static func textSize(terminal: CGFloat, scale: Double?) -> CGFloat {
+        let size = (terminal * CGFloat(Self.scale(scale))).rounded()
+        return min(Interface.maximumTextSize, max(Interface.minimumTextSize, size))
+    }
+
+    static func percent(_ scale: Double) -> String { "\(Int((scale * 100).rounded()))%" }
+}
+
 extension BridgeConfig {
     /// The config.kdl line that says what this config holds for `node`, or nil for the default.
     func line(for node: String) -> String? {
@@ -137,8 +162,8 @@ extension BridgeConfig {
             if let fontName { parts.append(KDL.literal(.string(fontName))) }
             if let fontSize { parts.append("size=\(KDL.literal(.number(fontSize)))") }
             return parts.joined(separator: " ")
-        case "tabs":
-            return tabsSize.map { "tabs size=\(KDL.literal(.number($0)))" }
+        case "interface":
+            return interfaceScale.map { "interface scale=\(KDL.literal(.number($0)))" }
         case "calendar":
             return calendar.map { "calendar \($0)" }
         default:

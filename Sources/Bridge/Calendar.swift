@@ -14,6 +14,8 @@ struct Meeting: Encodable, Equatable {
     /// The user's answer: accepted, declined, tentative, pending, organizer, or none.
     var status: String
     var calendar: String
+    /// The organizer canceled it, and it's still on the calendar until the user removes it.
+    var canceled = false
 }
 
 /// What the calendar page shows: the day, whether Bridge may read the calendar, and its meetings.
@@ -33,6 +35,9 @@ struct CalendarSnapshot: Encodable {
     /// hides (CALENDAR-03).
     var joinBefore = 5
     var joinAfter = 10
+    /// How far the feed's clock is shifted, in milliseconds, so the page stands at the same
+    /// moment as the nudge (debug hook only).
+    var clockOffset: Double = 0
 }
 
 /// Meetings from macOS's own calendar store, which holds every account the Calendar app syncs,
@@ -74,7 +79,7 @@ final class CalendarFeed {
 
     func remove(_ token: UUID) { listeners[token] = nil }
 
-    private func changed() {
+    func changed() {
         access = Self.currentAccess
         listeners.values.forEach { $0() }
     }
@@ -96,7 +101,7 @@ final class CalendarFeed {
         access = Self.currentAccess
         switch access {
         case .granted:
-            completion(CalendarSnapshot(access: .granted, day: start, meetings: meetings(on: start)))
+            completion(CalendarSnapshot(access: .granted, day: start, meetings: meetings(on: start), clockOffset: clockOffset * 1000))
         case .asking:
             completion(CalendarSnapshot(access: .asking, day: start, meetings: []))
             store.requestFullAccessToEvents { granted, error in
@@ -129,16 +134,18 @@ final class CalendarFeed {
         } else {
             status = event.organizer?.isCurrentUser == true ? "organizer" : "none"
         }
+        let title = event.title ?? ""
         return Meeting(
             id: (event.eventIdentifier ?? UUID().uuidString) + "@\(event.startDate.timeIntervalSince1970)",
-            title: event.title ?? "",
+            title: Cancellation.title(title),
             start: event.startDate,
             end: event.endDate,
             allDay: event.isAllDay,
             location: event.location ?? "",
             zoom: ZoomLink.find(in: event.location) ?? ZoomLink.find(in: event.url?.absoluteString) ?? ZoomLink.find(in: event.notes),
             status: status,
-            calendar: event.calendar.title
+            calendar: event.calendar.title,
+            canceled: event.status == .canceled || Cancellation.marked(title)
         )
     }
 
@@ -160,10 +167,26 @@ final class CalendarFeed {
 enum JoinWindow {
     static func open(_ meetings: [Meeting], at now: Date, before: Int = 5, after: Int = 10) -> [Meeting] {
         meetings.filter { m in
-            guard !m.allDay, m.status != "declined", m.zoom != nil else { return false }
+            guard !m.allDay, !m.canceled, m.status != "declined", m.zoom != nil else { return false }
             return m.start.addingTimeInterval(TimeInterval(-before * 60)) <= now
                 && now < m.start.addingTimeInterval(TimeInterval(after * 60))
         }
+    }
+}
+
+/// Canceled meetings. EventKit doesn't always mark an Exchange meeting the organizer canceled, but
+/// Exchange puts "Canceled: " before its title, so the title says so either way (CALENDAR-10).
+enum Cancellation {
+    private static let prefix = try! NSRegularExpression(pattern: #"^\s*cancell?ed\s*:\s*"#, options: .caseInsensitive)
+
+    static func marked(_ title: String) -> Bool {
+        prefix.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)) != nil
+    }
+
+    /// The title without Exchange's "Canceled: ", since the page says it's canceled its own way.
+    static func title(_ title: String) -> String {
+        let stripped = prefix.stringByReplacingMatches(in: title, range: NSRange(title.startIndex..., in: title), withTemplate: "")
+        return stripped.isEmpty ? title : stripped
     }
 }
 

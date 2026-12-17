@@ -25,6 +25,7 @@ enum SidePanelPage {
   --j-num: #bd93f9;
   --j-lit: #ff79c6;
   --zoom: #4f8bff;
+  --late: #ffb86c;
   --copied: #50fa7b;
   --mono: "SF Mono", ui-monospace, Menlo, monospace;
   --sans: -apple-system, "SF Pro Text", system-ui, sans-serif;
@@ -246,10 +247,14 @@ pre.well.clipped:not(.open)::after {
 .mt.now::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2.5px; border-radius: 2px; background: var(--zoom); }
 .mt.now .meta.soon, .mt .meta.soon { color: var(--zoom); }
 .mt.past .when, .mt.past .what { opacity: .5; }
-.mt.declined .name { text-decoration: line-through; text-decoration-color: var(--text3); color: var(--text2); }
+.mt.declined .name, .mt.canceled .name { text-decoration: line-through; text-decoration-color: var(--text3); color: var(--text2); }
+.mt.now.late::before { background: var(--late); }
+.mt.late .meta.soon { color: var(--late); }
 .mt.allday { grid-template-columns: 4.6em 1fr; }
 .join { font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 7px; background: var(--zoom); color: #fff; }
 .join:hover { filter: brightness(1.12); }
+.join.late { background: var(--late); color: var(--ground); }
+.join:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { .ev.fresh { animation: none; } }
 </style>
@@ -550,7 +555,7 @@ window.bridge = {
   back,
 };
 
-/// A setting's control: a switch, a menu of choices, or a number stepped a point at a time.
+/// A setting's control: a switch, a menu of choices, or a number stepped by its step (1 without one).
 function control(c, shown, off) {
   const dis = off ? " disabled" : "";
   const key = esc(c.key);
@@ -620,11 +625,12 @@ const clock = t => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", 
 const ANSWERS = { declined: "Declined", tentative: "Tentative", pending: "Not answered", none: "" };
 
 /// The day's meetings. A meeting's Zoom link shows as Join from joinBefore minutes ahead of its
-/// start until joinAfter minutes past it; the one under way is marked, and ended ones fade.
+/// start until joinAfter minutes past it, then as an amber Join late until it ends; the one under
+/// way is marked, ended ones fade, and canceled ones are struck through with no Zoom at all.
 function renderCalendar() {
   const c = state.calendar, el = $("calendar");
   if (!c) { el.innerHTML = ""; return; }
-  const now = Date.now(), today = new Date(); today.setHours(0, 0, 0, 0);
+  const now = Date.now() + (c.clockOffset || 0), today = new Date(); today.setHours(0, 0, 0, 0);
   const offset = Math.round((c.day - today.getTime()) / 86400000);
   const label = offset === 0 ? "Today" : offset === 1 ? "Tomorrow" : offset === -1 ? "Yesterday" : "";
   const date = new Date(c.day).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
@@ -653,25 +659,29 @@ function renderCalendar() {
     el.innerHTML = html; return;
   }
   // The meeting to mark: the one under way, else the next, and only on the day that holds now.
-  const timed = offset === 0 ? c.meetings.filter(m => !m.allDay && m.status !== "declined") : [];
+  const timed = offset === 0 ? c.meetings.filter(m => !m.allDay && !m.canceled && m.status !== "declined") : [];
   const current = timed.find(m => m.start - c.joinBefore * 60000 <= now && now < m.end)
     || timed.find(m => m.start > now);
   for (const m of c.meetings) {
     const past = !m.allDay && now >= m.end;
     const opens = m.start - c.joinBefore * 60000, closes = m.start + c.joinAfter * 60000;
-    const joinable = m.zoom && /^https:\/\//.test(m.zoom) && now >= opens && now < closes && m.status !== "declined";
+    const zoom = !m.canceled && m.status !== "declined" && m.zoom && /^https:\/\//.test(m.zoom) ? m.zoom : null;
+    const joinable = zoom && now >= opens && now < closes;
+    const late = zoom && !m.allDay && now >= closes && now < m.end;
     const mins = Math.ceil((m.start - now) / 60000);
-    const answer = ANSWERS[m.status] ?? "";
+    const answer = m.canceled ? "Canceled" : ANSWERS[m.status] ?? "";
     let note = "", soon = false;
-    if (!m.allDay && now < m.start && mins <= 60) { note = `in ${mins} min`; soon = true; }
-    else if (!m.allDay && now >= m.start && now < m.end) { note = `until ${clock(m.end)}`; soon = true; }
-    else if (m.zoom && now < opens && !past) note = `Zoom opens ${clock(opens)}`;
+    if (m.canceled || m.allDay) {}
+    else if (now < m.start && mins <= 60) { note = `in ${mins} min`; soon = true; }
+    else if (now >= m.start && now < m.end) { note = `${late ? `${Math.floor((now - m.start) / 60000)} min in, ` : ""}until ${clock(m.end)}`; soon = true; }
+    else if (zoom && now < opens && !past) note = `Zoom opens ${clock(opens)}`;
     const meta = [note, answer, m.location && !/^https?:\/\//.test(m.location) ? m.location : ""].filter(Boolean);
-    const cls = ["mt", m.allDay ? "allday" : "", past ? "past" : "", m === current ? "now" : "", m.status === "declined" ? "declined" : ""].join(" ");
+    const cls = ["mt", m.allDay ? "allday" : "", past ? "past" : "", m === current ? "now" : "", late ? "late" : "", m.status === "declined" ? "declined" : "", m.canceled ? "canceled" : ""].join(" ");
     html += `<div class="${cls}">
       <div class="when">${m.allDay ? "All day" : `${esc(clock(m.start))}<small>${esc(clock(m.end))}</small>`}</div>
       <div class="what"><div class="name" title="${esc(m.title)}">${esc(m.title || "Busy")}</div>${meta.length ? `<div class="meta${soon ? " soon" : ""}">${meta.map(esc).join(" · ")}</div>` : ""}</div>
-      ${m.allDay ? "" : joinable ? `<button class="join" data-url="${esc(m.zoom)}" title="${esc(m.zoom)}">Join</button>` : "<span></span>"}
+      ${m.allDay ? "" : joinable ? `<button class="join" data-url="${esc(zoom)}" title="${esc(zoom)}">Join</button>`
+        : late ? `<button class="join late" data-url="${esc(zoom)}" title="${esc(zoom)}">Join late</button>` : "<span></span>"}
     </div>`;
   }
   el.innerHTML = html;
@@ -692,7 +702,7 @@ document.addEventListener("click", e => {
   if (t.dataset.set && t.tagName === "BUTTON") {
     const c = controlOf(t.dataset.set);
     if (!c) return;
-    const value = c.kind === "toggle" ? !c.value : c.value + Number(t.dataset.step);
+    const value = c.kind === "toggle" ? !c.value : Math.round((c.value + Number(t.dataset.step) * (c.step || 1)) * 100) / 100;
     return post({ type: "setSetting", key: c.key, value });
   }
   if (t.dataset.copy) {

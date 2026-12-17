@@ -12,7 +12,6 @@ enum TabAction: Equatable {
     case splitRight
     case splitDown
     case newWorkspace
-    case closeWorkspace
     case toggleEvents
     case toggleSettings
     case toggleSession
@@ -61,7 +60,6 @@ enum Shortcuts {
         case (downArrow, [.command]): return .next
         case (keyT, [.command]): return .newTab
         case (keyW, [.command]): return .ignore
-        case (keyW, [.command, .shift]): return .closeWorkspace
         case (keyN, [.command]): return .newWorkspace
         case (slash, [.command]): return .toggleSidebar
         case (keyD, [.command]): return .splitRight
