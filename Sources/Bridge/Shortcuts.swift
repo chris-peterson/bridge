@@ -12,7 +12,6 @@ enum TabAction: Equatable {
     case splitRight
     case splitDown
     case newWorkspace
-    case toggleEvents
     case toggleSettings
     case toggleSession
     case toggleCalendar
@@ -36,7 +35,6 @@ enum Shortcuts {
     static let keyD: UInt16 = 2
     static let keyN: UInt16 = 45
     static let comma: UInt16 = 43
-    static let period: UInt16 = 47
     static let slash: UInt16 = 44
     static let equals: UInt16 = 24
     static let minus: UInt16 = 27
@@ -64,7 +62,6 @@ enum Shortcuts {
         case (slash, [.command]): return .toggleSidebar
         case (keyD, [.command]): return .splitRight
         case (keyD, [.command, .shift]): return .splitDown
-        case (period, [.command]): return .toggleEvents
         case (comma, [.command]): return .toggleSettings
         case (keyI, [.command]): return .toggleSession
         // J for Join: the calendar page is where a meeting's Zoom link waits.

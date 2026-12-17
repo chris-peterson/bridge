@@ -5,8 +5,8 @@ import AppKit
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
 /// front: snapshot, newTab, select:<n>, next, previous, togglePin, reveal, hide,
 /// command, idle, splitRight, splitDown, ctrl:<letter>, escape, newWorkspace, focus:<n>,
-/// events, settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
-/// web view out), event:<n> (the nth event's page), back, js:<script> (logged),
+/// settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
+/// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
 /// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeWorkspace, discardWorkspace, reopen, hibernate, discard.
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
 @MainActor
@@ -59,7 +59,6 @@ final class DebugHook: NSObject {
         case "idle": controller.debugPointer(command: false)
         case "splitRight": controller.split(.right)
         case "splitDown": controller.split(.down)
-        case "events": controller.showPanel(.events)
         case "settings": controller.showPanel(.settings)
         case "session": controller.showPanel(.session)
         case "calendar": controller.showPanel(.calendar)

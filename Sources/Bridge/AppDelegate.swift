@@ -587,8 +587,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let view = NSMenu(title: "View")
         let toggle = ActionMenuItem(title: "Toggle Sidebar", keyEquivalent: "/") { [weak self] in self?.current?.togglePinned() }
         view.addItem(toggle)
-        let events = ActionMenuItem(title: "Events", keyEquivalent: ".") { [weak self] in self?.current?.togglePanel(.events) }
-        view.addItem(events)
         let info = ActionMenuItem(title: "Session Info", keyEquivalent: "i") { [weak self] in self?.current?.togglePanel(.session) }
         view.addItem(info)
         view.addItem(ActionMenuItem(title: "Calendar", keyEquivalent: "j") { [weak self] in self?.current?.togglePanel(.calendar) })

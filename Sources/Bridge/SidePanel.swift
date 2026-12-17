@@ -61,16 +61,29 @@ struct SettingsSnapshot: Encodable {
     var error: String?
 }
 
-/// The panel on the window's right: bridge.ai events as they're announced, an event's detail,
-/// the selected tab's session, the day's meetings, or settings. One web view renders them all,
+/// The panel on the window's right: the selected tab's session with its recent bridge.ai events,
+/// an event's detail, the day's meetings, or settings. One web view renders them all,
 /// so the event pages can be laid out like a document; it reports clicks back here.
 @MainActor
 final class SidePanel: NSView, WKNavigationDelegate {
     enum Page: String {
-        case events, settings, session, calendar
+        case settings, session, calendar
     }
 
     static let defaultWidth: CGFloat = 392
+
+    /// The panel's width at `zoom`: wide enough that an agent's session id, a 36-character UUID in
+    /// the page's 13 px monospace, sits on one line beside its label (SESSION-02), and never
+    /// narrower than the default.
+    static func width(zoom: CGFloat) -> CGFloat {
+        let mono = NSFont(name: "SFMono-Regular", size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
+        let id = ("0" as NSString).size(withAttributes: [.font: mono]).width * 36
+        let label = ("Switched to" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width
+        // The page's padding, the label column's gap, the copy button and its gap, and room for
+        // the scroller.
+        let chrome: CGFloat = 18 * 2 + 14 + 4 + 20 + 12
+        return max(defaultWidth, ((id + label + chrome) * zoom).rounded(.up))
+    }
 
     weak var host: SidePanelHost?
     var onClose: (() -> Void)?
@@ -115,9 +128,10 @@ final class SidePanel: NSView, WKNavigationDelegate {
         self.page = page
         call("bridge.page", page.rawValue)
         switch page {
-        case .events: startEvents()
         case .settings: refreshSettings()
-        case .session: onSessionRequest?()
+        case .session:
+            startEvents()
+            onSessionRequest?()
         case .calendar:
             calendarOffset = 0
             refreshCalendar()

@@ -216,7 +216,7 @@ on hover and shows ⌘T while ⌘ is held. The system shall open a new tab from 
 row and from a double-click on empty sidebar space.
 
 #### `SIDEBAR-07`
-The system shall place the sidebar button, the events button, the session button, the calendar button while CALENDAR-01 turns it on, and the settings
+The system shall place the sidebar button, the session button, the calendar button while CALENDAR-01 turns it on, and the settings
 button together, centered at the bottom of the sidebar, keeping lit the button
 whose side panel page is showing, and start the tabs just below the traffic
 lights.
@@ -261,13 +261,12 @@ When the user presses ⌘N, the system shall open a new workspace. ⇧⌘W shall
 left to the selected tab (SHORTCUT-09).
 
 #### `SHORTCUT-07`
-When the user presses ⌘., ⌘I, ⌘J, or ⌘,, the system shall show the events,
-session, calendar, or settings page in the side panel, or close the panel when
-that page is already showing.
+When the user presses ⌘I, ⌘J, or ⌘,, the system shall show the session, calendar,
+or settings page in the side panel, or close the panel when that page is already
+showing. ⌘. shall be left to the selected tab (SHORTCUT-09).
 
 #### `SHORTCUT-08`
-When the user presses ⌘Q, the system shall ask to hibernate or discard
-(HIBERNATE-01).
+When the user presses ⌘Q, the system shall quit as HIBERNATE-01 says.
 
 #### `SHORTCUT-09`
 The system shall pass every key it doesn't bind to the selected tab, so zellij's
@@ -360,7 +359,8 @@ The session page
 When the user opens the session page, from ⌘I or the session button, the system
 shall show in the side panel the selected tab's name, workspace, zellij session,
 and folder, and each agent (Claude Code, Codex, or Grok Build) running in its
-panes, leaving the keyboard in the terminal.
+panes, then their recent events (EVENTS-01), leaving the keyboard in the
+terminal.
 
 #### `SESSION-02`
 The system shall show for each agent its tool in that tool's brand color
@@ -388,6 +388,11 @@ elsewhere: on the session page the zellij session, the folder's full path, and
 each agent's session id and process id, and on an event's page its key. When the
 user clicks one, the system shall copy that value and show a green check in the
 icon's place for about a second.
+
+#### `SESSION-07`
+The system shall make the side panel wide enough that an agent's session id shows
+on one line at the panel's zoom (SETTINGS-09), and never narrower than 392
+points, while leaving the terminal at least 420 points.
 
 ### `CALENDAR`
 The calendar page
@@ -589,10 +594,11 @@ on every tab.
 bridge.ai events
 
 #### `EVENTS-01`
-When the user turns on events, the system shall show a panel on the window's
-right listing events, newest first, grouped by day, each with its age. Until
-the first read of the transcripts finishes, the panel shall say it's loading
-rather than that there are no events.
+The system shall list, under Recent events at the bottom of the session page
+(SESSION-01), the events announced by the sessions of the selected tab's agents,
+newest first, grouped by day, each with its age. Until the first read of the
+transcripts finishes, the list shall say it's loading rather than that there are
+no events.
 
 #### `EVENTS-02`
 The system shall treat as an event only a line that starts with
@@ -601,14 +607,17 @@ space and a JSON object.
 
 #### `EVENTS-03`
 The system shall show each event with its publisher in the publisher's color, its
-`<entity>.<event>`, its body syntax-highlighted, the beacon project and task of
-the session that announced it (with beacon's dot where that session runs in a
-Bridge tab), and each listener that replied or failed.
+`<entity>.<event>`, its body syntax-highlighted, and each listener that replied
+or failed.
 
-#### `EVENTS-04`
-When the events page opens, the system shall put the keyboard in its filter.
+#### ~~`EVENTS-04`~~
+~~When the events page opens, the system shall put the keyboard in its filter.
 When the user types in the filter, the system shall list only the events whose
-key, project, task, branch, body, or replies hold every word typed.
+key, project, task, branch, body, or replies hold every word typed.~~
+
+_Retired 2026-12-17: the events page folded into the session page, whose recent
+events are only the selected tab's, a list short enough to need no filter; tab
+search (SEARCH-01) still finds a tab by its events. The ID is not reused._
 
 #### `EVENTS-05`
 When the user opens an event, the system shall show a page drawn as one line from

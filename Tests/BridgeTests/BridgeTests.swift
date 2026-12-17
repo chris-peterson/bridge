@@ -593,8 +593,9 @@ final class EventTests: XCTestCase {
         XCTAssertTrue(lines[1].contains("hook_success"))
     }
 
-    func testEventsAndSettingsHaveShortcuts() {
-        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.period, modifiers: [.command]), .toggleEvents)
+    func testSettingsHasAShortcutAndCommandPeriodIsLeftToTheTerminal() {
+        // Events fold into the session page (⌘I), so ⌘. is Bridge's no longer.
+        XCTAssertNil(Shortcuts.action(keyCode: 47, modifiers: [.command]))
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.comma, modifiers: [.command]), .toggleSettings)
         XCTAssertNil(Shortcuts.action(keyCode: 14, modifiers: [.command]))
     }

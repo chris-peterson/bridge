@@ -12,8 +12,8 @@ final class FlippedView: NSView {
 /// The stacked tabs. Pinned, it is the window's own left column, the same surface as the
 /// gutter around the terminal; unpinned, it floats over the terminal's left edge while
 /// revealed, like the Dock. Its header clears the traffic lights and holds the workspace's
-/// name; a new tab row follows the last tab, and the footer centers the sidebar, events,
-/// session, calendar, and settings buttons.
+/// name; a new tab row follows the last tab, and the footer centers the sidebar, session,
+/// calendar, and settings buttons.
 @MainActor
 final class SidebarView: NSView {
     static let headerHeight: CGFloat = 36
@@ -25,7 +25,6 @@ final class SidebarView: NSView {
     private let document = FlippedView()
     private let toggleButton = HoverButton()
     private let newTabRow = NewTabRow()
-    private let eventsButton = HoverButton()
     private let settingsButton = HoverButton()
     private let sessionButton = HoverButton()
     private let calendarButton = HoverButton()
@@ -39,7 +38,6 @@ final class SidebarView: NSView {
     var onMove: ((Int, Int) -> Void)?
     var onNewTab: (() -> Void)?
     var onTogglePin: (() -> Void)?
-    var onToggleEvents: (() -> Void)?
     var onToggleSettings: (() -> Void)?
     var onToggleSession: (() -> Void)?
     var onToggleCalendar: (() -> Void)?
@@ -83,11 +81,6 @@ final class SidebarView: NSView {
         newTabRow.onClick = { [weak self] in self?.onNewTab?() }
         document.addSubview(newTabRow)
 
-        eventsButton.symbol("dot.radiowaves.left.and.right", size: 13)
-        eventsButton.toolTip = "Events (⌘.)"
-        eventsButton.target = self
-        eventsButton.action = #selector(eventsClicked)
-        addSubview(eventsButton)
 
         settingsButton.symbol("gearshape", size: 13)
         settingsButton.toolTip = "Settings (⌘,)"
@@ -150,7 +143,7 @@ final class SidebarView: NSView {
         // The buttons, centered in the footer.
         let buttonSize = NSSize(width: 26, height: 22), step: CGFloat = 28
         let footerMid = bounds.height - Self.footerHeight / 2 - (floating ? 2 : 0)
-        let buttons = [toggleButton, eventsButton, sessionButton, calendarButton, settingsButton].filter { !$0.isHidden }
+        let buttons = [toggleButton, sessionButton, calendarButton, settingsButton].filter { !$0.isHidden }
         let firstX = bounds.midX - step * CGFloat(buttons.count - 1) / 2 - buttonSize.width / 2
         for (index, button) in buttons.enumerated() {
             button.frame = NSRect(x: firstX + CGFloat(index) * step, y: footerMid - buttonSize.height / 2,
@@ -316,7 +309,6 @@ final class SidebarView: NSView {
     override func mouseExited(with event: NSEvent) { onHover?(false) }
 
     @objc private func toggleClicked() { onTogglePin?() }
-    @objc private func eventsClicked() { onToggleEvents?() }
     @objc private func settingsClicked() { onToggleSettings?() }
     @objc private func sessionClicked() { onToggleSession?() }
     @objc private func calendarClicked() { onToggleCalendar?() }
@@ -336,7 +328,6 @@ final class SidebarView: NSView {
 
     /// Lights the header button whose page the side panel is showing.
     func setPanelPage(_ page: SidePanel.Page?) {
-        eventsButton.isOn = page == .events
         settingsButton.isOn = page == .settings
         sessionButton.isOn = page == .session
         calendarButton.isOn = page == .calendar

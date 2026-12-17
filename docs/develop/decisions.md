@@ -273,6 +273,21 @@ That variable had to be remembered on every launch, and a copy launched without
 it could restore, adopt, or discard the user's real tabs. A separate app makes
 the safe thing the default.
 
+## Events live on the session page
+
+**Decided:** a tab's events are listed at the bottom of its session page, as
+Recent events, and there's no events page, button, or ⌘. of their own.
+
+The events page listed every session's events, with a filter, beside a session
+page that said which agents a tab runs. The question either answered was nearly
+always about the tab in front: what did its agent just do. One page answers it
+without a second button and key, and a tab's own events are few enough to need
+no filter. Finding a tab by an event any session announced is tab search's job
+(⌘P), which already searches event keys, bodies, and replies.
+
+**Reopen when** someone wants every session's events in one list again, such as
+to watch a plugin's announcements across tabs.
+
 ## The side panel is a web view
 
 **Decided:** the events and settings pages render in a WKWebView, which reports

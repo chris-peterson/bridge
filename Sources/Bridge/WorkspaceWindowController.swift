@@ -236,7 +236,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         sidebar.onMove = { [weak self] from, to in self?.store.move(from: from, to: to) }
         sidebar.onNewTab = { [weak self] in self?.newTab() }
         sidebar.onTogglePin = { [weak self] in self?.togglePinned() }
-        sidebar.onToggleEvents = { [weak self] in self?.togglePanel(.events) }
         sidebar.onToggleSettings = { [weak self] in self?.togglePanel(.settings) }
         sidebar.onToggleSession = { [weak self] in self?.togglePanel(.session) }
         sidebar.onToggleCalendar = { [weak self] in self?.togglePanel(.calendar) }
@@ -251,7 +250,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     private func layoutRoot() {
         let full = root.bounds
-        let panelWidth = panelOpen ? min(SidePanel.defaultWidth, max(0, full.width - 420)) : 0
+        let panelWidth = panelOpen ? min(SidePanel.width(zoom: SidePanel.zoom), max(0, full.width - 420)) : 0
         panel?.isHidden = !panelOpen
         panel?.frame = NSRect(x: full.width - panelWidth, y: 0, width: panelWidth, height: full.height)
         // Everything else lays out as if the window ended where the panel starts.
@@ -748,8 +747,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             split(.down)
         case .newWorkspace, .searchTabs, .fontBigger, .fontSmaller, .fontReset:
             onAppAction?(action, self)
-        case .toggleEvents:
-            togglePanel(.events)
         case .toggleSettings:
             togglePanel(.settings)
         case .toggleSession:

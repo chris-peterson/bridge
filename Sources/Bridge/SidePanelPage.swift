@@ -75,7 +75,7 @@ body.detail #back { display: inline-flex; }
 body.detail header h1 { display: none; }
 
 .view { position: absolute; top: 36px; left: 0; right: 0; bottom: 0; overflow-y: auto; display: none; }
-body.page-events:not(.detail) #list, body.page-events.detail #detail, body.page-settings #settings, body.page-session #session, body.page-calendar #calendar { display: block; }
+body.page-session:not(.detail) #session, body.page-session.detail #detail, body.page-settings #settings, body.page-calendar #calendar { display: block; }
 .view::-webkit-scrollbar { width: 8px; }
 .view::-webkit-scrollbar-thumb { background: rgba(255,255,255,.08); border-radius: 4px; }
 
@@ -213,6 +213,11 @@ pre.well.clipped:not(.open)::after {
 
 /* Session */
 #session { padding: 4px 18px 40px; }
+.recent { margin: 18px -18px 0; padding-top: 14px; border-top: 1px solid var(--hair); }
+.recent h2 { font-size: 13px; font-weight: 600; color: var(--text2); margin: 0 18px 2px; }
+.recent .day { padding-left: 18px; }
+.recent .empty { padding: 8px 18px; }
+.nowrap { white-space: nowrap; word-break: normal; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 7px 14px; margin: 8px 0 4px; }
 .facts .k { color: var(--text3); }
 .facts .v { color: var(--text); word-break: break-all; -webkit-user-select: text; cursor: text; }
@@ -259,22 +264,18 @@ pre.well.clipped:not(.open)::after {
 @media (prefers-reduced-motion: reduce) { .ev.fresh { animation: none; } }
 </style>
 </head>
-<body class="page-events">
+<body class="page-session">
 <header>
-  <button id="back" title="Back to events (Esc)">
+  <button id="back" title="Back to the session (Esc)">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
-    Events
+    Session
   </button>
-  <h1 id="heading">Events</h1>
+  <h1 id="heading">Session</h1>
   <span class="grow"></span>
   <button class="icon" id="close" title="Close">
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
   </button>
 </header>
-<main class="view" id="list">
-  <div class="filter-wrap"><input id="filter" class="filter" placeholder="Filter by plugin, event, project, or value" spellcheck="false"></div>
-  <div id="rows"></div>
-</main>
 <main class="view" id="detail"></main>
 <main class="view" id="session"></main>
 <main class="view" id="calendar"></main>
@@ -289,7 +290,7 @@ const CHECK_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" s
 /// A value with a copy button after it. `shown` is the value's own markup; `text` is what's copied.
 const copyable = (shown, text, what) =>
   `<span class="copyable">${shown}<button class="copy" data-copy="${esc(text)}" title="Copy ${what}" aria-label="Copy ${what}">${COPY_ICON}</button></span>`;
-const state = { events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "events", open: null, seen: null, filter: "", settings: null, settingsFilter: "", session: null, calendar: null };
+const state = { events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "session", open: null, seen: null, settings: null, settingsFilter: "", session: null, calendar: null };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -402,33 +403,22 @@ function listenersOf(ev) {
   return [...map.values()];
 }
 
-function matches(ev) {
-  if (!state.filter) return true;
-  const o = origin(ev);
-  const hay = [ev.key, ev.name, ev.publisher, ev.body, o.project, o.task, ev.branch, ...(ev.responses || []).map(r => r.output)].join(" ").toLowerCase();
-  return state.filter.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+/// The events the selected tab's agents announced, newest first (SESSION-07).
+function tabEvents() {
+  const ids = new Set((state.session?.agents || []).map(a => a.sessionID).filter(Boolean));
+  return state.events.filter(ev => ids.has(ev.sessionID));
 }
 
-function renderList() {
-  const rows = $("rows");
-  const shown = state.events.filter(matches);
-  if (!state.eventsRead) {
-    rows.innerHTML = `<div class="empty"><strong>Loading…</strong>Reading the last day’s transcripts for events.</div>`;
-    return;
-  }
-  if (!state.events.length) {
-    rows.innerHTML = `<div class="empty"><strong>No events in the last day</strong>Plugins announce an event when something they did lands: a commit pushed, a change request opened, a session started. Each one shows here as it happens.</div>`;
-    return;
-  }
-  if (!shown.length) {
-    rows.innerHTML = `<div class="empty"><strong>Nothing matches “${esc(state.filter)}”</strong>Try a plugin name, like anchor, or part of an event, like pushed.</div>`;
-    return;
-  }
-  let html = "", lastDay = null;
+/// The selected tab's recent events, at the bottom of the session page, grouped by day.
+function recentHTML() {
+  let html = `<section class="recent"><h2>Recent events</h2>`;
+  const shown = tabEvents();
+  if (!state.eventsRead) return html + `<div class="empty">Reading the last day’s transcripts for events…</div></section>`;
+  if (!shown.length) return html + `<div class="empty">No events from this tab in the last day. Plugins announce one when something they did lands: a commit pushed, a change request opened, a session started.</div></section>`;
+  let lastDay = null;
   for (const ev of shown) {
     const d = day(ev.time);
     if (d !== lastDay) { html += `<div class="day">${esc(d)}</div>`; lastDay = d; }
-    const o = origin(ev);
     const fresh = state.seen && !state.seen.has(ev.id) ? " fresh" : "";
     const replies = listenersOf(ev).filter(l => l.replies.length).map(l => {
       const failed = l.replies.some(r => r.outcome.includes("error"));
@@ -436,12 +426,11 @@ function renderList() {
     }).join("");
     html += `<button class="ev${fresh}" data-id="${esc(ev.id)}" style="--hue:${hue(ev.publisher)}">
       <div class="row1"><span class="key"><span class="pub">${esc(ev.publisher)}</span><span class="sep">/</span>${esc(ev.name)}</span><time data-t="${ev.time}">${ago(ev.time)}</time></div>
-      <div class="origin">${o.tab ? `<span class="dot" style="--dot:var(--${o.color || "idle"})" title="Open in Bridge"></span>` : ""}<span>${esc(o.project)}</span><span class="task">${esc(o.task || ev.branch || "")}</span></div>
       ${ev.body && ev.body !== "{}" ? `<div class="body">${highlight(ev.body, false)}</div>` : ""}
       ${replies ? `<div class="replies">${replies}</div>` : ""}
     </button>`;
   }
-  rows.innerHTML = html;
+  return html + `</section>`;
 }
 
 function renderDetail() {
@@ -508,10 +497,9 @@ function renderDetail() {
 }
 
 function render() {
-  document.body.className = `page-${state.page}${state.open && state.page === "events" ? " detail" : ""}`;
-  $("heading").textContent = { settings: "Settings", session: "Session", calendar: "Calendar" }[state.page] || "Events";
-  if (state.page === "events") { state.open ? renderDetail() : renderList(); }
-  if (state.page === "session") renderSession();
+  document.body.className = `page-${state.page}${state.open && state.page === "session" ? " detail" : ""}`;
+  $("heading").textContent = { settings: "Settings", session: "Session", calendar: "Calendar" }[state.page] || "Session";
+  if (state.page === "session") { state.open ? renderDetail() : renderSession(); }
   if (state.page === "calendar") renderCalendar();
 }
 
@@ -530,7 +518,7 @@ function back() {
 }
 
 window.bridge = {
-  page(p) { state.page = p; if (p !== "events") state.open = null; render(); },
+  page(p) { state.page = p; state.open = null; render(); },
   events(list) {
     state.eventsRead = true;
     if (state.seen === null && list.length === 0) { state.events = list; render(); return; }
@@ -544,14 +532,14 @@ window.bridge = {
   spec(spec) { state.spec = spec; render(); },
   command({ id, command }) { state.commands[id] = command; if (state.open === id) renderDetail(); },
   settings(s) { state.settings = s; renderSettings(); },
-  session(s) { state.session = s; renderSession(); },
+  session(s) { state.session = s; if (state.page === "session" && !state.open) renderSession(); },
   calendar(c) { state.calendar = c; renderCalendar(); },
   /// The page's filter, when it has one showing, takes the keyboard.
   focusFilter() {
-    const field = state.page === "settings" ? $("settings-filter") : state.open ? null : $("filter");
+    const field = state.page === "settings" ? $("settings-filter") : null;
     if (field) { field.focus(); field.select(); }
   },
-  openIndex(n) { const ev = state.events.filter(matches)[n]; if (ev) open(ev.id); },
+  openIndex(n) { const ev = tabEvents()[n]; if (ev) open(ev.id); },
   back,
 };
 
@@ -612,12 +600,13 @@ function renderSession() {
         ${r ? fact(r.switched ? "Switched to" : "Rigs", `<span class="rigline">${esc(r.label)}</span>`)
             : fact("Rigs", `<span style="color:var(--text3)">Not launched by rig</span>`)}
         ${r && r.pins.length ? fact("Pins", `<div class="chips">${r.pins.map(p => `<span class="chip">${esc(p)}</span>`).join("")}</div>`) : ""}
-        ${a.sessionID ? fact("Session", copyable(`<span class="mono">${esc(a.sessionID)}</span>`, a.sessionID, "session id")) : ""}
+        ${a.sessionID ? fact("Session", copyable(`<span class="mono nowrap">${esc(a.sessionID)}</span>`, a.sessionID, "session id")) : ""}
         ${fact("Process", copyable(`<span class="mono">${a.pid} · ${esc(a.tty)}</span>`, String(a.pid), "process id"))}
       </div>
       ${r ? r.live.map(p => `<div class="problem">❗ ${esc(p)}: loading the checkout this session runs in or above, so it runs on the files it edits.</div>`).join("") : ""}
     </section>`;
   }
+  html += recentHTML();
   $("session").innerHTML = html;
 }
 
@@ -717,7 +706,6 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && state.open) { e.preventDefault(); back(); }
 });
-$("filter").addEventListener("input", e => { state.filter = e.target.value.trim(); renderList(); });
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.matches("select[data-set]")) post({ type: "setSetting", key: t.dataset.set, value: t.value });

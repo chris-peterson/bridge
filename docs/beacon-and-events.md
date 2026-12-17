@@ -31,12 +31,11 @@ change request opened, a session started. Other plugins listen for those lines
 and react. The [events spec](https://chris-peterson.github.io/claude-marketplace/spec/events.html)
 lists every event and who listens.
 
-The events button at the bottom of the sidebar, or ⌘., opens a panel on the
-right that lists the events your sessions announced in the last day, newest
-first, as they happen. Each shows the plugin and event (`anchor/commit.pushed`),
-its body, the session it came from, and which plugins replied. The filter has
-the keyboard when the panel opens, so typing narrows the list by plugin, event,
-project, or value straight away.
+The [session page](using.md?id=the-session-page) (⌘I) ends with **Recent
+events**: the events the tab's agents announced in the last day, newest first,
+as they happen. Each shows the plugin and event (`anchor/commit.pushed`), its
+body, and which plugins replied. To find a tab by something one of its sessions
+announced, search tabs with ⌘P.
 
 Click an event for its page. It reads top to bottom as the path the event took:
 
@@ -51,6 +50,6 @@ A dashed line is a plugin that listens but left no reply. That can mean it
 acted without printing anything, or that it isn't installed in that session.
 
 > [!NOTE]
-> Today the panel shows Claude Code sessions only. Events from Codex and Grok
+> Today the list shows Claude Code sessions only. Events from Codex and Grok
 > Build sessions, labeled by the tool that ran them, are coming with
 > [rig's event relay](develop/decisions.md#events-come-from-rig-not-from-transcript-folders).

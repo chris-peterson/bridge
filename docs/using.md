@@ -41,9 +41,10 @@ close, minimize, and zoom buttons come back on their own.
   landed over the top of the terminal (`⌘1 beacon`) for a moment, and the
   sidebar stays hidden.
 
-The buttons after the **+** open the [events
-panel](beacon-and-events.md?id=events), the [session page](using.md?id=the-session-page),
-the [calendar](using.md?id=the-calendar) once it's turned on, and
+The buttons at the bottom of the sidebar open the
+[session page](using.md?id=the-session-page), with the tab's recent
+[events](beacon-and-events.md?id=events), the
+[calendar](using.md?id=the-calendar) once it's turned on, and
 [settings](settings.md).
 
 ## Keys
@@ -57,7 +58,6 @@ the [calendar](using.md?id=the-calendar) once it's turned on, and
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
 | ⌘/ | Pin or hide the sidebar |
 | ⌘P | Search tabs, across every workspace |
-| ⌘. | Show or hide the events panel |
 | ⌘I | Show or hide the session page |
 | ⌘J | Show or hide the calendar |
 | ⌘, | Show or hide settings |
@@ -91,8 +91,11 @@ panes. For an agent beacon tracks, you see its project, task, and session id.
 For one rig launched, you see what rig loaded, written the way rig's launch
 banner writes it (`base + web + spec`). You also see the pins it loads, and a
 warning when a pin's checkout is the one the session is working in, since the
-session then runs on the files it edits. The page follows you as you switch
-tabs, and the keyboard stays in the terminal.
+session then runs on the files it edits. Below them, **Recent events** lists
+the [events](beacon-and-events.md?id=events) those agents announced in the last
+day; click one for its page. The page follows you as you switch tabs, and the
+keyboard stays in the terminal. The panel is wide enough for a session id to sit
+on one line.
 
 The copy icon after the zellij session, the folder, a session id, or a process
 id copies it, and turns into a green check to say it did.
