@@ -192,6 +192,61 @@ pre.well.clipped:not(.open)::after {
 .stepper button:not(:disabled):hover { color: var(--text); background: var(--hover); }
 .stepper output { min-width: 4.2em; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); font-size: 12.5px; }
 
+/* A slider that stops at notches: the rail's dots are its stops, lit up to the thumb, and the
+   larger dot is 100%, the terminal's own size. The labels sit under the stops they name. */
+.setting.wide .value { font-variant-numeric: tabular-nums; }
+.setting.wide .control { grid-column: 1 / -1; display: block; padding: 6px 0 2px; }
+.notched { --thumb: 16px; position: relative; }
+.notched .rail { position: absolute; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); top: 8px; height: 0; pointer-events: none; }
+.notched .rail::before, .notched .rail::after { content: ""; position: absolute; left: 0; top: -1.5px; height: 3px; border-radius: 2px; }
+.notched .rail::before { right: 0; background: rgba(255,255,255,.1); }
+.notched .rail::after { width: calc(var(--p) * 100%); background: #6c8cff; }
+.notched .rail i {
+  position: absolute; left: calc(var(--at) * 100%); top: 0; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%; background: #3a3c4c; z-index: 1;
+}
+.notched .rail i.home { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #4b4e63; }
+.notched .rail i.lit { background: #9fb3ff; }
+.notched input {
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; height: var(--thumb); margin: 0;
+  background: transparent; position: relative; z-index: 2;
+}
+.notched input:focus { outline: none; }
+.notched input::-webkit-slider-runnable-track { height: var(--thumb); background: transparent; }
+.notched input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: var(--thumb); height: var(--thumb); border-radius: 50%;
+  background: #f4f5fa; box-shadow: 0 0 0 4px var(--ground), 0 1px 3px rgba(0,0,0,.5);
+}
+.notched input:active::-webkit-slider-thumb { background: #fff; }
+.notched input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px #6c8cff; }
+.notched input:disabled { opacity: .4; }
+.notched .marks { position: relative; height: 15px; margin: 5px calc(var(--thumb) / 2) 0; font-size: 11px; color: var(--text3); font-variant-numeric: tabular-nums; }
+.notched .marks span { position: absolute; left: calc(var(--at) * 100%); transform: translateX(-50%); }
+.notched .marks span:first-child { transform: translateX(calc(var(--thumb) / -2)); }
+.notched .marks span:last-child { transform: translateX(calc(-100% + var(--thumb) / 2)); }
+.notched .marks span.on { color: var(--text2); }
+
+/* The fonts, one row each: a radio, the name with who made it, why it's offered, and its facts. */
+.fontlist { display: grid; gap: 2px; margin: 0 -10px; }
+.font {
+  display: grid; grid-template-columns: 16px 1fr; column-gap: 10px; align-items: baseline; text-align: left; width: 100%;
+  padding: 8px 10px; border-radius: 8px; color: var(--text2);
+}
+.font:not(:disabled):hover { background: var(--hover); }
+.font[aria-checked="true"] { background: var(--wash); }
+.font .radio { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--text3); align-self: center; grid-row: 1; }
+.font[aria-checked="true"] .radio { border: 3.5px solid #6c8cff; background: #fff; }
+.font .head { display: flex; align-items: baseline; gap: 8px; grid-column: 2; min-width: 0; }
+.font .name { color: var(--text); font-weight: 600; }
+.font .maker { color: var(--text3); font-size: 11.5px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font .about { grid-column: 2; display: block; min-width: 0; }
+.font .why { display: block; font-size: 12px; margin-top: 2px; line-height: 1.4; }
+.font .preview { display: block; width: 300px; max-width: 100%; height: auto; margin-top: 7px; border-radius: 7px; }
+.font .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.font .tags span { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.06); color: var(--text3); }
+.font .tags span.lead { color: var(--text2); background: rgba(108,140,255,.16); }
+.font:disabled { opacity: .4; }
+
 .choice {
   -webkit-appearance: none; appearance: none; max-width: 190px; font: 12.5px var(--sans); color: var(--text);
   background: rgba(255,255,255,.06) no-repeat right 8px center / 8px 5px;
@@ -290,7 +345,7 @@ const CHECK_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" s
 /// A value with a copy button after it. `shown` is the value's own markup; `text` is what's copied.
 const copyable = (shown, text, what) =>
   `<span class="copyable">${shown}<button class="copy" data-copy="${esc(text)}" title="Copy ${what}" aria-label="Copy ${what}">${COPY_ICON}</button></span>`;
-const state = { events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "session", open: null, seen: null, settings: null, settingsFilter: "", session: null, calendar: null };
+const state = { events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "session", open: null, seen: null, settings: null, settingsFilter: "", fontsOpen: false, session: null, calendar: null };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -518,7 +573,7 @@ function back() {
 }
 
 window.bridge = {
-  page(p) { state.page = p; state.open = null; render(); },
+  page(p) { state.page = p; state.open = null; state.fontsOpen = false; render(); },
   events(list) {
     state.eventsRead = true;
     if (state.seen === null && list.length === 0) { state.events = list; render(); return; }
@@ -543,7 +598,23 @@ window.bridge = {
   back,
 };
 
-/// A setting's control: a switch, a menu of choices, or a number stepped by its step (1 without one).
+/// Where `v` sits between a control's min and max, from 0 to 1.
+const along = (c, v) => (v - c.min) / (c.max - c.min);
+const percent = v => `${Math.round(v * 100)}%`;
+
+/// A slider's notches, one per step, lit up to `v`; 1 is the terminal's own size.
+function notches(c, v) {
+  const stops = Math.round((c.max - c.min) / c.step);
+  let html = "";
+  for (let i = 0; i <= stops; i++) {
+    const at = Math.round((c.min + i * c.step) * 100) / 100;
+    html += `<i style="--at:${i / stops}" class="${at === 1 ? "home" : ""}${at <= v + 1e-9 ? " lit" : ""}"></i>`;
+  }
+  return html;
+}
+
+/// A setting's control: a switch, a menu of choices, a number stepped by its step (1 without
+/// one), or a number slid along notches a step apart.
 function control(c, shown, off) {
   const dis = off ? " disabled" : "";
   const key = esc(c.key);
@@ -553,6 +624,28 @@ function control(c, shown, off) {
     return `<select class="choice" data-set="${key}"${dis}>${c.options.map(o => `<option value="${esc(o.value)}"${o.value === c.value ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
   if (c.kind === "stepper")
     return `<span class="stepper"><button data-set="${key}" data-step="-1" title="Smaller"${c.value <= c.min || off ? " disabled" : ""}>−</button><output>${esc(shown)}</output><button data-set="${key}" data-step="1" title="Larger"${c.value >= c.max || off ? " disabled" : ""}>+</button></span>`;
+  // The fonts stay folded behind the one in use until the user asks to change it.
+  if (c.kind === "fonts" && !state.fontsOpen) {
+    const chosen = c.options.find(o => o.value === c.value);
+    return `<button class="choice" data-open="fonts" aria-expanded="false"${dis}>${esc(chosen ? chosen.label : shown)}</button>`;
+  }
+  if (c.kind === "fonts")
+    return `<div class="fontlist" role="radiogroup" aria-label="Terminal font">${c.options.map(o => `<button class="font" role="radio" aria-checked="${o.value === c.value}" data-set="${key}" data-value="${esc(o.value)}"${dis}>
+        <span class="radio"></span>
+        <span class="head"><span class="name">${esc(o.label)}</span>${o.maker ? `<span class="maker">${esc(o.maker)}</span>` : ""}</span>
+        <span class="about">
+          ${o.detail ? `<span class="why">${esc(o.detail)}</span>` : ""}
+          ${o.preview && o.preview.startsWith("data:image/png;base64,") ? `<img class="preview" alt="A sample of terminal text in ${esc(o.label)}" src="${o.preview}">` : ""}
+          ${o.tags && o.tags.length ? `<span class="tags">${o.tags.map(t => `<span${t === "Default" ? ` class="lead"` : ""}>${esc(t)}</span>`).join("")}</span>` : ""}
+        </span>
+      </button>`).join("")}</div>`;
+  if (c.kind === "slider") {
+    const marks = (c.marks || []).map(m => `<span style="--at:${along(c, m)}"${Math.abs(m - c.value) < 1e-9 ? ` class="on"` : ""}>${percent(m)}</span>`).join("");
+    return `<div class="notched" style="--p:${along(c, c.value)}">
+      <div class="rail">${notches(c, c.value)}</div>
+      <input type="range" data-set="${key}" min="${c.min}" max="${c.max}" step="${c.step || 1}" value="${c.value}" aria-valuetext="${esc(shown)}"${dis}>
+      <div class="marks">${marks}</div></div>`;
+  }
   return esc(shown);
 }
 const controlOf = key => (state.settings?.rows || []).map(r => r.control).find(c => c && c.key === key);
@@ -562,17 +655,26 @@ function renderSettings() {
   if (!s) return;
   const words = state.settingsFilter.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = s.rows.filter(r => {
-    const hay = [r.label, r.value, r.source || "Default"].join(" ").toLowerCase();
+    const hay = [r.label, r.value, r.source || "Default", ...(r.control?.options || []).map(o => o.label)].join(" ").toLowerCase();
     return words.every(w => hay.includes(w));
   });
+  // A slider set from the keyboard keeps the keyboard when the page redraws with its new value.
+  const focused = document.activeElement?.closest?.("#settings-body") ? document.activeElement.dataset.set : null;
   $("settings-body").innerHTML = `
       ${rows.length ? "" : `<p class="note">No setting matches “${esc(state.settingsFilter)}”.</p>`}
-      ${rows.map(r => `<div class="setting"><div class="label">${esc(r.label)}</div>${r.control ? `<div class="control">${control(r.control, r.value, !!s.error)}</div>` : `<div class="value">${esc(r.value)}</div>`}
-        <div class="source">${r.source ? esc(r.source) : "Default"}</div></div>`).join("")}
+      ${rows.map(r => {
+        const wide = r.control?.kind === "slider" || (r.control?.kind === "fonts" && state.fontsOpen);
+        const shown = wide ? `<div class="value" data-readout="${esc(r.control.key)}">${esc(r.value)}</div>`
+          : r.control ? "" : `<div class="value">${esc(r.value)}</div>`;
+        const ctl = r.control ? `<div class="control">${control(r.control, r.value, !!s.error)}</div>` : "";
+        return `<div class="setting${wide ? " wide" : ""}"><div class="label">${esc(r.label)}</div>${shown}${ctl}
+        <div class="source">${r.source ? esc(r.source) : "Default"}</div></div>`;
+      }).join("")}
       <p class="note">Settings live in config.kdl. A change here is written there, leaving the rest of the file as it is; Bridge also applies an edit to the file as soon as you save it.</p>
       <button class="action" data-edit>Edit config.kdl</button>
       <div><button class="path" data-reveal="${esc(s.path)}" title="Show in Finder">${esc(tilde(s.path))}</button></div>
       ${s.error ? `<div class="problem">config.kdl didn’t read cleanly, so Bridge kept the settings it had.<div class="mono">${esc(s.error)}</div></div>` : ""}`;
+  if (focused) document.querySelector(`#settings-body [data-set="${CSS.escape(focused)}"]`)?.focus();
 }
 
 const TOOL_COLORS = { claude: "#d97757", codex: "#8b93ff", grok: "#ffffff" };
@@ -688,6 +790,19 @@ document.addEventListener("click", e => {
   if ("edit" in t.dataset) return post({ type: "editSettings" });
   if ("privacy" in t.dataset) return post({ type: "calendarPrivacy" });
   if (t.dataset.day !== undefined) return post({ type: "calendarDay", step: Number(t.dataset.day) });
+  if (t.dataset.open === "fonts") {
+    state.fontsOpen = true;
+    renderSettings();
+    document.querySelector(`.font[aria-checked="true"]`)?.focus();
+    return;
+  }
+  if (t.dataset.set && t.dataset.value !== undefined) {
+    state.fontsOpen = false;
+    if (t.getAttribute("aria-checked") !== "true") post({ type: "setSetting", key: t.dataset.set, value: t.dataset.value });
+    renderSettings();
+    document.querySelector(`[data-open="fonts"]`)?.focus();
+    return;
+  }
   if (t.dataset.set && t.tagName === "BUTTON") {
     const c = controlOf(t.dataset.set);
     if (!c) return;
@@ -705,10 +820,30 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && state.open) { e.preventDefault(); back(); }
+  else if (e.key === "Escape" && state.fontsOpen) {
+    e.preventDefault();
+    state.fontsOpen = false;
+    renderSettings();
+    document.querySelector(`[data-open="fonts"]`)?.focus();
+  }
 });
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.matches("select[data-set]")) post({ type: "setSetting", key: t.dataset.set, value: t.value });
+  // A slider writes where it comes to rest; while it moves, only the page follows it.
+  if (t.matches("input[type=range][data-set]")) post({ type: "setSetting", key: t.dataset.set, value: Number(t.value) });
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (!t.matches("input[type=range][data-set]")) return;
+  const c = controlOf(t.dataset.set), v = Number(t.value), box = t.closest(".notched");
+  if (!c || !box) return;
+  box.style.setProperty("--p", along(c, v));
+  box.querySelector(".rail").innerHTML = notches(c, v);
+  box.querySelectorAll(".marks span").forEach((m, i) => m.classList.toggle("on", Math.abs(c.marks[i] - v) < 1e-9));
+  t.setAttribute("aria-valuetext", percent(v));
+  const readout = document.querySelector(`[data-readout="${CSS.escape(t.dataset.set)}"]`);
+  if (readout) readout.textContent = percent(v);
 });
 $("settings-filter").addEventListener("input", e => { state.settingsFilter = e.target.value.trim(); renderSettings(); });
 setInterval(() => document.querySelectorAll("time[data-t]").forEach(t => (t.textContent = ago(+t.dataset.t))), 30000);

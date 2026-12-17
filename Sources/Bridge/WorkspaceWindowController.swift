@@ -250,7 +250,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     private func layoutRoot() {
         let full = root.bounds
-        let panelWidth = panelOpen ? min(SidePanel.width(zoom: SidePanel.zoom), max(0, full.width - 420)) : 0
+        // The panel takes at most half the window, and leaves the terminal at least 420 points.
+        let panelWidth = panelOpen ? min(SidePanel.width(zoom: SidePanel.zoom), (full.width / 2).rounded(), max(0, full.width - 420)) : 0
         panel?.isHidden = !panelOpen
         panel?.frame = NSRect(x: full.width - panelWidth, y: 0, width: panelWidth, height: full.height)
         // Everything else lays out as if the window ended where the panel starts.
@@ -566,7 +567,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func togglePinned() {
         setPinned(!pinned)
         onNeedsSave?()
-        if !pinned { showToast("Sidebar hidden. Hover the left edge to reveal it, or pin it with", key: "⌘/") }
     }
 
     private func setTrafficLightsHidden(_ hidden: Bool) {
@@ -663,11 +663,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         refreshSidebar()
     }
 
-    /// A keyboard switch with the sidebar hidden shows it briefly, so the jump is visible.
-    /// A keyboard switch with the sidebar hidden names the tab it landed on, with its
-    /// shortcut, over the top of the terminal for a moment, and leaves the sidebar hidden.
+    /// A keyboard switch names the tab it landed on, with its shortcut, centered near the top
+    /// of the terminal for a moment, whether the sidebar shows or not, and leaves a hidden
+    /// sidebar hidden.
     private func peek() {
-        guard !pinned, !revealed, let tab = store.selected else { return }
+        guard let tab = store.selected else { return }
         let index = store.selectedIndex
         let width = jumpOverlay.show(tab.title, key: Shortcuts.hint(forIndex: index))
         jumpOverlay.frame = jumpFrame(width: width)

@@ -115,16 +115,68 @@ since sizing up the terminal alone left the rest of the window small.
 
 **Decided:** `font size=` is the only size in `config.kdl`. Everything outside
 the terminal panes (the sidebar's tabs and the side panel) is sized by
-`interface scale=`, a share of that font from 0.5 to 1, defaulting to 1.
+`interface scale=`, a share of that font from 0.5 to 2, defaulting to 1.
 
 It replaced `tabs size=`, a second size in points. With ⌘= already moving the
 tabs and the panel along with the terminal, two sizes made it hard to tell which
 one was in charge, and `tabs size=` never reached the panel at all. A share keeps
-the window in proportion at every font size, so one setting covers it. It stops at
-1 because the interface reads as chrome next to the terminal, not above it.
+the window in proportion at every font size, so one setting covers it. It first
+stopped at 1, reading the interface as chrome next to the terminal; it now goes to
+2, since a small terminal font on a large or distant screen left the tabs and the
+panel too small to read. The settings page sets it with a slider that stops at
+each tenth, since a stepper took fifteen presses to cross the range. At those
+sizes the side panel would crowd the terminal out, so it takes at most half the
+window, even when that wraps a session id.
 
-**Reopen when** someone wants the interface bigger than the terminal, or the
-sidebar and the panel sized apart.
+**Reopen when** the sidebar and the panel want sizing apart.
+
+## JetBrains Mono and Fira Code ship in the app
+
+**Decided:** Bridge bundles JetBrains Mono and Fira Code, the faces a terminal
+draws with and their licenses, in `fonts/`, registered for Bridge alone through
+`ATSApplicationFontsPath`. JetBrains Mono is the default.
+
+They're the two coding fonts people most often reach for, and picking one from
+the font menu shouldn't first mean installing it. Registering them for the
+process keeps Bridge from adding fonts to the rest of the Mac. Both are under the
+SIL Open Font License, which allows bundling with the license alongside. Others
+(Cascadia Code, IBM Plex Mono, Source Code Pro, Iosevka, Hack, Monaspace) were
+left out until someone asks for one; each adds about half a megabyte.
+
+**Reopen when** someone wants another bundled, or the bundled ones installed
+system-wide.
+
+## JetBrains Mono is the default font
+
+**Decided:** without a font line, Bridge draws with JetBrains Mono, with its
+ligatures on. PT Mono, the default before, is one choice on the settings page.
+
+JetBrains Mono comes with Bridge, so every install looks the same. It was drawn
+for reading code: a tall lowercase that holds up at the smaller sizes split panes
+push toward, and 0/O and l/1/I that don't blur. It has a true italic, where PT
+Mono has none and macOS slants the upright face, and agents and shell themes set
+a lot in italic. PT Mono's case was that it's wider and calmer; that's a reason
+to choose it, not to start with it. Ligatures stay on because that's how the font
+is drawn; the switch (SETTINGS-10) is one click for anyone who wants `!=` as two
+characters.
+
+**Reopen when** people keep switching away from it, or a bundled font draws code
+better.
+
+## A short font list, each with a reason
+
+**Decided:** the settings page offers the fonts in `TerminalFonts.catalog`, each
+with why it's there, its maker and year, where it comes from, and whether it
+has ligatures, rather than a menu of every monospaced face on the Mac. Fonts
+outside the catalog still work from `config.kdl`.
+
+The full menu listed every face of every family (Courier New Bold Italic,
+Andale Mono), most of which nobody picks for a terminal, and said nothing about
+the few worth trying. A short list with a sentence each makes the choice in one
+look. The catalog's installed-only fonts show once someone installs them, so it
+grows with the Mac rather than with Bridge.
+
+**Reopen when** people keep choosing a font that isn't on the list.
 
 ## The settings page writes config.kdl, a line at a time
 

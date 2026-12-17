@@ -37,9 +37,9 @@ close, minimize, and zoom buttons come back on their own.
 - The **+** just below the last tab opens a new tab, as does double-clicking
   empty sidebar space.
 - Drag the pinned sidebar's edge to make it wider or narrower.
-- With the sidebar hidden, switching tabs from the keyboard shows where you
-  landed over the top of the terminal (`⌘1 beacon`) for a moment, and the
-  sidebar stays hidden.
+- Switching tabs from the keyboard shows where you landed, centered near the
+  top of the terminal (`⌘1 beacon`), for a moment; a hidden sidebar stays
+  hidden.
 
 The buttons at the bottom of the sidebar open the
 [session page](using.md?id=the-session-page), with the tab's recent

@@ -27,7 +27,8 @@ struct SettingsSnapshot: Encodable {
         var control: Control?
     }
 
-    /// A toggle, a choice among options, or a number stepped between min and max.
+    /// A toggle, a choice among options (a menu, or a list of fonts with their details), or a
+    /// number between min and max, stepped by buttons or slid along notches.
     struct Control: Encodable {
         var kind: String
         var key: String
@@ -35,8 +36,10 @@ struct SettingsSnapshot: Encodable {
         var options: [Option]? = nil
         var min: Double? = nil
         var max: Double? = nil
-        /// How far one press of a stepper moves it; 1 without one.
+        /// How far one press of a stepper, or one notch of a slider, moves it; 1 without one.
         var step: Double? = nil
+        /// The slider's labeled stops.
+        var marks: [Double]? = nil
     }
 
     enum Value: Encodable {
@@ -54,6 +57,13 @@ struct SettingsSnapshot: Encodable {
     struct Option: Encodable {
         var value: String
         var label: String
+        /// For a list of fonts: why it's offered, who made it and when, and short facts such as
+        /// where it comes from.
+        var detail: String? = nil
+        var maker: String? = nil
+        var tags: [String]? = nil
+        /// A sample of terminal text drawn in the font, as a PNG data URL.
+        var preview: String? = nil
     }
 
     var path: String

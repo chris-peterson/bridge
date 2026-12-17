@@ -131,10 +131,10 @@ struct TerminalStyle {
 
     static func load(config: BridgeConfig) -> TerminalStyle {
         let size = CGFloat(config.fontSize ?? 15)
-        let candidates = [config.fontName, "PTMono-Regular", "SFMono-Regular", "Menlo-Regular"].compactMap { $0 }
+        let candidates = [config.fontName, TerminalFonts.defaultFace, "PTMono-Regular", "SFMono-Regular", "Menlo-Regular"].compactMap { $0 }
         let font = candidates.lazy.compactMap { NSFont(name: $0, size: size) }.first
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        return TerminalStyle(font: font)
+        return TerminalStyle(font: config.ligatures == false ? Ligatures.off(font) : font)
     }
 
     static let minimumSize: CGFloat = 8
@@ -162,5 +162,39 @@ struct TerminalStyle {
                 blue: UInt16(hex & 0xff) * 257
             )
         })
+    }
+}
+
+/// A font's ligatures, which join sequences like `->` and `!=` into one glyph (SETTINGS-10).
+/// Whether a font has them is found by shaping those sequences, not by its name.
+enum Ligatures {
+    /// Sequences coding fonts join, and `fi`, which text fonts do.
+    static let samples = ["->", "=>", "!=", "==", "<=", ">=", "::", "</", "www", "fi"]
+
+    /// Whether `font`, as its file draws it with no feature settings, joins any of `samples`.
+    static func supported(by font: NSFont) -> Bool {
+        guard let plain = NSFont(name: font.fontName, size: font.pointSize) else { return false }
+        return samples.contains { sample in
+            glyphs(plain, sample) != sample.flatMap { glyphs(plain, String($0)) }
+        }
+    }
+
+    /// `font` with its common ligatures and contextual alternates turned off. The settings
+    /// ride on the font's descriptor, so the bold and italic faces SwiftTerm derives keep them.
+    static func off(_ font: NSFont) -> NSFont {
+        let settings: [[NSFontDescriptor.FeatureKey: Int]] = [
+            [.typeIdentifier: kLigaturesType, .selectorIdentifier: kCommonLigaturesOffSelector],
+            [.typeIdentifier: kContextualAlternatesType, .selectorIdentifier: kContextualAlternatesOffSelector],
+        ]
+        return NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: settings]), size: font.pointSize) ?? font
+    }
+
+    static func glyphs(_ font: NSFont, _ text: String) -> [CGGlyph] {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        return (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).flatMap { run in
+            var glyphs = [CGGlyph](repeating: 0, count: CTRunGetGlyphCount(run))
+            CTRunGetGlyphs(run, CFRange(), &glyphs)
+            return glyphs
+        }
     }
 }

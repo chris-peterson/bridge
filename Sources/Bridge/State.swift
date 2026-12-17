@@ -136,6 +136,8 @@ enum StateFile {
 struct BridgeConfig: Equatable {
     var fontName: String?
     var fontSize: Double?
+    /// False when config.kdl turns the font's ligatures off (SETTINGS-10); nil leaves them on.
+    var ligatures: Bool?
     /// The calendar page (CALENDAR-01), as config.kdl sets it; nil while it doesn't.
     var calendar: Bool?
     /// Everything outside the terminal panes, as a share of the terminal's font size
@@ -148,11 +150,12 @@ struct BridgeConfig: Equatable {
     static let template = """
         // Bridge settings. Bridge applies a change when you save this file.
 
-        // The terminal's font, by PostScript name, and its size in points.
-        // font "PTMono-Regular" size=15
+        // The terminal's font, by PostScript name, and its size in points. For a font that
+        // joins characters like -> and != into one glyph, ligatures=false keeps them apart.
+        // font "JetBrainsMono-Regular" size=15
 
         // Everything outside the terminal (the sidebar's tabs and the side panel), sized as a
-        // share of the terminal's font, from 0.5 to 1.
+        // share of the terminal's font, from 0.5 to 2.
         // interface scale=1
 
         // The calendar page (⌘J): the day's meetings from the Calendar app's accounts, with
@@ -168,6 +171,7 @@ struct BridgeConfig: Equatable {
             case "font":
                 config.fontName = node.arguments.first?.string ?? config.fontName
                 config.fontSize = node["size"]?.number ?? config.fontSize
+                config.ligatures = node["ligatures"]?.bool ?? config.ligatures
             case "interface":
                 config.interfaceScale = node["scale"]?.number ?? config.interfaceScale
             case "calendar":

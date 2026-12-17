@@ -39,7 +39,7 @@ flowchart TD
 | Side panel | `SidePanel.swift`, `SidePanelPage.swift`, `TabInfo.swift` | The session (with its tab's recent events), event, calendar, and settings pages, in a web view, talking to the app through messages. The session page's agents and what rig loaded come from `TabInfo.swift` |
 | Calendar | `Calendar.swift` | Reads the day's meetings from macOS's calendar store through EventKit, and finds each one's Zoom link |
 | Tab search | `TabSearch.swift`, `TabSearchView.swift` | The ⌘P palette: ranks every tab across workspaces, beacon and the tab's own text first, events second |
-| State and settings | `State.swift`, `KDL.swift`, `Settings.swift` | `state.kdl` and `config.kdl`, the KDL reader and writer, and applying a saved settings change |
+| State and settings | `State.swift`, `KDL.swift`, `Settings.swift`, `TerminalFonts.swift` | `state.kdl` and `config.kdl`, the KDL reader and writer, applying a saved settings change, and the fonts the settings page offers |
 | Channel | `Environment.swift`, `scripts/bundle.sh` | Release or dev: the app's name, state folder, and session prefix |
 
 ## How a tab runs

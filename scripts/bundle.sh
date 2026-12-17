@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds build/Bridge.app: the Swift app, zellij built from the checkout at $ZELLIJ_SRC
-# (or the binary at $BRIDGE_ZELLIJ), and the icon. Ad-hoc signed, so it runs and pins in the Dock.
+# (or the binary at $BRIDGE_ZELLIJ), the icon, and the fonts in fonts/. Ad-hoc signed, so it runs and pins in the Dock.
 #
 # --dev builds build/Bridge Dev.app instead: a separate app (bundle id, state folder, session
 # names, Dock icon) for trying changes beside the Bridge you use. Only Bridge Dev answers the
@@ -56,6 +56,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/Bridge"
 cp "$zellij" "$app/Contents/MacOS/zellij"
 cp "$icon_dir/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
+# The bundled terminal fonts, with their licenses; ATSApplicationFontsPath makes them Bridge's own.
+mkdir -p "$app/Contents/Resources/Fonts"
+cp -R fonts/. "$app/Contents/Resources/Fonts/"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -65,6 +68,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleExecutable</key><string>Bridge</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>ATSApplicationFontsPath</key><string>Fonts</string>
   <key>CFBundleIdentifier</key><string>${bundle_id}</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>${name}</string>

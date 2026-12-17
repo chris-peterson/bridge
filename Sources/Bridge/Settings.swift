@@ -29,35 +29,54 @@ final class SettingsStore {
 
     var snapshot: SettingsSnapshot {
         let font = style.font
-        var source: String?
-        if let name = config.fontName {
-            source = "font \"\(name)\"" + (config.fontSize.map { " size=\(KDL.literal(.number($0)))" } ?? "")
-        } else if let size = config.fontSize {
-            source = "font size=\(KDL.literal(.number(size)))"
-        }
-        let fonts = NSFontManager.shared.availableFontNames(with: .fixedPitchFontMask) ?? []
-        let named = fonts.compactMap { name in NSFont(name: name, size: 12).map { (name: name, shown: $0.displayName ?? name) } }
-            .sorted { $0.shown.localizedStandardCompare($1.shown) == .orderedAscending }
-        var options = [SettingsSnapshot.Option(value: "", label: "Default (PT Mono)")]
-        options += named.map { .init(value: $0.name, label: $0.shown) }
-        if let name = config.fontName, !fonts.contains(name) { options.append(.init(value: name, label: name)) }
+        let source = config.line(for: "font")
+        let options = Self.fontOptions(chosen: config.fontName, ligatures: config.ligatures != false)
         let size = Double(TerminalStyle.load(config: config).font.pointSize)
         return SettingsSnapshot(
             path: url.path,
             rows: [
-                .init(label: "Terminal font", value: font.displayName ?? font.fontName, source: source,
-                      control: .init(kind: "choice", key: "fontName", value: .string(config.fontName ?? ""), options: options)),
+                .init(label: "Terminal font", value: font.familyName ?? font.fontName, source: source,
+                      control: .init(kind: "fonts", key: "fontName", value: .string(config.fontName == TerminalFonts.defaultFace ? "" : config.fontName ?? ""), options: options)),
                 .init(label: "Font size", value: "\(KDL.literal(.number(size))) pt", source: source,
                       control: .init(kind: "stepper", key: "fontSize", value: .number(size),
                                      min: Double(TerminalStyle.minimumSize), max: Double(TerminalStyle.maximumSize))),
+            ] + (Ligatures.supported(by: font) ? [
+                .init(label: "Ligatures", value: config.ligatures == false ? "Off" : "On", source: source,
+                      control: .init(kind: "toggle", key: "ligatures", value: .bool(config.ligatures != false))),
+            ] : []) + [
                 .init(label: "Interface scale", value: Interface.percent(Interface.scale(config.interfaceScale)), source: config.line(for: "interface"),
-                      control: .init(kind: "stepper", key: "interfaceScale", value: .number(Interface.scale(config.interfaceScale)),
-                                     min: Interface.minimumScale, max: Interface.maximumScale, step: Interface.scaleStep)),
+                      control: .init(kind: "slider", key: "interfaceScale", value: .number(Interface.scale(config.interfaceScale)),
+                                     min: Interface.minimumScale, max: Interface.maximumScale, step: Interface.scaleStep,
+                                     marks: Interface.marks)),
                 .init(label: "Calendar page (⌘J)", value: config.calendarOn ? "On" : "Off", source: config.calendar.map { "calendar \($0)" },
                       control: .init(kind: "toggle", key: "calendar", value: .bool(config.calendarOn))),
             ],
             error: problem
         )
+    }
+
+    /// The settings page's fonts (SETTINGS-11): the catalog's, each with why it's there, who made
+    /// it, where it comes from, and a preview drawn with `ligatures` as the terminal would draw
+    /// it; plus a font config.kdl names that the catalog doesn't. The
+    /// default font has the empty value, so choosing it removes the font's name from config.kdl.
+    static func fontOptions(chosen: String?, ligatures: Bool = true, offered: [TerminalFonts.Offered] = TerminalFonts.offered()) -> [SettingsSnapshot.Option] {
+        var options = offered.map { font -> SettingsSnapshot.Option in
+            let entry = font.entry
+            var tags = [entry.source.label]
+            if let face = NSFont(name: font.postScriptName, size: 15), Ligatures.supported(by: face) { tags.append("Ligatures") }
+            let isDefault = entry.family == TerminalFonts.defaultFamily
+            if isDefault { tags.insert("Default", at: 0) }
+            return .init(value: isDefault ? "" : font.postScriptName, label: entry.family, detail: entry.why,
+                         maker: "\(entry.maker), \(entry.year)", tags: tags,
+                         preview: FontPreview.dataURL(face: font.postScriptName, ligatures: ligatures))
+        }
+        if let chosen, !chosen.isEmpty, !offered.contains(where: { $0.postScriptName == chosen }), chosen != TerminalFonts.defaultFace {
+            let shown = NSFont(name: chosen, size: 15)?.displayName
+            options.append(.init(value: chosen, label: shown ?? chosen,
+                                 detail: shown == nil ? "Named in config.kdl, but not on this Mac." : "Named in config.kdl.",
+                                 tags: [], preview: FontPreview.dataURL(face: chosen, ligatures: ligatures)))
+        }
+        return options
     }
 
     /// Writes one setting the settings page changed into config.kdl, in place, and applies it.
@@ -68,7 +87,7 @@ final class SettingsStore {
         switch key {
         case "fontName":
             let name = (value as? String) ?? ""
-            next.fontName = name.isEmpty ? nil : name
+            next.fontName = name.isEmpty || name == TerminalFonts.defaultFace ? nil : name
         case "fontSize":
             guard let size = (value as? NSNumber)?.doubleValue else { return }
             let clamped = min(Double(TerminalStyle.maximumSize), max(Double(TerminalStyle.minimumSize), size))
@@ -76,10 +95,13 @@ final class SettingsStore {
         case "interfaceScale":
             guard let raw = (value as? NSNumber)?.doubleValue else { return }
             let scale = Interface.scale(raw)
-            next.interfaceScale = scale == Interface.maximumScale ? nil : scale
+            next.interfaceScale = scale == Interface.defaultScale ? nil : scale
         case "calendar":
             guard let on = value as? Bool else { return }
             next.calendar = on
+        case "ligatures":
+            guard let on = value as? Bool else { return }
+            next.ligatures = on ? nil : false
         default:
             return
         }
@@ -128,17 +150,21 @@ final class SettingsStore {
 /// of the terminal's one font size, so ⌘= and ⌘- move it all together (SETTINGS-09, SHORTCUT-10).
 enum Interface {
     static let minimumScale = 0.5
-    static let maximumScale = 1.0
-    static let scaleStep = 0.05
-    /// The bounds of the interface's text, in points, which the sidebar's rows are drawn to hold.
+    static let maximumScale = 2.0
+    static let defaultScale = 1.0
+    /// The settings page's slider stops at every tenth, and labels these.
+    static let scaleStep = 0.1
+    static let marks = [0.5, 1, 1.5, 2]
+    /// The bounds of the interface's text, in points, which the sidebar's rows are drawn to hold:
+    /// at most twice the default terminal font, so every stop up to 200% shows at that font.
     static let minimumTextSize: CGFloat = 10
-    static let maximumTextSize: CGFloat = 24
+    static let maximumTextSize: CGFloat = 32
     /// The side panel's body text, in points, at a page zoom of 1.
     static let panelTextSize: CGFloat = 13
 
-    /// `scale` kept between 0.5 and 1, to the hundredth; 1 when config.kdl sets none.
+    /// `scale` kept between 0.5 and 2, to the hundredth; 1 when config.kdl sets none.
     static func scale(_ scale: Double?) -> Double {
-        guard let scale, scale.isFinite else { return maximumScale }
+        guard let scale, scale.isFinite else { return defaultScale }
         return (min(maximumScale, max(minimumScale, scale)) * 100).rounded() / 100
     }
 
@@ -157,10 +183,11 @@ extension BridgeConfig {
     func line(for node: String) -> String? {
         switch node {
         case "font":
-            guard fontName != nil || fontSize != nil else { return nil }
+            guard fontName != nil || fontSize != nil || ligatures == false else { return nil }
             var parts = ["font"]
             if let fontName { parts.append(KDL.literal(.string(fontName))) }
             if let fontSize { parts.append("size=\(KDL.literal(.number(fontSize)))") }
+            if ligatures == false { parts.append("ligatures=false") }
             return parts.joined(separator: " ")
         case "interface":
             return interfaceScale.map { "interface scale=\(KDL.literal(.number($0)))" }

@@ -202,9 +202,10 @@ slide the sidebar in over the terminal, and slide it away once the pointer
 leaves it.
 
 #### `SIDEBAR-04`
-When the user switches tabs from the keyboard while the sidebar is hidden, the
-system shall show the tab it landed on, its shortcut then its name (`⌘1 beacon`),
-over the top of the terminal for a moment, and leave the sidebar hidden.
+When the user switches tabs from the keyboard, the system shall show the tab it
+landed on, its shortcut then its name (`⌘1 beacon`), centered near the top of
+the terminal for a moment, whether the sidebar is pinned or hidden, and leave a
+hidden sidebar hidden.
 
 #### `SIDEBAR-05`
 While ⌘ is held, the system shall show each tab's shortcut on its row.
@@ -392,7 +393,8 @@ icon's place for about a second.
 #### `SESSION-07`
 The system shall make the side panel wide enough that an agent's session id shows
 on one line at the panel's zoom (SETTINGS-09), and never narrower than 392
-points, while leaving the terminal at least 420 points.
+points, while taking at most half the window and leaving the terminal at least
+420 points.
 
 ### `CALENDAR`
 The calendar page
@@ -478,9 +480,12 @@ Settings
 
 #### `SETTINGS-01`
 The system shall read its settings from `config.kdl` in the state folder. The
-terminal font is `font "<PostScript name>" size=<points>`; without one, the
-system shall use PT Mono, then SF Mono, then Menlo, then the system monospaced
-font, at 15 points.
+terminal font is `font "<PostScript name>" size=<points>`, any installed
+monospaced font or one Bridge bundles (BUILD-07), with `ligatures=false` to turn
+its ligatures off (SETTINGS-10); without one, the system shall
+use JetBrains Mono (BUILD-07), then PT Mono, then SF Mono, then Menlo, then the
+system monospaced font, at 15
+points.
 
 #### `SETTINGS-02`
 When `config.kdl` changes, the system shall apply it to every tab within two
@@ -492,8 +497,10 @@ had and show the error, with its line, on the settings page.
 
 #### `SETTINGS-04`
 The system shall show a settings page in the side panel listing each setting
-with a control that changes it (a menu of the installed monospaced fonts, a
-stepper for the font size and the interface scale, a switch for the calendar), and the line in `config.kdl`
+with a control that changes it (the list of fonts SETTINGS-11 offers, a
+stepper for the font size, a slider for the interface scale that stops at each
+tenth, a switch for ligatures while SETTINGS-10 shows it, a switch for the
+calendar), and the line in `config.kdl`
 that set it (or Default), with an Edit config.kdl button and the file's path.
 While `config.kdl` doesn't read cleanly (SETTINGS-03), the controls shall be
 disabled.
@@ -522,8 +529,27 @@ the system shall start from the commented template.
 #### `SETTINGS-09`
 The system shall size everything outside the terminal panes, the sidebar's tab
 titles and the side panel's text, at `interface scale=<ratio>` of the terminal's
-font size as it stands, 1 without one, between 0.5 and 1 in steps of 0.05, and
-kept between 10 and 24 points; the rest of each tab's row scales with its title.
+font size as it stands, 1 without one, between 0.5 and 2, and kept between 10
+and 32 points; the rest of each tab's row scales with its title.
+
+#### `SETTINGS-10`
+While the terminal font joins characters into ligatures (such as `->` and `!=`
+drawn as one glyph), the system shall show a Ligatures switch on the settings
+page, on unless `config.kdl`'s font line says `ligatures=false`. While they're
+off, the system shall draw each character apart, in every face the terminal
+uses.
+
+#### `SETTINGS-11`
+The system shall offer a short list of terminal fonts rather than every
+monospaced face on the Mac: JetBrains Mono, the default, and Fira Code, which
+come with Bridge (BUILD-07); PT Mono and Menlo, which come with macOS; and Cascadia Code, IBM
+Plex Mono, Source Code Pro, Iosevka, Hack, and Monaspace Neon once installed.
+Each shall show why it's offered, its maker and year, where it comes from,
+whether it has ligatures, and a few lines of terminal text drawn in it as the
+terminal would draw them, ligatures on or off as SETTINGS-10 sets them. A font `config.kdl` names that isn't on the list shall
+also be listed, so it stays chosen. The settings page shall show only the font in
+use until the user asks to change it, then the list; choosing a font, or Escape,
+shall fold the list again.
 
 ### `ZELLIJ`
 The bundled zellij
@@ -735,3 +761,9 @@ While running as Bridge Dev, the system shall mark every window in its icon's
 orange: a border around the window, a striped band along the terminal card's top
 edge with a DEV label, a sidebar and gutters washed with the orange, and `DEV · `
 before the window's title. The release build shall show none of it.
+
+#### `BUILD-07`
+The system shall bundle JetBrains Mono (regular, bold, italic, and bold italic)
+and Fira Code (regular and bold) from `fonts/`, each with its license, available
+to Bridge alone, so the settings page's font menu offers them whether or not
+they're installed.

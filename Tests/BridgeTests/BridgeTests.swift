@@ -703,7 +703,7 @@ final class ConfigEditTests: XCTestCase {
         let edited = ConfigEdit.set("calendar", to: "calendar true", in: BridgeConfig.template)
         XCTAssertTrue(edited.contains("\ncalendar true\n"))
         XCTAssertFalse(edited.contains("// calendar true"))
-        XCTAssertTrue(edited.contains("// font \"PTMono-Regular\" size=15"))
+        XCTAssertTrue(edited.contains("// font \"JetBrainsMono-Regular\" size=15"))
         XCTAssertEqual(try BridgeConfig.parse(edited).calendar, true)
     }
 
@@ -739,11 +739,103 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(Interface.textSize(terminal: 15, scale: nil), 15)
         XCTAssertEqual(Interface.textSize(terminal: 16, scale: 0.9), 14)
         XCTAssertEqual(Interface.textSize(terminal: 18, scale: 0.9), 16)
-        // Kept to what the sidebar's rows hold, and to a scale between 0.5 and 1.
+        // Up to twice the terminal's font, so the default font reaches every stop to 200%.
+        XCTAssertEqual(Interface.textSize(terminal: 15, scale: 2), 30)
+        XCTAssertEqual(Interface.textSize(terminal: 15, scale: 1.5), 23)
+        // Kept to what the sidebar's rows hold, and to a scale between 0.5 and 2.
         XCTAssertEqual(Interface.textSize(terminal: 40, scale: 1), Interface.maximumTextSize)
         XCTAssertEqual(Interface.textSize(terminal: 12, scale: 0.1), Interface.minimumTextSize)
-        XCTAssertEqual(Interface.scale(1.4), 1)
+        XCTAssertEqual(Interface.scale(nil), 1)
+        XCTAssertEqual(Interface.scale(1.4), 1.4)
+        XCTAssertEqual(Interface.scale(2.6), 2)
+        XCTAssertEqual(Interface.scale(0.2), 0.5)
         XCTAssertEqual(Interface.scale(0.951), 0.95)
         XCTAssertEqual(Interface.percent(0.85), "85%")
+    }
+}
+
+final class LigaturesTests: XCTestCase {
+    /// The fonts Bridge bundles, registered from the checkout as the app registers them from
+    /// its bundle.
+    override class func setUp() {
+        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("fonts")
+        let files = FileManager.default.enumerator(at: fonts, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "ttf" } ?? []
+        for file in files { CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil) }
+    }
+
+    func testFindsLigaturesByShaping() throws {
+        XCTAssertTrue(Ligatures.supported(by: try XCTUnwrap(NSFont(name: "JetBrainsMono-Regular", size: 15))))
+        XCTAssertTrue(Ligatures.supported(by: try XCTUnwrap(NSFont(name: "FiraCode-Regular", size: 15))))
+        XCTAssertFalse(Ligatures.supported(by: try XCTUnwrap(NSFont(name: "Menlo-Regular", size: 15))))
+    }
+
+    func testOffKeepsSequencesApartInEveryFace() throws {
+        let font = try XCTUnwrap(NSFont(name: "JetBrainsMono-Regular", size: 15))
+        let apart = Ligatures.glyphs(font, "-") + Ligatures.glyphs(font, ">")
+        XCTAssertNotEqual(Ligatures.glyphs(font, "->"), apart)
+        let off = Ligatures.off(font)
+        XCTAssertEqual(Ligatures.glyphs(off, "->"), apart)
+        // SwiftTerm derives bold through NSFontManager; the settings come along.
+        let bold = NSFontManager.shared.convert(off, toHaveTrait: .boldFontMask)
+        XCTAssertEqual(bold.fontName, "JetBrainsMono-Bold")
+        XCTAssertEqual(Ligatures.glyphs(bold, "->"), Ligatures.glyphs(bold, "-") + Ligatures.glyphs(bold, ">"))
+        // Still a font that has them, so the settings page keeps its switch.
+        XCTAssertTrue(Ligatures.supported(by: off))
+    }
+
+    func testConfigLine() throws {
+        var config = try BridgeConfig.parse("font \"FiraCode-Regular\" ligatures=false")
+        XCTAssertEqual(config.ligatures, false)
+        XCTAssertEqual(config.line(for: "font"), "font \"FiraCode-Regular\" ligatures=false")
+        config.fontName = nil
+        XCTAssertEqual(config.line(for: "font"), "font ligatures=false")
+        config.ligatures = nil
+        XCTAssertNil(config.line(for: "font"))
+    }
+}
+
+final class TerminalFontsTests: XCTestCase {
+    func testCatalogNamesEachFamilyOnceWithItsReasons() {
+        let families = TerminalFonts.catalog.map(\.family)
+        XCTAssertEqual(Set(families).count, families.count)
+        for entry in TerminalFonts.catalog {
+            XCTAssertFalse(entry.why.isEmpty, entry.family)
+            XCTAssertFalse(entry.maker.isEmpty, entry.family)
+        }
+        XCTAssertFalse(families.contains("Courier New"))
+    }
+
+    func testOffersOnlyWhatTheMacHasInCatalogOrder() {
+        let have = ["Hack": "Hack-Regular", "PT Mono": "PTMono-Regular", "JetBrains Mono": "JetBrainsMono-Regular"]
+        let offered = TerminalFonts.offered { have[$0] }
+        XCTAssertEqual(offered.map(\.entry.family), ["JetBrains Mono", "PT Mono", "Hack"])
+        XCTAssertEqual(offered.map(\.postScriptName), ["JetBrainsMono-Regular", "PTMono-Regular", "Hack-Regular"])
+        XCTAssertEqual(offered.first?.entry.family, TerminalFonts.defaultFamily)
+    }
+
+    @MainActor
+    func testPreviewIsAPNGOfAFontTheMacHas() throws {
+        let url = try XCTUnwrap(FontPreview.dataURL(face: "Menlo-Regular", ligatures: true))
+        XCTAssertTrue(url.hasPrefix("data:image/png;base64,"))
+        let png = try XCTUnwrap(Data(base64Encoded: String(url.dropFirst("data:image/png;base64,".count))))
+        let image = try XCTUnwrap(NSBitmapImageRep(data: png))
+        XCTAssertEqual(image.pixelsWide, 600)
+        XCTAssertNil(FontPreview.dataURL(face: "NoSuchFont-Regular", ligatures: true))
+    }
+
+    @MainActor
+    func testOptionsMarkTheDefaultAndKeepAFontTheCatalogLacks() {
+        let offered = TerminalFonts.offered { ["JetBrains Mono": "JetBrainsMono-Regular", "PT Mono": "PTMono-Regular"][$0] }
+        let plain = SettingsStore.fontOptions(chosen: nil, offered: offered)
+        // JetBrains Mono is the default, so choosing it removes the font's name from config.kdl.
+        XCTAssertEqual(plain.map(\.value), ["", "PTMono-Regular"])
+        XCTAssertEqual(plain.first?.tags?.first, "Default")
+        XCTAssertEqual(plain.last?.maker, "ParaType, 2012")
+        // A font config.kdl names outside the catalog stays choosable, and isn't listed twice.
+        XCTAssertEqual(SettingsStore.fontOptions(chosen: "Monaco", offered: offered).map(\.value), ["", "PTMono-Regular", "Monaco"])
+        XCTAssertEqual(SettingsStore.fontOptions(chosen: "PTMono-Regular", offered: offered).count, 2)
+        XCTAssertEqual(SettingsStore.fontOptions(chosen: "JetBrainsMono-Regular", offered: offered).count, 2)
     }
 }

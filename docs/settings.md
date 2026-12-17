@@ -3,7 +3,7 @@
 The gear beside the sidebar button, or ⌘,, shows Bridge's settings and where
 each comes from. The page opens with its filter ready to type in.
 
-Change a setting right on the page: pick a font, step the font size or the
+Change a setting right on the page: pick a font, step the font size, slide the
 interface scale, or flip the calendar on. Each change is written into `config.kdl` and applied at once.
 
 Settings live in `config.kdl`, written in [KDL](https://kdl.dev) like zellij's
@@ -17,8 +17,30 @@ save the file.
 font "<PostScript font name>" size=<points>
 ```
 
-Without a font line, Bridge uses PT Mono, then SF Mono, then Menlo, at 15
+Without a font line, Bridge uses JetBrains Mono, which comes with it, at 15
 points.
+
+The settings page shows the font in use; click it to see a short list of fonts
+rather than every monospaced face on your Mac, each with a line on why it's
+there and a sample of terminal text drawn in it:
+
+- JetBrains Mono (`JetBrainsMono-Regular`), the default, and Fira Code
+  (`FiraCode-Regular`), which come with Bridge.
+- PT Mono and Menlo, which come with macOS.
+- Cascadia Code, IBM Plex Mono, Source Code Pro, Iosevka, Hack, and Monaspace
+  Neon, once you've installed them.
+
+Any other font still works by its PostScript name in `config.kdl`, and the page
+lists it while it's chosen.
+
+Fonts like those two join sequences such as `->`, `!=`, and `>=` into one
+glyph. For a font that does, the settings page shows a **Ligatures** switch;
+turning it off adds `ligatures=false` to the font line, and Bridge draws each
+character on its own:
+
+```text
+font "JetBrainsMono-Regular" ligatures=false
+```
 
 ```text
 interface scale=<ratio>
@@ -26,7 +48,8 @@ interface scale=<ratio>
 
 Everything outside the terminal, the tab names in the sidebar and the side
 panel, sized as a share of the terminal's font: `0.9` makes it 90% of the font
-size, from 0.5 to 1. Without it, 1, the same size as the terminal. There's one
+size, `1.5` half again as big, from 0.5 to 2. Without it, 1, the same size as
+the terminal. The settings page's slider stops at every 10%. There's one
 font size, so ⌘= and ⌘- move the interface with the terminal.
 
 ```text

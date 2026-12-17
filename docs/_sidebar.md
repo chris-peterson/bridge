@@ -6,4 +6,5 @@
 - **Develop**
   - [Architecture](/develop/architecture.md)
   - [Decisions](/develop/decisions.md)
+  - [Bundled fonts](/develop/fonts.md)
   - [Requirements](/SPEC.md)
