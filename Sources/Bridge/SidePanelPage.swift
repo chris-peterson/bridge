@@ -240,7 +240,7 @@ pre.well.clipped:not(.open)::after {
 .font .name { color: var(--text); font-weight: 600; }
 .font .maker { color: var(--text3); font-size: 11.5px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .font .about { grid-column: 2; display: block; min-width: 0; }
-.font .why { display: block; font-size: 12px; margin-top: 2px; line-height: 1.4; }
+.font .why { display: block; font-size: 12px; margin-top: 2px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .font .preview { display: block; width: 300px; max-width: 100%; height: auto; margin-top: 7px; border-radius: 7px; }
 .font .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .font .tags span { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.06); color: var(--text3); }

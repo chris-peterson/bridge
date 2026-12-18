@@ -22,7 +22,8 @@ project and task; without, the focused pane's title and folder.
 
 If you detach inside a tab (zellij's own detach), the tab shows "detached" and
 Return reattaches it. If you quit zellij inside a tab, the tab closes; in a
-workspace's last tab, `exit` closes the window.
+workspace's last tab, `exit` closes the window, and when that was the only
+window open, Bridge quits.
 
 ## The sidebar
 
@@ -38,8 +39,8 @@ close, minimize, and zoom buttons come back on their own.
   empty sidebar space.
 - Drag the pinned sidebar's edge to make it wider or narrower.
 - Switching tabs from the keyboard shows where you landed, centered near the
-  top of the terminal (`⌘1 beacon`), for a moment; a hidden sidebar stays
-  hidden.
+  top of the terminal beside the sidebar (`⌘1 beacon`), for a moment; a hidden
+  sidebar stays hidden.
 
 The buttons at the bottom of the sidebar open the
 [session page](using.md?id=the-session-page), with the tab's recent
@@ -140,7 +141,7 @@ tab with no agent (Claude Code, Codex, or Grok Build) running in it, which close
 for good, as a terminal window does. So does a workspace whose last tab's session
 ends.
 
-Closing the last window leaves Bridge running. Clicking its Dock icon reopens
+Closing the last window leaves Bridge running; `exit` in its last tab quits it. Clicking its Dock icon reopens
 the workspace you hibernated most recently, or a new one.
 
 ## Quitting hibernates

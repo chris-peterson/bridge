@@ -802,6 +802,8 @@ final class TerminalFontsTests: XCTestCase {
         XCTAssertEqual(Set(families).count, families.count)
         for entry in TerminalFonts.catalog {
             XCTAssertFalse(entry.why.isEmpty, entry.family)
+            // One line on the settings page.
+            XCTAssertLessThanOrEqual(entry.why.count, 50, entry.family)
             XCTAssertFalse(entry.maker.isEmpty, entry.family)
         }
         XCTAssertFalse(families.contains("Courier New"))

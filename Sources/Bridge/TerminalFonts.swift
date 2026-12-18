@@ -9,7 +9,7 @@ enum TerminalFonts {
         let family: String
         let maker: String
         let year: Int
-        /// Why it's on the list, in a sentence.
+        /// Why it's on the list, in a phrase that fits the settings page's one line.
         let why: String
         let source: Source
     }
@@ -33,34 +33,34 @@ enum TerminalFonts {
 
     static let catalog: [Entry] = [
         .init(family: "JetBrains Mono", maker: "JetBrains", year: 2020,
-              why: "Bridge's default: a tall lowercase, even shapes, and a true italic, drawn for long hours of reading code.",
+              why: "Tall lowercase and a true italic, made for code.",
               source: .bridge),
         .init(family: "Fira Code", maker: "Nikita Prokopov", year: 2014,
-              why: "Mozilla's Fira Mono with the ligatures that made them common; warmer than JetBrains Mono.",
+              why: "Warm and rounded, with ligatures.",
               source: .bridge),
         .init(family: "PT Mono", maker: "ParaType", year: 2012,
-              why: "Wide and calm, with open shapes; Bridge's default before JetBrains Mono. No italic.",
+              why: "Wide and calm, with open shapes; no italic.",
               source: .macOS),
         .init(family: "Menlo", maker: "Apple", year: 2009,
-              why: "Xcode's font for years, from the Bitstream Vera and DejaVu line; plain and familiar.",
+              why: "Plain and familiar.",
               source: .macOS),
         .init(family: "Cascadia Code", maker: "Microsoft", year: 2019,
-              why: "Windows Terminal's default, with a cursive italic that sets comments apart.",
+              why: "A cursive italic that sets comments apart.",
               source: .installed),
         .init(family: "IBM Plex Mono", maker: "IBM", year: 2017,
-              why: "Slab-like serifs on i, l, and r; reads more like print than most coding fonts.",
+              why: "Slab serifs; reads more like print.",
               source: .installed),
         .init(family: "Source Code Pro", maker: "Adobe", year: 2012,
-              why: "Light, open, and neutral; a widely used, safe choice.",
+              why: "Light, open, and neutral.",
               source: .installed),
         .init(family: "Iosevka", maker: "Belleve Invis", year: 2015,
-              why: "Narrow, so more columns fit across a split pane.",
+              why: "Narrow, so more columns fit in a split.",
               source: .installed),
         .init(family: "Hack", maker: "Source Foundry", year: 2015,
-              why: "Tuned for small sizes on screen; sturdy and plain.",
+              why: "Tuned for small sizes; sturdy and plain.",
               source: .installed),
         .init(family: "Monaspace Neon", maker: "GitHub Next", year: 2023,
-              why: "Texture healing evens out crowded letters, like an m beside an i.",
+              why: "Texture healing evens out crowded letters.",
               source: .installed),
     ]
 

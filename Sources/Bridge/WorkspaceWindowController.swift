@@ -70,6 +70,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The tab a keyboard jump landed on, over the terminal while the sidebar is hidden (SIDEBAR-04).
     private let jumpOverlay = ToastView(frame: .zero)
     private var jumpShown = 0
+    /// The jump overlay's own width, before it's fitted to the terminal.
+    private var jumpWidth: CGFloat = 0
     private var search: TabSearchView?
     private let devFrame: DevFrame? = Channel.current == .dev ? DevFrame() : nil
 
@@ -129,11 +131,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         installKeyMonitor()
         if let frame {
             window.setFrame(from: frame)
-        } else if let front = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0 !== window }) {
-            window.setFrame(front.frame, display: false)
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: front.frame.minX, y: front.frame.maxY)))
         } else {
-            window.center()
+            // A window with no frame of its own fills the screen the front window is on, less
+            // the menu bar and the Dock.
+            let front = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0 !== window })
+            if let screen = front?.screen ?? NSScreen.main {
+                window.setFrame(screen.visibleFrame, display: false)
+            } else {
+                window.center()
+            }
         }
     }
 
@@ -279,7 +285,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
         placeholder.frame = NSRect(x: 0, y: card.bounds.midY - 10, width: card.bounds.width, height: 20)
         toast.frame = toastFrame(width: toast.frame.width)
-        jumpOverlay.frame = jumpFrame(width: jumpOverlay.frame.width)
+        jumpOverlay.frame = jumpFrame(width: jumpWidth)
         layoutSearch()
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
@@ -448,21 +454,30 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// `exited` is a tab whose session ended on its own; when it was the last, the workspace
-    /// asks whether to hibernate or discard itself (WORKSPACE-15) rather than open a new tab.
+    /// closes itself (WORKSPACE-15), and the app may quit with it (WORKSPACE-17), rather than
+    /// open a new tab.
     private func close(_ tab: TabSession, exited: Bool = false) {
         tab.markEnded()
         tab.terminal.terminate()
         tab.terminal.removeFromSuperview()
         store.remove(tab)
-        if let zellij {
-            DispatchQueue.global(qos: .utility).async { zellij.deleteSession(tab.sessionName) }
+        let session = tab.sessionName
+        let zellij = self.zellij
+        guard store.isEmpty, exited, onLastTabExited != nil else {
+            if let zellij {
+                DispatchQueue.global(qos: .utility).async { zellij.deleteSession(session) }
+            }
+            if store.isEmpty { newTab() }
+            return
         }
-        guard store.isEmpty else { return }
-        if exited, let onLastTabExited {
-            Log.info("last tab of workspace \(name) ended: closing it")
-            onLastTabExited(self)
-        } else {
-            newTab()
+        Log.info("last tab of workspace \(name) ended: closing it")
+        // The session goes first, since the app may quit as soon as the workspace closes.
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            zellij?.deleteSession(session)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.onLastTabExited?(self)
+            }
         }
     }
 
@@ -636,6 +651,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             context.duration = show ? 0.2 : 0.16
             context.timingFunction = CAMediaTimingFunction(name: show ? .easeOut : .easeIn)
             sidebarHost.animator().frame = target
+            // The jump overlay stays centered on what the sidebar leaves of the terminal.
+            jumpOverlay.animator().frame = jumpFrame(width: jumpWidth)
             // The rail would peek out past the panel's edge.
             rail.animator().alphaValue = show ? 0 : 1
         }, completionHandler: { [weak self] in
@@ -669,8 +686,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private func peek() {
         guard let tab = store.selected else { return }
         let index = store.selectedIndex
-        let width = jumpOverlay.show(tab.title, key: Shortcuts.hint(forIndex: index))
-        jumpOverlay.frame = jumpFrame(width: width)
+        jumpWidth = jumpOverlay.show(tab.title, key: Shortcuts.hint(forIndex: index))
+        jumpOverlay.frame = jumpFrame(width: jumpWidth)
         jumpShown += 1
         let shown = jumpShown
         jumpOverlay.layer?.removeAllAnimations()
@@ -682,9 +699,18 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func jumpFrame(width: CGFloat) -> NSRect {
-        let width = min(card.frame.width - 40, width)
-        return NSRect(x: (card.frame.midX - width / 2).rounded(), y: card.frame.maxY - 56 - ToastView.height,
+        let visible = uncoveredCard
+        let width = min(visible.width - 40, width)
+        return NSRect(x: (visible.midX - width / 2).rounded(), y: card.frame.maxY - 56 - ToastView.height,
                       width: width, height: ToastView.height)
+    }
+
+    /// The part of the card the sidebar leaves in view: all of it, unless a hidden sidebar has
+    /// slid in over its left edge on a hover.
+    private var uncoveredCard: NSRect {
+        guard !pinned, revealed else { return card.frame }
+        let left = min(max(card.frame.minX, floatingSidebarFrame(revealed: true).maxX), card.frame.maxX)
+        return NSRect(x: left, y: card.frame.minY, width: card.frame.maxX - left, height: card.frame.height)
     }
 
     // MARK: Keyboard

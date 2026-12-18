@@ -92,7 +92,8 @@ When the user chooses a hibernated workspace, the system shall reopen its window
 with its tabs reattached in order and its selected tab selected.
 
 #### `WORKSPACE-09`
-When the last window closes, the system shall keep running.
+When the last window closes, the system shall keep running, unless WORKSPACE-17
+applies.
 
 #### `WORKSPACE-10`
 When the user reopens the app with no window open, by clicking its Dock icon,
@@ -105,8 +106,9 @@ system shall bring the running copy forward and exit.
 
 #### `WORKSPACE-12`
 When a workspace's window opens, the system shall restore the frame, sidebar
-state, and sidebar width it last had, or cascade from the front window when it
-has none.
+state, and sidebar width it last had, or, when it has none, fill the screen the
+front window is on (the main screen without one), less the menu bar and the
+Dock, with the sidebar pinned.
 
 #### `WORKSPACE-13`
 The system shall offer, in the Dock menu, the open workspaces (or, with only
@@ -127,6 +129,11 @@ system shall discard the workspace and close its window.
 When the user closes a workspace's window and it holds at most one tab, with no
 agent (Claude Code, Codex, or Grok Build) running in it, the system shall discard
 the workspace without asking.
+
+#### `WORKSPACE-17`
+When zellij exits in the last tab of the only open workspace because its session
+ended, the system shall discard the workspace and quit, leaving any hibernated
+workspaces for the next launch.
 
 ### `TAB`
 Tabs and their sessions
@@ -204,7 +211,8 @@ leaves it.
 #### `SIDEBAR-04`
 When the user switches tabs from the keyboard, the system shall show the tab it
 landed on, its shortcut then its name (`⌘1 beacon`), centered near the top of
-the terminal for a moment, whether the sidebar is pinned or hidden, and leave a
+the part of the terminal the sidebar leaves in view for a moment, whether the
+sidebar is pinned, hidden, or slid in over the terminal on a hover, and leave a
 hidden sidebar hidden.
 
 #### `SIDEBAR-05`
@@ -544,7 +552,8 @@ The system shall offer a short list of terminal fonts rather than every
 monospaced face on the Mac: JetBrains Mono, the default, and Fira Code, which
 come with Bridge (BUILD-07); PT Mono and Menlo, which come with macOS; and Cascadia Code, IBM
 Plex Mono, Source Code Pro, Iosevka, Hack, and Monaspace Neon once installed.
-Each shall show why it's offered, its maker and year, where it comes from,
+Each shall show why it's offered in a phrase of one line that describes the font
+as it is, its maker and year, where it comes from,
 whether it has ligatures, and a few lines of terminal text drawn in it as the
 terminal would draw them, ligatures on or off as SETTINGS-10 sets them. A font `config.kdl` names that isn't on the list shall
 also be listed, so it stays chosen. The settings page shall show only the font in

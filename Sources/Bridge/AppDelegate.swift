@@ -213,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.panelHost = self
         controller.setCalendarEnabled(settings.config.calendarOn)
         controller.onCloseRequest = { [weak self] controller in self?.closeWorkspace(controller) }
-        controller.onLastTabExited = { [weak self] controller in self?.closeWorkspace(controller) }
+        controller.onLastTabExited = { [weak self] controller in self?.lastTabExited(in: controller) }
         controller.onAppAction = { [weak self] action, controller in
             switch action {
             case .newWorkspace: self?.newWorkspace()
@@ -309,7 +309,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         close(controller, discard: nothingToAsk(about: controller.store.tabs))
     }
 
-    func close(_ controller: WorkspaceWindowController, discard: Bool) {
+    /// A workspace's last session ended on its own (`exit`): the workspace goes (WORKSPACE-15),
+    /// and when no other window is open, the app quits the way a terminal does (WORKSPACE-17).
+    private func lastTabExited(in controller: WorkspaceWindowController) {
+        let lastWindow = windows.count == 1 && windows.first === controller
+        close(controller, discard: nothingToAsk(about: controller.store.tabs)) {
+            guard lastWindow else { return }
+            Log.info("last session of the last workspace ended: quitting")
+            NSApp.terminate(nil)
+        }
+    }
+
+    func close(_ controller: WorkspaceWindowController, discard: Bool, then done: (() -> Void)? = nil) {
         guard let index = windows.firstIndex(where: { $0 === controller }) else { return }
         var entry = controller.stateEntry
         windows.remove(at: index)
@@ -327,8 +338,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.detachAll {
             controller.teardown()
             controller.window?.close()
-            if discard, let zellij {
-                DispatchQueue.global(qos: .utility).async { sessions.forEach(zellij.deleteSession) }
+            guard discard, let zellij, !sessions.isEmpty else { done?(); return }
+            DispatchQueue.global(qos: .utility).async {
+                sessions.forEach(zellij.deleteSession)
+                if let done { DispatchQueue.main.async(execute: done) }
             }
         }
     }
@@ -441,7 +454,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if quitDecided { return .terminateNow }
         let openTabs = windows.reduce(0) { $0 + $1.store.tabs.count }
         let sleepingTabs = hibernated.reduce(0) { $0 + $1.tabs.count }
-        guard ready, openTabs + sleepingTabs > 0 else { return .terminateNow }
+        guard ready else { return .terminateNow }
+        guard openTabs + sleepingTabs > 0 else {
+            // Nothing left to come back to, as after `exit` in the last tab (WORKSPACE-17): the
+            // next launch starts fresh, as HIBERNATE-08's does, not from a save still pending.
+            saveWork?.cancel()
+            quitDecided = true
+            StateFile.delete()
+            return .terminateNow
+        }
         if !poweringOff && hibernated.allSatisfy(\.tabs.isEmpty) && nothingToAsk(about: windows.flatMap(\.store.tabs)) {
             // A lone shell has nothing to come back to, so it shuts down cleanly (HIBERNATE-08).
             discardAll { NSApp.reply(toApplicationShouldTerminate: true) }
