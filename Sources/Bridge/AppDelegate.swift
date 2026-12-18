@@ -592,12 +592,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Menus
 
+    /// The About panel's credits: what Bridge is built on, then who made it, each a link (BUILD-08).
+    private static let credits: [[(text: String, url: String?)]] = [
+        [
+            ("Terminal sessions by ", nil), ("zellij", "https://github.com/zellij-org/zellij"),
+            (", drawn by ", nil), ("SwiftTerm", "https://github.com/migueldeicaza/SwiftTerm"),
+            ("; tab status by ", nil), ("beacon", "https://github.com/chris-peterson/beacon"), (".", nil),
+        ],
+        [("By ", nil), ("Chris Peterson", "https://github.com/chris-peterson")],
+    ]
+
+    /// macOS's About panel, its credits in place of the bundle's plain copyright line, so each
+    /// name in them opens its project.
+    static func showAbout() {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.paragraphSpacing = 4
+        let base: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: paragraph,
+        ]
+        let text = NSMutableAttributedString()
+        for (index, line) in credits.enumerated() {
+            if index > 0 { text.append(NSAttributedString(string: "\n", attributes: base)) }
+            for part in line {
+                var attributes = base
+                if let url = part.url.flatMap(URL.init(string:)) {
+                    attributes[.link] = url
+                    attributes[.toolTip] = url.absoluteString
+                }
+                text.append(NSAttributedString(string: part.text, attributes: attributes))
+            }
+        }
+        NSApp.activate()
+        // An empty copyright keeps the bundle's plain line from repeating the credits unlinked.
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: text, NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): ""])
+    }
+
     private func buildMenus() {
         let main = NSMenu()
         let appName = Channel.current.appName
 
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(ActionMenuItem(title: "About \(appName)") { Self.showAbout() })
         appMenu.addItem(.separator())
         appMenu.addItem(ActionMenuItem(title: "Settings…", keyEquivalent: ",") { [weak self] in
             if let current = self?.current { current.togglePanel(.settings) } else { self?.editSettings() }

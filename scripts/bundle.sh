@@ -82,7 +82,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>The calendar page lists the day's meetings, with each one's Zoom link while it starts.</string>
-  <key>NSHumanReadableCopyright</key><string>Terminal sessions by zellij; tab status by beacon.</string>
+  <key>NSHumanReadableCopyright</key><string>Terminal sessions by zellij, drawn by SwiftTerm; tab status by beacon.</string>
 </dict>
 </plist>
 PLIST

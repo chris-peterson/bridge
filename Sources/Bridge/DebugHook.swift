@@ -37,6 +37,13 @@ final class DebugHook: NSObject {
         case "reopen": if let last = app.hibernated.last { app.reopen(last.id) }; return
         case "hibernate": return app.debugQuit(hibernate: true)
         case "discard": return app.debugQuit(hibernate: false)
+        case "about":
+            // The About panel is its own window: show it, then photograph it rather than the workspace.
+            AppDelegate.showAbout()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.snapshot(NSApp.windows.first { $0.isVisible && !($0.windowController is WorkspaceWindowController) })
+            }
+            return
         default: break
         }
         if action.hasPrefix("calendarClock:"), let minutes = Double(action.dropFirst(14)) {

@@ -841,3 +841,9 @@ The system shall bundle JetBrains Mono (regular, bold, italic, and bold italic)
 and Fira Code (regular and bold) from `fonts/`, each with its license, available
 to Bridge alone, so the settings page's font menu offers them whether or not
 they're installed.
+
+#### `BUILD-08`
+The system shall show macOS's About panel from the app menu's About item, with
+the version, credits for zellij, SwiftTerm, and beacon, and a line naming its
+author, Chris Peterson, each name a link to its project's page, the author's to
+https://github.com/chris-peterson.
