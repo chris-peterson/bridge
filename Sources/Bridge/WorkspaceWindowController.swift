@@ -5,12 +5,14 @@ import SwiftTerm
 final class ResizeHandle: NSView {
     var onDrag: ((CGFloat) -> Void)?
     var onEnd: (() -> Void)?
+    var onDoubleClick: (() -> Void)?
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
     override var mouseDownCanMoveWindow: Bool { false }
 
     override func mouseDown(with event: NSEvent) {
         guard let window, let superview else { return }
+        if event.clickCount == 2, let onDoubleClick { return onDoubleClick() }
         while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             if next.type == .leftMouseUp { break }
             onDrag?(superview.convert(next.locationInWindow, from: nil).x)
@@ -64,11 +66,25 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The top edge that brings in the Exit Full Screen button while in full screen (WORKSPACE-18).
     private let topEdge = HoverZone()
     private let exitFullScreen = FullScreenExitButton(frame: .zero)
+    /// The terminal's top-right patch that brings in the calendar button (CALENDAR-11).
+    private let calendarZone = HoverZone()
+    private let calendarCorner = CalendarCornerButton(frame: .zero)
+    private var calendarEnabled = false
+    private var calendarHover = false
+    private var calendarShown = false
     private var exitShown = false
     private var exitHideTimer: Timer?
     private let resizeHandle = ResizeHandle()
     private var panel: SidePanel?
     private var panelOpen = false
+    /// The page the side panel opens on, known before the panel itself shows it.
+    private var openPage: SidePanel.Page?
+    /// The width the user dragged the side panel to; nil while it fits its page (CALENDAR-12).
+    private(set) var panelWidth: CGFloat?
+    /// The calendar page's widest row, as it measured it.
+    private var calendarFitWidth: CGFloat?
+    private let panelResizeHandle = ResizeHandle()
+    static let minimumPanelWidth: CGFloat = 300
     /// The side panel's events and settings pages ask the app about sessions and settings.
     weak var panelHost: SidePanelHost?
     private let toast = ToastView(frame: .zero)
@@ -181,6 +197,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             selectedIndex: store.selectedIndex,
             sidebarPinned: pinned,
             sidebarWidth: Double(sidebarWidth),
+            panelWidth: panelWidth.map(Double.init),
             frame: restingFrame,
             fullScreen: inFullScreen,
             tabs: store.tabs.map(\.stateEntry)
@@ -245,6 +262,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         exitFullScreen.onClick = { [weak self] in self?.window?.toggleFullScreen(nil) }
         exitFullScreen.alphaValue = 0
         exitFullScreen.isHidden = true
+        calendarZone.onHover = { [weak self] inside in self?.calendarCornerHover(inside) }
+        calendarCorner.onClick = { [weak self] in self?.showPanel(.calendar) }
+        calendarCorner.alphaValue = 0
+        calendarCorner.isHidden = true
 
         sidebarHost.wantsLayer = true
         sidebarHost.layer?.shadowColor = NSColor.black.cgColor
@@ -265,12 +286,27 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
         toast.alphaValue = 0
         root.addSubview(toast)
+        // Above the toast, which the panel sits below, so the panel's edge takes the drag.
+        panelResizeHandle.onDrag = { [weak self] x in
+            guard let self else { return }
+            self.panelWidth = min(max(Self.minimumPanelWidth, self.root.bounds.width - x), self.panelLimit)
+            self.layoutRoot()
+        }
+        panelResizeHandle.onEnd = { [weak self] in self?.onNeedsSave?() }
+        panelResizeHandle.onDoubleClick = { [weak self] in
+            self?.panelWidth = nil
+            self?.layoutRoot()
+            self?.onNeedsSave?()
+        }
+        root.addSubview(panelResizeHandle)
         jumpOverlay.keyFirst = true
         jumpOverlay.alphaValue = 0
         root.addSubview(jumpOverlay)
         // Last, so it sits over the card; it passes clicks through.
         root.addSubview(cornerZone)
         root.addSubview(topEdge)
+        root.addSubview(calendarZone)
+        root.addSubview(calendarCorner)
         if let devFrame { root.addSubview(devFrame) }
         root.addSubview(exitFullScreen)
 
@@ -280,18 +316,17 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         sidebar.onMove = { [weak self] from, to in self?.store.move(from: from, to: to) }
         sidebar.onNewTab = { [weak self] in self?.newTab() }
         sidebar.onTogglePin = { [weak self] in self?.togglePinned() }
-        sidebar.onToggleSettings = { [weak self] in self?.togglePanel(.settings) }
-        sidebar.onToggleCalendar = { [weak self] in self?.togglePanel(.calendar) }
         sidebar.onHover = { [weak self] inside in self?.sidebarHover(inside) }
         sidebar.onRenameWorkspace = { [weak self] in self?.renameWorkspace() }
     }
 
     private func layoutRoot() {
         let full = root.bounds
-        // The panel takes at most half the window, and leaves the terminal at least 420 points.
-        let panelWidth = panelOpen ? min(SidePanel.width(zoom: SidePanel.zoom), (full.width / 2).rounded(), max(0, full.width - 420)) : 0
+        let panelWidth = panelOpen ? min(max(Self.minimumPanelWidth, panelWantedWidth), panelLimit) : 0
         panel?.isHidden = !panelOpen
         panel?.frame = NSRect(x: full.width - panelWidth, y: 0, width: panelWidth, height: full.height)
+        panelResizeHandle.isHidden = !panelOpen
+        panelResizeHandle.frame = NSRect(x: full.width - panelWidth - 3, y: 0, width: 7, height: full.height)
         // Everything else lays out as if the window ended where the panel starts.
         let bounds = NSRect(x: 0, y: 0, width: full.width - panelWidth, height: full.height)
         let gutter = panelOpen ? 2 : Self.gutter
@@ -311,6 +346,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             sidebarHost.frame = floatingSidebarFrame(revealed: revealed)
         }
         sidebar.frame = sidebarHost.bounds
+        placeTrafficLights()
         let content = terminalFrame
         for tab in store.tabs where tab.terminal.frame != content {
             tab.terminal.frame = content
@@ -322,6 +358,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
         topEdge.isHidden = !inFullScreen
+        let cornerSize = Self.calendarZoneSize, buttonSize = CalendarCornerButton.size
+        calendarZone.isHidden = !calendarEnabled
+        calendarZone.frame = NSRect(x: card.frame.maxX - cornerSize.width, y: card.frame.maxY - cornerSize.height,
+                                    width: cornerSize.width, height: cornerSize.height)
+        calendarCorner.frame = NSRect(x: card.frame.maxX - Self.calendarCornerInset - buttonSize,
+                                      y: card.frame.maxY - Self.calendarCornerInset - buttonSize, width: buttonSize, height: buttonSize)
         topEdge.frame = NSRect(x: 0, y: full.height - Self.topEdgeHeight, width: full.width, height: Self.topEdgeHeight)
         exitFullScreen.frame = exitFullScreenFrame
     }
@@ -687,10 +729,40 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         onNeedsSave?()
     }
 
+    private static let trafficLights: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+
     private func setTrafficLightsHidden(_ hidden: Bool) {
-        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+        for kind in Self.trafficLights {
             window?.standardWindowButton(kind)?.isHidden = hidden
         }
+        if !hidden { placeTrafficLights() }
+    }
+
+    /// Where AppKit put each traffic light, and where we last moved it from there.
+    private var trafficLightHomes: [NSWindow.ButtonType: (home: NSPoint, placed: NSPoint)] = [:]
+
+    /// The floating sidebar sits inset from the window's corner, so the traffic lights move in
+    /// with it: they keep the margin from its corner they have from the window's when pinned.
+    private func placeTrafficLights() {
+        guard let window else { return }
+        let offset = pinned || inFullScreen ? 0 : Self.floatingInset
+        var moved = false
+        for kind in Self.trafficLights {
+            guard let button = window.standardWindowButton(kind) else { continue }
+            // A light that isn't where we left it was put back by AppKit, which lays the
+            // titlebar out again after a resize or full screen: that spot is its home now.
+            let current = button.frame.origin
+            let home = trafficLightHomes[kind].flatMap { $0.placed == current ? $0.home : nil } ?? current
+            // The titlebar isn't flipped: down is a smaller y.
+            let target = NSPoint(x: home.x + offset, y: home.y - offset)
+            trafficLightHomes[kind] = (home, target)
+            if current != target {
+                button.setFrameOrigin(target)
+                moved = true
+            }
+        }
+        // The workspace's name and the pin line up with the lights.
+        if moved { sidebar.needsLayout = true }
     }
 
     /// The top-left patch that shows the traffic lights while the sidebar is hidden: wide
@@ -891,7 +963,27 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: Side panel
 
-    var panelPage: SidePanel.Page? { panelOpen ? panel?.page : nil }
+    var panelPage: SidePanel.Page? { panelOpen ? openPage : nil }
+
+    /// The panel takes at most half the window, and leaves the terminal at least 420 points.
+    private var panelLimit: CGFloat {
+        let width = root.bounds.width
+        return min((width / 2).rounded(), max(0, width - 420))
+    }
+
+    /// The width the user dragged the panel to, else the calendar's widest row on the calendar
+    /// page, else room for a session id (SESSION-07).
+    private var panelWantedWidth: CGFloat {
+        if let panelWidth { return panelWidth }
+        if openPage == .calendar, let calendarFitWidth { return calendarFitWidth }
+        return SidePanel.width(zoom: SidePanel.zoom)
+    }
+
+    /// Restores the width the user last dragged the panel to, nil to fit each page.
+    func setPanelWidth(_ width: CGFloat?) {
+        panelWidth = width.map { max(Self.minimumPanelWidth, $0) }
+        layoutRoot()
+    }
 
     /// Opens the side panel on `page`, or closes it when it's already showing that page.
     func togglePanel(_ page: SidePanel.Page) {
@@ -901,16 +993,18 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func showPanel(_ page: SidePanel.Page) {
         let panel = self.panel ?? makePanel()
         panelOpen = true
-        sidebar.setPanelPage(page)
+        openPage = page
         layoutRoot()
         // Shown after layout, so the panel is visible when its filter takes the keyboard.
         panel.show(page)
+        updateCalendarCorner()
     }
 
     func closePanel() {
         panelOpen = false
-        sidebar.setPanelPage(nil)
+        openPage = nil
         layoutRoot()
+        updateCalendarCorner()
         if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
     }
 
@@ -959,6 +1053,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         panel.onClose = { [weak self] in self?.closePanel() }
         panel.onSessionRequest = { [weak self] in self?.refreshSessionPage() }
         panel.onTabText = { [weak self] tabID, field, value in self?.setTabText(tabID: tabID, field: field, value: value) }
+        panel.onCalendarWidth = { [weak self] width in
+            guard let self, width != self.calendarFitWidth else { return }
+            self.calendarFitWidth = width
+            if self.panelPage == .calendar, self.panelWidth == nil { self.layoutRoot() }
+        }
         panel.onFocusTerminal = { [weak self] in
             if let selected = self?.store.selected { self?.window?.makeFirstResponder(selected.terminal) }
         }
@@ -967,15 +1066,50 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         return panel
     }
 
-    /// Shows or hides the calendar button as config.kdl turns the calendar page on or off.
+    /// Lets the calendar button come in as config.kdl turns the calendar page on or off.
     func setCalendarEnabled(_ enabled: Bool) {
-        sidebar.setCalendarShown(enabled)
+        guard enabled != calendarEnabled else { return }
+        calendarEnabled = enabled
+        layoutRoot()
+        updateCalendarCorner()
     }
 
     /// Marks the calendar button while a meeting is starting and its page is unseen (CALENDAR-09).
     func setCalendarMarked(_ marked: Bool) {
-        sidebar.setCalendarMarked(marked)
+        calendarCorner.marked = marked
+        updateCalendarCorner()
     }
+
+    /// The patch over the terminal's top right that brings in the calendar button: as wide as
+    /// the one that brings back the traffic lights, and as short.
+    static let calendarZoneSize = cornerZoneSize
+    static let calendarCornerInset: CGFloat = 10
+
+    private func calendarCornerHover(_ inside: Bool) {
+        calendarHover = inside
+        updateCalendarCorner()
+    }
+
+    /// The calendar button shows while the pointer is in the corner and while a meeting is
+    /// starting, and never while the calendar page is open, which closes from its own ×.
+    private func updateCalendarCorner() {
+        let show = calendarEnabled && panelPage != .calendar && (calendarHover || calendarCorner.marked)
+        guard show != calendarShown else { return }
+        calendarShown = show
+        if show { calendarCorner.isHidden = false }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = show ? 0.12 : 0.16
+            calendarCorner.animator().alphaValue = show ? 1 : 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.calendarShown else { return }
+                self.calendarCorner.isHidden = true
+            }
+        })
+    }
+
+    /// The pointer in the calendar's corner, for the debug hook, which has no pointer.
+    func debugCalendarHover(_ inside: Bool) { calendarCornerHover(inside) }
 
     func refreshPanel(settings: Bool = false, sessions: Bool = false) {
         guard let panel, panelOpen else { return }

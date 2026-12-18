@@ -26,6 +26,8 @@ struct AppState: Equatable {
         var selectedIndex = 0
         var sidebarPinned = true
         var sidebarWidth: Double = 248
+        /// The width the side panel was dragged to; nil while it fits each page.
+        var panelWidth: Double?
         /// The window's frame, as `NSWindow.frameDescriptor` writes it: out of full screen, the
         /// frame it returns to.
         var frame: String?
@@ -81,6 +83,9 @@ enum StateFile {
                 KDLProperty(key: "pinned", value: .bool(workspace.sidebarPinned)),
                 KDLProperty(key: "width", value: .number(workspace.sidebarWidth)),
             ]))
+            if let width = workspace.panelWidth {
+                children.append(KDLNode("panel", properties: [KDLProperty(key: "width", value: .number(width))]))
+            }
             for tab in workspace.tabs {
                 var properties = [KDLProperty(key: "session", value: .string(tab.session))]
                 if let title = tab.customTitle { properties.append(KDLProperty(key: "title", value: .string(title))) }
@@ -122,6 +127,7 @@ enum StateFile {
                     workspace.sidebarPinned = sidebar["pinned"]?.bool ?? true
                     workspace.sidebarWidth = sidebar["width"]?.number ?? 248
                 }
+                workspace.panelWidth = node.child("panel")?["width"]?.number
                 workspace.tabs = node.children(named: "tab").compactMap { tab in
                     guard let id = tab.arguments.first?.string, let session = tab["session"]?.string else { return nil }
                     return AppState.Tab(

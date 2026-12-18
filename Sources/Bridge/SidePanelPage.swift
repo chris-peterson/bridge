@@ -584,7 +584,7 @@ function back() {
 }
 
 window.bridge = {
-  page(p) { state.page = p; state.open = null; state.fontsOpen = false; state.calendarAnchor = null; render(); },
+  page(p) { state.page = p; state.open = null; state.fontsOpen = false; state.calendarAnchor = null; render(); if (p === "calendar") fitCalendar(); },
   events(list) {
     state.eventsRead = true;
     if (state.seen === null && list.length === 0) { state.events = list; render(); return; }
@@ -599,7 +599,7 @@ window.bridge = {
   command({ id, command }) { state.commands[id] = command; if (state.open === id) renderDetail(); },
   settings(s) { state.settings = s; renderSettings(); },
   session(s) { state.session = s; if (state.page === "session" && !state.open) renderSession(); },
-  calendar(c) { state.calendar = c; renderCalendar(); },
+  calendar(c) { state.calendar = c; renderCalendar(); fitCalendar(); },
   /// The session page's name field takes the keyboard, its text selected, once it shows the tab.
   focusName() { state.focusName = true; if (state.session) renderSession(); },
   /// The page's filter, when it has one showing, takes the keyboard.
@@ -837,6 +837,42 @@ function renderCalendar() {
   const kept = el.scrollTop;
   el.innerHTML = html + `<div class="tail"></div>`;
   scrollPastEnded(el, c.day, kept);
+}
+
+/// Tells the window how wide the calendar's widest row is, its title or its notes unclipped, so
+/// the panel can open at that width (CALENDAR-12). Measured when the day's meetings arrive or the
+/// page opens, not on the clock's redraws, so the panel doesn't twitch as "in 12 min" counts down.
+/// A row without a Join button keeps room for Join late, so the panel holds when one appears.
+function fitCalendar() {
+  const el = $("calendar");
+  if (!el.clientWidth) return;
+  const textWidth = node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getBoundingClientRect().width;
+  };
+  const probe = document.createElement("button");
+  probe.className = "join late";
+  probe.textContent = "Join late";
+  el.appendChild(probe);
+  const joinWidth = probe.offsetWidth;
+  probe.remove();
+  let widest = 0;
+  for (const row of el.querySelectorAll(".mt")) {
+    const what = row.querySelector(".what"), join = row.querySelector(".join");
+    const text = Math.max(...Array.from(what.children, textWidth));
+    const others = row.offsetWidth - what.clientWidth - (join ? join.offsetWidth : 0) + (row.classList.contains("allday") ? 0 : joinWidth);
+    const margins = parseFloat(getComputedStyle(row).marginLeft) + parseFloat(getComputedStyle(row).marginRight);
+    widest = Math.max(widest, Math.ceil(others + text + margins));
+  }
+  const bar = el.querySelector(".daybar");
+  if (bar) {
+    const style = getComputedStyle(bar), gap = parseFloat(style.columnGap) || 0;
+    const parts = Array.from(bar.children, child => child.classList.contains("label") ? textWidth(child) : child.offsetWidth);
+    const width = parts.reduce((a, b) => a + b, 0) + gap * (parts.length - 1) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    if (widest) widest = Math.max(widest, Math.ceil(width));
+  }
+  post({ type: "calendarWidth", width: widest || null });
 }
 
 /// Puts the first thing still to come at the top, under the day bar, with room below for it to

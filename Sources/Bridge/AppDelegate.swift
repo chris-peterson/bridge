@@ -213,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let controller = WorkspaceWindowController(workspaceID: entry.id, name: entry.name, named: entry.named, placement: placement, style: style)
         controller.onRenamed = { [weak self] in self?.workspacesChanged() }
         controller.setPinned(entry.sidebarPinned, width: CGFloat(entry.sidebarWidth))
+        controller.setPanelWidth(entry.panelWidth.map { CGFloat($0) })
         controller.onNeedsSave = { [weak self] in self?.scheduleSave() }
         controller.panelHost = self
         controller.setCalendarEnabled(settings.config.calendarOn)

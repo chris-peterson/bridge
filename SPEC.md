@@ -106,7 +106,8 @@ system shall bring the running copy forward and exit.
 
 #### `WORKSPACE-12`
 When a workspace's window opens, the system shall restore the frame, full
-screen, sidebar state, and sidebar width it last had. When the window has no
+screen, sidebar state, sidebar width, and side panel width (SESSION-09) it last
+had. When the window has no
 frame of its own and no other window is open, the system shall instead restore
 the frame and full screen the front window last had, even after its workspace
 ended. Otherwise it shall fill the screen the front window is on (the main
@@ -218,7 +219,8 @@ or blocked.
 
 #### `SIDEBAR-03`
 While the sidebar is hidden, when the pointer rests on the rail, the system shall
-slide the sidebar in over the terminal, and slide it away once the pointer
+slide the sidebar in over the terminal, inset from the window's corner with the
+traffic lights moved in by the same amount, and slide it away once the pointer
 leaves it.
 
 #### `SIDEBAR-04`
@@ -240,10 +242,9 @@ row and from a double-click on empty sidebar space.
 #### `SIDEBAR-07`
 The system shall place a pin button at the top right of the sidebar, level with
 the traffic lights, filled and lit while the sidebar is pinned, that pins or
-unpins it as ⌘/ does; place the calendar button while CALENDAR-01 turns it on and
-the settings button together, centered at the bottom of the sidebar, keeping lit
-the button whose side panel page is showing; and start the tabs just below the
-traffic lights.
+unpins it as ⌘/ does; start the tabs just below the traffic lights; and put no
+buttons at the bottom of the sidebar, settings being ⌘, and the app menu's
+Settings… and the calendar the corner button of CALENDAR-11.
 
 #### `SIDEBAR-08`
 The system shall draw the window as one flat surface with the terminal as a card
@@ -418,10 +419,11 @@ user clicks one, the system shall copy that value and show a green check in the
 icon's place for about a second.
 
 #### `SESSION-07`
-The system shall make the side panel wide enough that an agent's session id shows
-on one line at the panel's zoom (SETTINGS-09), and never narrower than 392
-points, while taking at most half the window and leaving the terminal at least
-420 points.
+Until the user drags it (SESSION-09), the system shall make the side panel wide
+enough that an agent's session id shows on one line at the panel's zoom
+(SETTINGS-09), and never narrower than 392 points, the calendar page aside
+(CALENDAR-12), while taking at most half the window and leaving the terminal at
+least 420 points.
 
 #### `SESSION-08`
 The system shall show the tab's name and subtitle on the session page as fields,
@@ -433,12 +435,19 @@ When a field lets go of the keyboard, the system shall apply its text to the tab
 and Escape put back what the field held, each giving the keyboard back to the
 terminal.
 
+#### `SESSION-09`
+When the user drags the side panel's left edge, the system shall resize it, no
+narrower than 300 points and within SESSION-07's limits, and keep that width for
+every page of that workspace's panel and across launches; when the user
+double-clicks that edge, the system shall return the panel to fitting each page
+(SESSION-07, CALENDAR-12).
+
 ### `CALENDAR`
 The calendar page
 
 #### `CALENDAR-01`
 Where `config.kdl` holds `calendar true` (or a bare `calendar`), the system shall
-show the calendar button (SIDEBAR-07) and read the calendar store; while it
+offer the calendar button (CALENDAR-11) and read the calendar store; while it
 doesn't, the system shall never ask macOS for calendar access, and the calendar
 page shall say how to turn it on, with an Edit config.kdl button.
 
@@ -495,13 +504,29 @@ it through and say Canceled, without that prefix in its title, and show no Join,
 Join late, or Zoom note for it; it shall never mark it as under way or next
 (CALENDAR-04), nor request attention for it (CALENDAR-08).
 
+#### `CALENDAR-11`
+While CALENDAR-01 turns the calendar on and the calendar page isn't open, when
+the pointer comes into the terminal's top right corner, the system shall show a
+calendar button there that opens the calendar page beside the terminal, and hide
+it once the pointer leaves; the system shall also show it while CALENDAR-09 marks
+it, and never while the calendar page is open.
+
+#### `CALENDAR-12`
+Until the user drags the side panel (SESSION-09), the system shall open the
+calendar page as wide as its widest meeting needs for its title, its notes, and
+a Join late button each on one line, or its day bar, no narrower than 300
+points and within SESSION-07's limits; it shall measure when the day's meetings
+arrive or the page opens, not as the clock redraws them, and use SESSION-07's
+width while the day has no meetings.
+
 ### `STATE`
 What Bridge keeps on disk
 
 #### `STATE-01`
 The system shall keep its workspaces in `state.kdl` in the state folder, written
 in KDL v1: each workspace's name, id, open or hibernated, selected tab, window
-frame and full screen, and sidebar state and width; each tab's id, session,
+frame and full screen, sidebar state and width, and the side panel's width when
+the user dragged it; each tab's id, session,
 name, and last title and subtitle; and the front window's last frame and full
 screen, kept when no workspace is left.
 

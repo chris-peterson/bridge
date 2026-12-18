@@ -398,7 +398,7 @@ final class StateFileTests: XCTestCase {
             hibernatedAt: Date(timeIntervalSince1970: 1_800_000_000),
             workspaces: [
                 AppState.Workspace(
-                    id: "k3m9qa", name: "Clients", named: true, isOpen: true, selectedIndex: 1, sidebarPinned: false, sidebarWidth: 260,
+                    id: "k3m9qa", name: "Clients", named: true, isOpen: true, selectedIndex: 1, sidebarPinned: false, sidebarWidth: 260, panelWidth: 520,
                     frame: "100 100 1280 820 0 0 3840 2130",
                     tabs: [
                         AppState.Tab(id: "a", session: "bridge-a", customTitle: nil, lastTitle: "bridge", lastSubtitle: "sidebar"),
@@ -427,6 +427,21 @@ final class StateFileTests: XCTestCase {
         XCTAssertNil(state.hibernatedAt)
         XCTAssertEqual(state.workspaces.first?.isOpen, false)
         XCTAssertEqual(state.workspaces.first?.tabs, [AppState.Tab(id: "abc234", session: "bridge-abc234", customTitle: "logs", customSubtitle: "api")])
+    }
+
+    func testThePanelFitsItsPageUntilDragged() throws {
+        let state = try StateFile.decode("""
+            version 1
+            workspace "Clients" id="k3m9qa" {
+                sidebar pinned=true width=248
+            }
+            workspace "Side project" id="p2q3r4" {
+                panel width=480
+            }
+            """)
+        XCTAssertNil(state.workspaces[0].panelWidth)
+        XCTAssertEqual(state.workspaces[1].panelWidth, 480)
+        XCTAssertFalse(StateFile.encode(AppState(workspaces: [state.workspaces[0]])).contains("panel"))
     }
 
     func testKeepsTheLastWindowWhenNoWorkspaceIsLeft() throws {

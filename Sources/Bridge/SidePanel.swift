@@ -104,6 +104,9 @@ final class SidePanel: NSView, WKNavigationDelegate {
     var onTabText: ((String, String, String) -> Void)?
     /// A field on the page let go of the keyboard (Return or Escape), back to the terminal.
     var onFocusTerminal: (() -> Void)?
+    /// The calendar page measured its widest row, in points at the pages' zoom; nil while it
+    /// has no meetings to measure (CALENDAR-12).
+    var onCalendarWidth: ((CGFloat?) -> Void)?
     private(set) var page: Page?
     private let web: WKWebView
     private var loaded = false
@@ -325,6 +328,7 @@ final class SidePanel: NSView, WKNavigationDelegate {
             calendarOffset = step == 0 ? 0 : calendarOffset + step
             refreshCalendar()
         case "calendarPrivacy": NSWorkspace.shared.open(CalendarFeed.privacySettings)
+        case "calendarWidth": onCalendarWidth?((message["width"] as? Double).map { (CGFloat($0) * Self.zoom).rounded(.up) })
         case "open":
             if let string = message["url"] as? String, let url = URL(string: string), ["http", "https"].contains(url.scheme) {
                 NSWorkspace.shared.open(url)

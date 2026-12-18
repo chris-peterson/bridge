@@ -400,6 +400,37 @@ and the top right of the tabs is free in both states.
 
 **Reopen when** the header needs that corner for something else.
 
+## The sidebar has no footer; the calendar waits in the terminal's corner
+
+**Decided:** the sidebar's footer, with its calendar and settings buttons, is
+gone. Settings is ⌘, and the app menu's Settings…; the calendar is ⌘J and a
+button that comes into the terminal's top right corner when the pointer does,
+or when a meeting is starting, and stays away while the calendar is open.
+
+Settings is opened rarely and already has two ways in, so a button for it cost
+the tabs a row every day. The calendar earns a button, but one that shows all
+the time is chrome over the work; hidden in the corner beside where its panel
+opens, it is a hover away, and still shows itself when a meeting needs you
+(CALENDAR-09). Once the calendar is open, the panel's own × puts it away, so
+the button would only be a second way to the same place.
+
+**Reopen when** a second page wants a corner button, or the hover is missed
+often enough that the button should stay.
+
+## The side panel fits its page until dragged
+
+**Decided:** the calendar page opens as wide as its widest meeting, within the
+panel's limits; dragging the panel's left edge sets a width that every page then
+keeps, across launches, and a double-click on that edge goes back to fitting.
+
+The calendar's titles were cut short at the session page's width, and the width
+that suits one day's meetings is the wrong one for another, so it measures its
+rows. It measures when the meetings arrive rather than as the clock redraws
+them, and keeps room for Join late on every row, so the panel doesn't twitch as
+a meeting counts down. A width the user chose is a choice, so it beats the fit.
+
+**Reopen when** pages want widths of their own after a drag.
+
 ## Full screen has its own way out
 
 **Decided:** in full screen, the pointer at the window's top edge drops in a

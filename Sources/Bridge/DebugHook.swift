@@ -65,6 +65,8 @@ final class DebugHook: NSObject {
         case "settings": controller.showPanel(.settings)
         case "session": controller.showPanel(.session)
         case "calendar": controller.showPanel(.calendar)
+        case "calendarHover": controller.debugCalendarHover(true)
+        case "calendarLeave": controller.debugCalendarHover(false)
         case "search": app.searchTabs(from: controller)
         case "panelClose": controller.closePanel()
         case "panelSnapshot": controller.debugPanel(snapshot: Paths.appSupport.appendingPathComponent("panel.png"))

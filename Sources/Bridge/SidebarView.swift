@@ -12,12 +12,12 @@ final class FlippedView: NSView {
 /// The stacked tabs. Pinned, it is the window's own left column, the same surface as the
 /// gutter around the terminal; unpinned, it floats over the terminal's left edge while
 /// revealed, like the Dock. Its header clears the traffic lights and holds the workspace's
-/// name and the pin; a new tab row follows the last tab, and the footer centers the calendar
-/// and settings buttons.
+/// name and the pin; a new tab row follows the last tab.
 @MainActor
 final class SidebarView: NSView {
     static let headerHeight: CGFloat = 36
-    static let footerHeight: CGFloat = 36
+    /// Room under the last tab, clear of the window's bottom corner.
+    static let bottomInset: CGFloat = 8
     static let inset: CGFloat = 8
     static let spacing: CGFloat = 2
 
@@ -26,8 +26,6 @@ final class SidebarView: NSView {
     /// Pins or unpins the sidebar, at the top right of the tabs (SIDEBAR-07).
     private let pinButton = HoverButton()
     private let newTabRow = NewTabRow()
-    private let settingsButton = HoverButton()
-    private let calendarButton = HoverButton()
     private let nameField = NSTextField(labelWithString: "")
     private(set) var cards: [TabCardView] = []
     private var draggingCard: TabCardView?
@@ -38,8 +36,6 @@ final class SidebarView: NSView {
     var onMove: ((Int, Int) -> Void)?
     var onNewTab: (() -> Void)?
     var onTogglePin: (() -> Void)?
-    var onToggleSettings: (() -> Void)?
-    var onToggleCalendar: (() -> Void)?
     var onHover: ((Bool) -> Void)?
     var onRenameWorkspace: (() -> Void)?
     /// Set while a drag holds the sidebar open.
@@ -77,20 +73,6 @@ final class SidebarView: NSView {
 
         newTabRow.onClick = { [weak self] in self?.onNewTab?() }
         document.addSubview(newTabRow)
-
-
-        settingsButton.symbol("gearshape", size: 13)
-        settingsButton.toolTip = "Settings (⌘,)"
-        settingsButton.target = self
-        settingsButton.action = #selector(settingsClicked)
-        addSubview(settingsButton)
-
-        calendarButton.symbol("calendar", size: 13)
-        calendarButton.toolTip = "Calendar (⌘J)"
-        calendarButton.target = self
-        calendarButton.action = #selector(calendarClicked)
-        calendarButton.isHidden = true
-        addSubview(calendarButton)
 
         nameField.font = .systemFont(ofSize: 12, weight: .medium)
         nameField.textColor = Theme.tertiaryText
@@ -137,18 +119,8 @@ final class SidebarView: NSView {
                                  width: pinSize.width, height: pinSize.height)
         nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: max(0, pinButton.frame.minX - nameStart.x - 6), height: 16)
 
-        // The buttons, centered in the footer.
-        let buttonSize = NSSize(width: 26, height: 22), step: CGFloat = 28
-        let footerMid = bounds.height - Self.footerHeight / 2 - (floating ? 2 : 0)
-        let buttons = [calendarButton, settingsButton].filter { !$0.isHidden }
-        let firstX = bounds.midX - step * CGFloat(buttons.count - 1) / 2 - buttonSize.width / 2
-        for (index, button) in buttons.enumerated() {
-            button.frame = NSRect(x: firstX + CGFloat(index) * step, y: footerMid - buttonSize.height / 2,
-                                  width: buttonSize.width, height: buttonSize.height)
-        }
-
-        let top = Self.headerHeight - (floating ? 6 : 0)
-        let bottom = Self.footerHeight + (floating ? 2 : 0)
+        let top = Self.headerHeight
+        let bottom = Self.bottomInset
         scroll.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top - bottom))
         layoutCards(animated: false)
     }
@@ -282,27 +254,6 @@ final class SidebarView: NSView {
     override func mouseExited(with event: NSEvent) { onHover?(false) }
 
     @objc private func toggleClicked() { onTogglePin?() }
-    @objc private func settingsClicked() { onToggleSettings?() }
-    @objc private func calendarClicked() { onToggleCalendar?() }
-
-    /// The calendar button shows only while config.kdl turns the calendar page on (CALENDAR-01).
-    func setCalendarShown(_ shown: Bool) {
-        guard calendarButton.isHidden == shown else { return }
-        calendarButton.isHidden = !shown
-        needsLayout = true
-    }
-
-    /// Marks the calendar button while a meeting's Join window is open and unseen (CALENDAR-09).
-    func setCalendarMarked(_ marked: Bool) {
-        calendarButton.marked = marked
-        calendarButton.toolTip = marked ? "Calendar (⌘J): a meeting is starting" : "Calendar (⌘J)"
-    }
-
-    /// Lights the header button whose page the side panel is showing.
-    func setPanelPage(_ page: SidePanel.Page?) {
-        settingsButton.isOn = page == .settings
-        calendarButton.isOn = page == .calendar
-    }
 }
 
 /// A menu item that runs a closure.
