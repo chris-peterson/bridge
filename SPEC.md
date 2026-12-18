@@ -308,7 +308,7 @@ point larger or smaller, between 8 and 40 points, with the interface following i
 each launch at its sizes.
 
 #### `SHORTCUT-11`
-When the user presses ⌘P or F1, the system shall open tab search (SEARCH-01), or
+When the user presses ⌘P or F1, the system shall open search (SEARCH-01), or
 close it when it's open.
 
 #### `SHORTCUT-12`
@@ -359,15 +359,15 @@ of the channel, delete their resurrection data, and start the next launch with
 one new workspace.
 
 ### `SEARCH`
-Tab search
+Search
 
 #### `SEARCH-01`
-When the user opens tab search, the system shall show a field over the terminal
+When the user opens search, the system shall show a field over the terminal
 card with the keyboard in it, and list every tab in every workspace: the front
 workspace's first, then the other open workspaces', then the hibernated ones'.
 
 #### `SEARCH-02`
-When the user types in tab search, the system shall list first the tabs whose own
+When the user types in search, the system shall list first the tabs whose own
 name, pane title, folder, workspace, or beacon project, task, or mode hold every
 word typed, then the tabs matched only by an event one of their agent sessions
 announced (its key, body, folder, branch, or replies), each group in the order
@@ -386,10 +386,46 @@ shall move the highlight, which starts on the first result, and Escape or a
 click outside the search shall close it and return the keyboard to the terminal.
 
 #### `SEARCH-05`
-When the user types in tab search, the system shall list, after the tabs, the
-side panel's pages (session, calendar, and settings) whose name or terms hold
+When the user types in search, the system shall list, after the tabs and
+directories, the side panel's pages (session, calendar, and settings) whose name or terms hold
 every word typed, each with its symbol, a line on what it shows, and its shortcut;
 Return or a click on one shall show that page (SHORTCUT-07).
+
+#### `SEARCH-06`
+When the user types in search, the system shall list, after the tabs, up to ten
+of the directories `zoxide query --list` returns for the words typed, in
+zoxide's order, each with its name and its path abbreviated to `~`, leaving out
+any directory a listed tab's focused pane is in.
+
+#### `SEARCH-07`
+When the user presses Return or clicks a directory, the system shall open a new
+tab in it after the front workspace's last tab and select it.
+
+#### `SEARCH-08`
+When the user presses ⌘T on a tab or directory result, the system shall open a
+new tab in its directory (a tab's focused pane's) in the front workspace; ⌘N
+shall open a new workspace whose first tab starts there. On a result without a
+directory (a hibernated tab, a page, or a menu item), the system shall beep and
+leave search open.
+
+#### `SEARCH-09`
+When the user opens a tab from a directory result, the system shall run
+`zoxide add` on that directory, as `z` does.
+
+#### `SEARCH-10`
+If zoxide isn't on the user's PATH, then once something is typed, search shall
+say so beneath its results and list no directories.
+
+#### `SEARCH-11`
+When the user types in search, the system shall list last every enabled item in
+Bridge's menu bar whose title or menu holds every word typed, each with its menu
+and its shortcut, leaving out the items search itself lists as pages
+(SEARCH-05) and its own.
+
+#### `SEARCH-12`
+When the user presses Return or clicks a menu item, the system shall close search
+and run the item as the menu would. While more results match than search shows,
+↑ and ↓ shall scroll through them.
 
 ### `SESSION`
 The session page

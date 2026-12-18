@@ -224,6 +224,33 @@ belong to a session that has since moved on to other work.
 **Reopen when** a sidebar filter is wanted for one workspace's tabs; it can sit
 beside the palette.
 
+## Search finds directories through zoxide, and everything else Bridge offers
+
+**Decided:** ⌘P searches more than tabs. Once something is typed, it lists
+zoxide's directories after the tabs, then the side panel's pages, then the menu
+bar's items. Return on a directory opens a new tab there; ⌘T and ⌘N on any
+result with a directory open a new tab or workspace in it. Bridge asks zoxide on
+each keystroke (`zoxide query --list`), runs `zoxide add` when it opens one, and
+keeps no list of directories of its own.
+
+Opening a new tab in a project directory is the most common reason to reach for
+a terminal, and zoxide already solves it: it records where the shell goes, ranks
+by frecency, and matches words in order with the last on the path's last
+component, so `github chris gitlab` finds `pwsh-gitlab`. A query takes about
+15ms. Sources that could have been merged with it (tack's repos, beacon's
+session folders, VS Code's recents, a scan of `~/src`, Spotlight) were surveyed:
+zoxide already held almost every directory they knew, and merging them would
+have meant one matcher and one ranking of Bridge's own, competing with a tool
+the user already trusts. One palette for everything follows the search-first
+tenet: a directory open in a listed tab shows as that tab, so Return goes to it
+rather than opening a duplicate, and pages and menu items come last, for
+completeness. The menu bar is read as search opens, so a new menu item is
+searchable without a list to keep in step.
+
+**Reopen when** zoxide misses directories people want (a fresh clone never
+visited is the likely one, which a scan of the source folders would add), or
+the menu items crowd out what's searched for more often.
+
 ## The session page reads rig from the process
 
 **Decided:** the session page shows what rig loaded into each agent by reading
@@ -367,7 +394,7 @@ The events page listed every session's events, with a filter, beside a session
 page that said which agents a tab runs. The question either answered was nearly
 always about the tab in front: what did its agent just do. One page answers it
 without a second button and key, and a tab's own events are few enough to need
-no filter. Finding a tab by an event any session announced is tab search's job
+no filter. Finding a tab by an event any session announced is search's job
 (⌘P), which already searches event keys, bodies, and replies.
 
 **Reopen when** someone wants every session's events in one list again, such as

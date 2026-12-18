@@ -920,6 +920,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         guard let action = Shortcuts.action(keyCode: event.keyCode, modifiers: event.modifierFlags) else {
             return false
         }
+        // While search is open, ⌘T and ⌘N open the highlighted result's directory (SEARCH-08).
+        if searchOpen, let search, action == .newTab || action == .newWorkspace {
+            search.chooseHighlighted(action == .newTab ? .newTab : .newWorkspace)
+            return true
+        }
         perform(action)
         return true
     }
@@ -1183,14 +1188,20 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     var searchOpen: Bool { search.map { !$0.isHidden } ?? false }
 
-    /// Opens tab search (SEARCH-01) over the terminal card, ready to type in.
-    func showSearch(candidates: [TabSearchCandidate], events: [BridgeEvent], onChoose: @escaping (SearchHit) -> Void) {
+    /// Opens search (SEARCH-01) over the terminal card, ready to type in.
+    func showSearch(
+        candidates: [TabSearchCandidate],
+        events: [BridgeEvent],
+        commands: [MenuCommand],
+        zoxide: Zoxide?,
+        onChoose: @escaping (SearchHit, SearchOpening) -> Void
+    ) {
         let view = search ?? makeSearch()
-        view.onChoose = { [weak self] result in
+        view.onChoose = { [weak self] hit, opening in
             self?.closeSearch()
-            onChoose(result)
+            onChoose(hit, opening)
         }
-        view.present(candidates: candidates, events: events)
+        view.present(candidates: candidates, events: events, commands: commands, zoxide: zoxide)
         view.isHidden = false
         layoutSearch()
         window?.makeFirstResponder(view.field)

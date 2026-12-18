@@ -23,10 +23,43 @@ struct TabSearchResult: Equatable {
     let event: BridgeEvent?
 }
 
-/// One row of tab search: a tab, or a side panel page listed after the tabs (SEARCH-05).
+/// One row of search: a tab, then a directory zoxide knows (SEARCH-06), a side panel page
+/// (SEARCH-05), or a menu bar item (SEARCH-11), in that order.
 enum SearchHit: Equatable {
     case tab(TabSearchResult)
+    case directory(String)
     case page(SidePanel.Page)
+    case command(MenuCommand)
+
+    /// Where ⌘T and ⌘N open a tab for this hit (SEARCH-08): a tab's focused pane's
+    /// directory, or the directory itself; nil for a page or a menu item.
+    var directory: String? {
+        switch self {
+        case .tab(let result): result.candidate.folder
+        case .directory(let path): path
+        case .page, .command: nil
+        }
+    }
+}
+
+/// An item in Bridge's menu bar, as search lists it: its title, the menu it's in, and its
+/// shortcut. `run` does what choosing it from the menu does.
+final class MenuCommand: Equatable {
+    let title: String
+    let menu: String
+    let shortcut: String
+    let run: () -> Void
+
+    init(title: String, menu: String, shortcut: String, run: @escaping () -> Void) {
+        self.title = title
+        self.menu = menu
+        self.shortcut = shortcut
+        self.run = run
+    }
+
+    var searchText: String { "\(title)\n\(menu)".lowercased() }
+
+    static func == (lhs: MenuCommand, rhs: MenuCommand) -> Bool { lhs === rhs }
 }
 
 /// The side panel's pages as tab search lists them: the words each is found by, a line on what
@@ -75,7 +108,7 @@ extension SidePanel.Page {
     }
 }
 
-/// Tab search: what the tab is (its beacon session and its own name, title, and folder) is
+/// Search: what the tab is (its beacon session and its own name, title, and folder) is
 /// searched first; the events its sessions announced second (SEARCH-02).
 enum TabSearch {
     static func words(_ query: String) -> [String] {
@@ -99,10 +132,33 @@ enum TabSearch {
         return direct + viaEvents
     }
 
-    /// The tabs `rank` finds, then the side panel pages whose name or terms hold every word,
-    /// which an empty query leaves out (SEARCH-05).
-    static func search(_ query: String, candidates: [TabSearchCandidate], events: [BridgeEvent]) -> [SearchHit] {
-        rank(query, candidates: candidates, events: events).map(SearchHit.tab) + pages(query).map(SearchHit.page)
+    /// The most directories one search lists, so the pages and menu items after them stay
+    /// within reach.
+    static let maxDirectories = 10
+
+    /// The tabs `rank` finds; then, once something is typed, zoxide's `directories` for it
+    /// (SEARCH-06), less any a listed tab is in; the side panel pages (SEARCH-05); and the
+    /// menu items (SEARCH-11) whose text holds every word.
+    static func search(
+        _ query: String,
+        candidates: [TabSearchCandidate],
+        events: [BridgeEvent],
+        directories: [String] = [],
+        commands: [MenuCommand] = []
+    ) -> [SearchHit] {
+        let tabs = rank(query, candidates: candidates, events: events)
+        let words = words(query)
+        guard !words.isEmpty else { return tabs.map(SearchHit.tab) }
+        let listed = Set(tabs.compactMap { $0.candidate.folder.map(normalized) })
+        let shown = directories.filter { !listed.contains(normalized($0)) }.prefix(maxDirectories)
+        return tabs.map(SearchHit.tab)
+            + shown.map(SearchHit.directory)
+            + pages(query).map(SearchHit.page)
+            + commands.filter { holds(words, in: $0.searchText) }.map(SearchHit.command)
+    }
+
+    static func normalized(_ path: String) -> String {
+        path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
     }
 
     static func pages(_ query: String) -> [SidePanel.Page] {

@@ -775,6 +775,52 @@ final class TabSearchTests: XCTestCase {
         XCTAssertEqual(TabSearch.pages("meetings"), [.calendar])
         XCTAssertEqual(TabSearch.pages("session font"), [])
     }
+    private func folderTab(_ title: String, folder: String) -> TabSearchCandidate {
+        TabSearchCandidate(
+            workspaceID: "w", workspace: "Workspace 1", hibernated: false, index: 0,
+            title: title, subtitle: "", folder: folder, beacon: [], lead: "", color: nil, sessionIDs: []
+        )
+    }
+
+    func testDirectoriesFollowTabsLessTheListedTabsFolders() {
+        let tabs = [folderTab("gitlab", folder: "/src/pwsh-gitlab")]
+        let hits = TabSearch.search("gitlab", candidates: tabs, events: [], directories: ["/src/pwsh-gitlab/", "/src/gitlab-ci"])
+        XCTAssertEqual(hits.count, 2)
+        guard case .tab = hits[0] else { return XCTFail("the tab should lead") }
+        XCTAssertEqual(hits[1], .directory("/src/gitlab-ci"))
+        XCTAssertEqual(hits[0].directory, "/src/pwsh-gitlab")
+    }
+
+    func testDirectoriesAreCappedAndLeftOutOfAnEmptyQuery() {
+        let directories = (0..<30).map { "/src/repo\($0)" }
+        XCTAssertEqual(TabSearch.search("repo", candidates: [], events: [], directories: directories).count, TabSearch.maxDirectories)
+        XCTAssertTrue(TabSearch.search("", candidates: [], events: [], directories: directories).isEmpty)
+    }
+
+    func testMenuItemsComeLastAndMatchTheirMenu() {
+        let split = MenuCommand(title: "Split Right", menu: "Tab", shortcut: "⌘D") {}
+        let quit = MenuCommand(title: "Quit Bridge", menu: "Bridge", shortcut: "⌘Q") {}
+        let hits = TabSearch.search("tab split", candidates: [], events: [], directories: [], commands: [split, quit])
+        XCTAssertEqual(hits, [.command(split)])
+        XCTAssertNil(hits[0].directory)
+        let calendar = TabSearch.search("cal", candidates: [], events: [], directories: ["/src/local"], commands: [MenuCommand(title: "Calendar", menu: "View", shortcut: "⌘J") {}])
+        XCTAssertEqual(calendar.count, 3)
+        XCTAssertEqual(calendar[0], .directory("/src/local"))
+        XCTAssertEqual(calendar[1], .page(.calendar))
+    }
+
+    @MainActor
+    func testMenuShortcutsReadAsTheMenuDrawsThem() {
+        XCTAssertEqual(MenuCommands.shortcut(key: "d", modifiers: [.command, .shift]), "⇧⌘D")
+        XCTAssertEqual(MenuCommands.shortcut(key: "f", modifiers: [.command, .control]), "⌃⌘F")
+        XCTAssertEqual(MenuCommands.shortcut(key: String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), modifiers: [.command]), "⌘↑")
+        XCTAssertEqual(MenuCommands.shortcut(key: "", modifiers: [.command]), "")
+        XCTAssertEqual(MenuCommands.title("Close Tab…"), "Close Tab")
+    }
+
+    func testZoxideOutputKeepsOnlyPaths() {
+        XCTAssertEqual(Zoxide.parse("/a/b\n  /c d\nzoxide: error\n\n"), ["/a/b", "/c d"])
+    }
 }
 
 final class TerminalViewTests: XCTestCase {

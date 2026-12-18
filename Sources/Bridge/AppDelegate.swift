@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let sessionQueue = DispatchQueue(label: "bridge.sessions", qos: .utility)
     private var sessionsRefreshed = Date.distantPast
     private var zellij: Zellij?
+    /// Where search finds directories (SEARCH-06); nil while zoxide isn't installed.
+    private var zoxide: Zoxide?
     private var beacon: BeaconMonitor?
     private var lastMatches: [BeaconMonitor.Match] = []
     /// The events tab search looks through, watched from the first search on.
@@ -75,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.global(qos: .userInitiated).async {
             let env = LoginEnvironment.capture()
             let zellij = Paths.zellijBinary(environment: env).map { Zellij(binary: $0, environment: env) }
+            let zoxide = Zoxide(environment: env)
+            DispatchQueue.main.async { self.zoxide = zoxide }
             let live = zellij?.listSessions() ?? []
             DispatchQueue.main.async { self.start(zellij: zellij, environment: env, saved: saved, live: live) }
         }
@@ -111,8 +115,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Tab search
 
     /// ⌘P: tab search over every tab, the front workspace's first, then the other open
-    /// workspaces', then the hibernated ones' (SEARCH-01), and the side panel's pages after them
-    /// (SEARCH-05). ⌘P again closes it.
+    /// workspaces', then the hibernated ones' (SEARCH-01); once something is typed, zoxide's
+    /// directories (SEARCH-06), the side panel's pages (SEARCH-05), and the menu bar's items
+    /// (SEARCH-11) after them. ⌘P again closes it.
     func searchTabs(from controller: WorkspaceWindowController) {
         if controller.searchOpen { controller.closeSearch(); return }
         if eventsToken == nil {
@@ -121,11 +126,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.windows.forEach { $0.updateSearch(events: list) }
             }
         }
-        controller.showSearch(candidates: searchCandidates(front: controller), events: recentEvents) { [weak self, weak controller] hit in
-            switch hit {
-            case .tab(let result): self?.go(to: result)
-            case .page(let page): controller?.showPanel(page)
-            }
+        // Read before search takes the keyboard, so items are enabled as they'd be for the tab.
+        let commands = MenuCommands.collect(from: NSApp.mainMenu, appName: Channel.current.appName)
+        controller.showSearch(
+            candidates: searchCandidates(front: controller),
+            events: recentEvents,
+            commands: commands,
+            zoxide: zoxide
+        ) { [weak self, weak controller] hit, opening in
+            guard let self, let controller else { return }
+            self.open(hit, opening, from: controller)
+        }
+    }
+
+    /// What choosing a search result does: Return goes to a tab, opens a new tab in a
+    /// directory, shows a page, or runs a menu item; ⌘T and ⌘N open a new tab or workspace in
+    /// the result's directory (SEARCH-07, SEARCH-08, SEARCH-12). Opening one of zoxide's
+    /// directories counts as a visit to it (SEARCH-09).
+    private func open(_ hit: SearchHit, _ opening: SearchOpening, from controller: WorkspaceWindowController) {
+        if case .directory(let path) = hit { zoxide?.add(path) }
+        switch (hit, opening) {
+        case (.tab(let result), .go): go(to: result)
+        case (.directory(let path), .go): controller.newTab(in: path)
+        case (.page(let page), .go): controller.showPanel(page)
+        // After search has handed the keyboard back, so the item acts on the tab.
+        case (.command(let command), .go): DispatchQueue.main.async { command.run() }
+        case (_, .newTab): if let directory = hit.directory { controller.newTab(in: directory) }
+        case (_, .newWorkspace): if let directory = hit.directory { newWorkspace(in: directory) }
         }
     }
 
@@ -212,7 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Workspaces
 
     @discardableResult
-    private func openWindow(for entry: AppState.Workspace) -> WorkspaceWindowController {
+    private func openWindow(for entry: AppState.Workspace, in startDirectory: String? = nil) -> WorkspaceWindowController {
         let placement = AppState.Window.opening(own: entry.window, last: lastWindow, othersOpen: !windows.isEmpty)
         let controller = WorkspaceWindowController(workspaceID: entry.id, name: entry.name, named: entry.named, placement: placement, style: style)
         controller.onRenamed = { [weak self] in self?.workspacesChanged() }
@@ -239,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if ready {
             controller.setZellij(zellij)
             if !entry.tabs.isEmpty { controller.restore(entry.tabs, selectedIndex: entry.selectedIndex) }
-            if controller.store.isEmpty { controller.newTab() }
+            if controller.store.isEmpty { controller.newTab(in: startDirectory) }
             controller.apply(beacon: lastMatches)
         } else {
             pending[entry.id] = entry
@@ -255,8 +282,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return AppState.Workspace(id: Zellij.newTabID(), name: WorkspaceNaming.defaultName(number))
     }
 
-    func newWorkspace() {
-        openWindow(for: newWorkspaceEntry()).window?.makeKeyAndOrderFront(nil)
+    /// A new workspace, its first tab in `directory`, or the one a new tab would take.
+    func newWorkspace(in directory: String? = nil) {
+        openWindow(for: newWorkspaceEntry(), in: directory).window?.makeKeyAndOrderFront(nil)
     }
 
     func reopen(_ id: String) {
@@ -641,9 +669,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(ActionMenuItem(title: "About \(appName)") { Self.showAbout() })
         appMenu.addItem(.separator())
-        appMenu.addItem(ActionMenuItem(title: "Settings…", keyEquivalent: ",") { [weak self] in
+        // A page's item is marked with its page, so search lists the page rather than the item
+        // (SEARCH-11).
+        let settingsItem = ActionMenuItem(title: "Settings…", keyEquivalent: ",") { [weak self] in
             if let current = self?.current { current.togglePanel(.settings) } else { self?.editSettings() }
-        })
+        }
+        settingsItem.representedObject = SidePanel.Page.settings.rawValue
+        appMenu.addItem(settingsItem)
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
@@ -666,11 +698,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let toggle = ActionMenuItem(title: "Toggle Sidebar", keyEquivalent: "/") { [weak self] in self?.current?.togglePinned() }
         view.addItem(toggle)
         let info = ActionMenuItem(title: "Session Info", keyEquivalent: "i") { [weak self] in self?.current?.togglePanel(.session) }
+        info.representedObject = SidePanel.Page.session.rawValue
         view.addItem(info)
-        view.addItem(ActionMenuItem(title: "Calendar", keyEquivalent: "j") { [weak self] in self?.current?.togglePanel(.calendar) })
-        view.addItem(ActionMenuItem(title: "Search Tabs…", keyEquivalent: "p") { [weak self] in
+        let calendar = ActionMenuItem(title: "Calendar", keyEquivalent: "j") { [weak self] in self?.current?.togglePanel(.calendar) }
+        calendar.representedObject = SidePanel.Page.calendar.rawValue
+        view.addItem(calendar)
+        let search = ActionMenuItem(title: "Search…", keyEquivalent: "p") { [weak self] in
             if let current = self?.current { self?.searchTabs(from: current) }
-        })
+        }
+        search.representedObject = "search"
+        view.addItem(search)
         view.addItem(.separator())
         view.addItem(ActionMenuItem(title: "Bigger", keyEquivalent: "=") { [weak self] in self?.adjustFont(by: 1) })
         view.addItem(ActionMenuItem(title: "Smaller", keyEquivalent: "-") { [weak self] in self?.adjustFont(by: -1) })
