@@ -12,6 +12,12 @@ produce are in [the spec](/SPEC.md).
   lands where the next keystroke goes, such as a page's filter or the terminal,
   so nobody has to click into it first. A hint names its shortcut, so the next
   time takes a key rather than the pointer.
+- **Keys show while ⌘ is held.** Holding the modifier shows each control's key
+  beside it, in every state the control has: the sidebar's pin shows `/` while
+  the sidebar is pinned and its own pill while it's hidden, the calendar's
+  button comes into its corner with `⌘J`, and an open page's pin shows its key.
+  Holding ⌘ is how the keyboard is learned, so a control that hides when
+  unpinned still answers it.
 - **Search first.** A list someone has to scan gets a filter at its top, and
   that filter takes the keyboard when the list opens. Searching beats scrolling
   once a list grows past a screen, and a filter costs nothing while it's short.
@@ -438,7 +444,7 @@ Settings is opened rarely and already has two ways in, so a button for it cost
 the tabs a row every day. The calendar earns a button, but one that shows all
 the time is chrome over the work; hidden in the corner beside where its panel
 opens, it is a hover away, and still shows itself when a meeting needs you
-(CALENDAR-09). Once the calendar is open, the panel's own × puts it away, so
+(CALENDAR-09). Once the calendar is open, the panel's own pin puts it away, so
 the button would only be a second way to the same place.
 
 **Reopen when** a second page wants a corner button, or the hover is missed

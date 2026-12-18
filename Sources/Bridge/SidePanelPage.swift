@@ -71,6 +71,11 @@ header .grow { flex: 1; }
 .icon:hover { color: var(--text); background: var(--hover); }
 #back { display: none; align-items: center; gap: 2px; color: var(--text2); font-size: 13px; padding: 2px 8px 2px 2px; border-radius: 6px; margin-left: -6px; }
 #back:hover { color: var(--text); background: var(--hover); }
+/* The pin, lit like the sidebar's while it's pinned, and the page's key beside it while ⌘ is
+   held, as the sidebar's pin shows its own. */
+#close { color: var(--text); }
+#close-key { display: none; font-size: 12px; font-weight: 500; color: var(--text2); }
+body.command #close-key { display: inline; }
 body.detail #back { display: inline-flex; }
 body.detail header h1 { display: none; }
 
@@ -338,8 +343,9 @@ pre.well.clipped:not(.open)::after {
   </button>
   <h1 id="heading">Session</h1>
   <span class="grow"></span>
-  <button class="icon" id="close" title="Close">
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+  <span id="close-key"></span>
+  <button class="icon" id="close" title="Unpin">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"><path d="M12 17v5" fill="none" stroke-width="2.2"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
   </button>
 </header>
 <main class="view" id="detail"></main>
@@ -563,7 +569,10 @@ function renderDetail() {
 }
 
 function render() {
-  document.body.className = `page-${state.page}${state.open && state.page === "session" ? " detail" : ""}`;
+  document.body.className = `page-${state.page}${state.open && state.page === "session" ? " detail" : ""}${state.command ? " command" : ""}`;
+  const key = { session: "I", calendar: "J", settings: "," }[state.page] || "";
+  document.getElementById("close-key").textContent = key;
+  document.getElementById("close").title = key ? `Unpin (⌘${key})` : "Unpin";
   $("heading").textContent = { settings: "Settings", session: "Session", calendar: "Calendar" }[state.page] || "Session";
   if (state.page === "session") { state.open ? renderDetail() : renderSession(); }
   if (state.page === "calendar") renderCalendar();
@@ -584,6 +593,7 @@ function back() {
 }
 
 window.bridge = {
+  commandHeld(held) { state.command = held; document.body.classList.toggle("command", held); },
   page(p) { state.page = p; state.open = null; state.fontsOpen = false; state.calendarAnchor = null; render(); if (p === "calendar") fitCalendar(); },
   events(list) {
     state.eventsRead = true;

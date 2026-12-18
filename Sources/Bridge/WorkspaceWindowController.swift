@@ -70,6 +70,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The terminal's top-right patch that brings in the calendar button (CALENDAR-11).
     private let calendarZone = HoverZone()
     private let calendarCorner = CalendarCornerButton(frame: .zero)
+    private let calendarHint = KeyHintPill("⌘J")
+    /// ⌘/ while ⌘ is held and the sidebar is hidden, where it would come in (SIDEBAR-10).
+    private let pinHint = KeyHintPill("⌘/", symbol: "pin")
     private var calendarEnabled = false
     private var calendarHover = false
     private var calendarShown = false
@@ -346,6 +349,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         root.addSubview(topEdge)
         root.addSubview(calendarZone)
         root.addSubview(calendarCorner)
+        calendarHint.isHidden = true
+        root.addSubview(calendarHint)
+        pinHint.isHidden = true
+        root.addSubview(pinHint)
         if let devFrame { root.addSubview(devFrame) }
         root.addSubview(exitFullScreen)
 
@@ -404,6 +411,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                                     width: cornerSize.width, height: cornerSize.height)
         calendarCorner.frame = NSRect(x: card.frame.maxX - Self.calendarCornerInset - buttonSize,
                                       y: card.frame.maxY - Self.calendarCornerInset - buttonSize, width: buttonSize, height: buttonSize)
+        pinHint.frame = NSRect(x: card.frame.minX + Self.calendarCornerInset, y: card.frame.maxY - Self.calendarCornerInset - KeyHintPill.height,
+                               width: pinHint.idealWidth, height: KeyHintPill.height)
+        let hintWidth = calendarHint.idealWidth
+        calendarHint.frame = NSRect(x: calendarCorner.frame.minX - 6 - hintWidth,
+                                    y: (calendarCorner.frame.midY - KeyHintPill.height / 2).rounded(), width: hintWidth, height: KeyHintPill.height)
         topEdge.frame = NSRect(x: 0, y: full.height - Self.topEdgeHeight, width: full.width, height: Self.topEdgeHeight)
         exitFullScreen.frame = exitFullScreenFrame
     }
@@ -763,6 +775,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         layoutRoot()
         refreshSidebar()
         updateNameOverlay()
+        updateCalendarCorner()
     }
 
     func togglePinned() {
@@ -862,6 +875,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         revealed = show
         if show { setTrafficLightsHidden(false) }
         updateNameOverlay(animated: true)
+        updateCalendarCorner()
         let target = floatingSidebarFrame(revealed: show)
         sidebarHost.layer?.shadowOpacity = 0.45
         NSAnimationContext.runAnimationGroup({ context in
@@ -895,6 +909,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func debugPointer(command: Bool) {
         commandHeld = command
         refreshSidebar()
+        updateCalendarCorner()
+        panel?.setCommandHeld(command)
     }
 
     /// A keyboard switch names the tab it landed on, with its shortcut, centered near the top
@@ -951,6 +967,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             if held != commandHeld {
                 commandHeld = held
                 refreshSidebar()
+                updateCalendarCorner()
+                panel?.setCommandHeld(held)
             }
             return false
         }
@@ -1137,10 +1155,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         updateCalendarCorner()
     }
 
-    /// The calendar button shows while the pointer is in the corner and while a meeting is
-    /// starting, and never while the calendar page is open, which closes from its own ×.
+    /// The calendar button shows while the pointer is in the corner, while a meeting is
+    /// starting, and while ⌘ is held, with its key beside it; never while the calendar page is
+    /// open, which closes from its own pin.
     private func updateCalendarCorner() {
-        let show = calendarEnabled && panelPage != .calendar && (calendarHover || calendarCorner.marked)
+        let show = calendarEnabled && panelPage != .calendar && (calendarHover || calendarCorner.marked || commandHeld)
+        calendarHint.isHidden = !(show && commandHeld)
+        pinHint.isHidden = !(commandHeld && !pinned && !revealed)
         guard show != calendarShown else { return }
         calendarShown = show
         if show { calendarCorner.isHidden = false }
@@ -1346,6 +1367,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         if commandHeld {
             commandHeld = false
             refreshSidebar()
+            updateCalendarCorner()
+            panel?.setCommandHeld(false)
         }
     }
 }

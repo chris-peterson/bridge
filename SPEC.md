@@ -51,6 +51,16 @@ below its category's heading, so every requirement has a linkable anchor
 
 ## Requirements
 
+### `UX`
+Interface conventions
+
+#### `UX-01`
+While ⌘ is held, the system shall show beside each control that has a ⌘ shortcut
+the key that triggers it, whether the sidebar and the side panel are pinned or
+hidden: each tab's key (SIDEBAR-05), ⌘T on the new tab row (SIDEBAR-06), the
+sidebar's pin (SIDEBAR-10), the calendar button (CALENDAR-11), and the side
+panel's pin (SESSION-10).
+
 ### `WORKSPACE`
 Workspaces and windows
 
@@ -260,7 +270,9 @@ leaves.
 
 #### `SIDEBAR-10`
 While ⌘ is held and the sidebar shows, the system shall show `/` beside the pin
-button, the key that with ⌘ pins or unpins it (SHORTCUT-05).
+button, the key that with ⌘ pins or unpins it (SHORTCUT-05); while ⌘ is held and
+the sidebar is hidden, it shall show the pin's symbol and `⌘/` at the terminal
+card's top left, where the sidebar comes in.
 
 ### `SHORTCUT`
 Keyboard shortcuts
@@ -490,6 +502,12 @@ every page of that workspace's panel and across launches; when the user
 double-clicks that edge, the system shall return the panel to fitting each page
 (SESSION-07, CALENDAR-12).
 
+#### `SESSION-10`
+The system shall put a pin button at the side panel's top right, filled and lit
+as the sidebar's is while pinned (SIDEBAR-07), that closes the panel; while ⌘ is
+held, the system shall show beside it the key that with ⌘ toggles the page
+showing (`I`, `J`, or `,`, SHORTCUT-07), as SIDEBAR-10 does for the sidebar.
+
 ### `CALENDAR`
 The calendar page
 
@@ -557,7 +575,8 @@ While CALENDAR-01 turns the calendar on and the calendar page isn't open, when
 the pointer comes into the terminal's top right corner, the system shall show a
 calendar button there that opens the calendar page beside the terminal, and hide
 it once the pointer leaves; the system shall also show it while CALENDAR-09 marks
-it, and never while the calendar page is open.
+it, and while ⌘ is held, with `⌘J` beside it (SHORTCUT-07), and never while the
+calendar page is open.
 
 #### `CALENDAR-12`
 Until the user drags the side panel (SESSION-09), the system shall open the
