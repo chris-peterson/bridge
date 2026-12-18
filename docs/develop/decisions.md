@@ -125,7 +125,7 @@ since sizing up the terminal alone left the rest of the window small.
 
 **Decided:** `font size=` is the only size in `config.kdl`. Everything outside
 the terminal panes (the sidebar's tabs and the side panel) is sized by
-`interface scale=`, a share of that font from 0.5 to 2, defaulting to 1.
+`interface scale=`, a share of that font from 0.5 to 2, defaulting to 1.2.
 
 It replaced `tabs size=`, a second size in points. With ⌘= already moving the
 tabs and the panel along with the terminal, two sizes made it hard to tell which
@@ -191,14 +191,18 @@ grows with the Mac rather than with Bridge.
 ## The settings page writes config.kdl, a line at a time
 
 **Decided:** each setting on the settings page has a control, and a change
-rewrites only that setting's top-level line in `config.kdl`: replaced, its
-template comment uncommented, or added at the end, and removed when set back to
-its default.
+rewrites only that setting's top-level line in `config.kdl`: replaced, a
+commented-out line for it uncommented, or added in alphabetical order. A value set
+back to its default stays written. The file Bridge first writes holds every
+setting at its default, without comments, sorted by node and by property.
 
 Turning on the calendar shouldn't mean finding a file and learning its syntax.
 `config.kdl` stays the one source, so a hand edit and the page never disagree,
 and editing by line rather than re-serializing the parsed file keeps the user's
-comments, order, and anything Bridge doesn't know about.
+comments, order, and anything Bridge doesn't know about. The first file was once
+a commented template; a file that states each value shows what Bridge uses at a
+glance, and sorting it gives every setting one place to look, so a page change no
+longer drops a line that's back at its default.
 
 **Reopen when** settings nest in blocks, which a line edit can't place.
 

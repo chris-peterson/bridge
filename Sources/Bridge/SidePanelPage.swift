@@ -311,6 +311,7 @@ pre.well.clipped:not(.open)::after {
 .mt.now.late::before { background: var(--late); }
 .mt.late .meta.soon { color: var(--late); }
 .mt.allday { grid-template-columns: 4.6em 1fr; }
+.clear { color: var(--text3); font-size: 12px; text-align: center; padding: 14px 0; }
 .join { font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 7px; background: var(--zoom); color: #fff; }
 .join:hover { filter: brightness(1.12); }
 .join.late { background: var(--late); color: var(--ground); }
@@ -345,7 +346,7 @@ const CHECK_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" s
 /// A value with a copy button after it. `shown` is the value's own markup; `text` is what's copied.
 const copyable = (shown, text, what) =>
   `<span class="copyable">${shown}<button class="copy" data-copy="${esc(text)}" title="Copy ${what}" aria-label="Copy ${what}">${COPY_ICON}</button></span>`;
-const state = { events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "session", open: null, seen: null, settings: null, settingsFilter: "", fontsOpen: false, session: null, calendar: null };
+const state = { events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "session", open: null, seen: null, settings: null, settingsFilter: "", fontsOpen: false, session: null, calendar: null, calendarAnchor: null };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -573,7 +574,7 @@ function back() {
 }
 
 window.bridge = {
-  page(p) { state.page = p; state.open = null; state.fontsOpen = false; render(); },
+  page(p) { state.page = p; state.open = null; state.fontsOpen = false; state.calendarAnchor = null; render(); },
   events(list) {
     state.eventsRead = true;
     if (state.seen === null && list.length === 0) { state.events = list; render(); return; }
@@ -718,6 +719,8 @@ const ANSWERS = { declined: "Declined", tentative: "Tentative", pending: "Not an
 /// The day's meetings. A meeting's Zoom link shows as Join from joinBefore minutes ahead of its
 /// start until joinAfter minutes past it, then as an amber Join late until it ends; the one under
 /// way is marked, ended ones fade, and canceled ones are struck through with no Zoom at all.
+/// Today opens scrolled past the meetings that have ended, so the top of the page is what's
+/// coming up.
 function renderCalendar() {
   const c = state.calendar, el = $("calendar");
   if (!c) { el.innerHTML = ""; return; }
@@ -753,8 +756,11 @@ function renderCalendar() {
   const timed = offset === 0 ? c.meetings.filter(m => !m.allDay && !m.canceled && m.status !== "declined") : [];
   const current = timed.find(m => m.start - c.joinBefore * 60000 <= now && now < m.end)
     || timed.find(m => m.start > now);
+  let anchored = offset !== 0;
   for (const m of c.meetings) {
     const past = !m.allDay && now >= m.end;
+    const anchor = !anchored && !m.allDay && !past;
+    if (anchor) anchored = true;
     const opens = m.start - c.joinBefore * 60000, closes = m.start + c.joinAfter * 60000;
     const zoom = !m.canceled && m.status !== "declined" && m.zoom && /^https:\/\//.test(m.zoom) ? m.zoom : null;
     const joinable = zoom && now >= opens && now < closes;
@@ -768,14 +774,36 @@ function renderCalendar() {
     else if (zoom && now < opens && !past) note = `Zoom opens ${clock(opens)}`;
     const meta = [note, answer, m.location && !/^https?:\/\//.test(m.location) ? m.location : ""].filter(Boolean);
     const cls = ["mt", m.allDay ? "allday" : "", past ? "past" : "", m === current ? "now" : "", late ? "late" : "", m.status === "declined" ? "declined" : "", m.canceled ? "canceled" : ""].join(" ");
-    html += `<div class="${cls}">
+    html += `<div class="${cls}"${anchor ? ` data-anchor="${esc(m.id)}"` : ""}>
       <div class="when">${m.allDay ? "All day" : `${esc(clock(m.start))}<small>${esc(clock(m.end))}</small>`}</div>
       <div class="what"><div class="name" title="${esc(m.title)}">${esc(m.title || "Busy")}</div>${meta.length ? `<div class="meta${soon ? " soon" : ""}">${meta.map(esc).join(" · ")}</div>` : ""}</div>
       ${m.allDay ? "" : joinable ? `<button class="join" data-url="${esc(zoom)}" title="${esc(zoom)}">Join</button>`
         : late ? `<button class="join late" data-url="${esc(zoom)}" title="${esc(zoom)}">Join late</button>` : "<span></span>"}
     </div>`;
   }
-  el.innerHTML = html;
+  if (!anchored && c.meetings.some(m => !m.allDay)) html += `<div class="clear" data-anchor="end">No more meetings today</div>`;
+  const kept = el.scrollTop;
+  el.innerHTML = html + `<div class="tail"></div>`;
+  scrollPastEnded(el, c.day, kept);
+}
+
+/// Puts the first thing still to come at the top, under the day bar, with room below for it to
+/// get there; once per page opening, day, and thing to come, so it never fights the user's scroll.
+function scrollPastEnded(el, day, kept) {
+  if (!el.clientHeight) return;
+  const target = el.querySelector("[data-anchor]");
+  let top = 0;
+  if (target) {
+    // Where each sits in the page's content, whatever the page is scrolled to.
+    const at = node => node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    const tail = el.querySelector(".tail"), bar = el.querySelector(".daybar").offsetHeight;
+    top = Math.max(0, at(target) - bar - 4);
+    const below = at(tail) + parseFloat(getComputedStyle(el).paddingBottom);
+    tail.style.height = `${Math.max(0, top + el.clientHeight - below)}px`;
+  }
+  const key = `${day}|${target ? target.dataset.anchor : "top"}`;
+  el.scrollTop = key === state.calendarAnchor ? kept : top;
+  state.calendarAnchor = key;
 }
 
 document.addEventListener("click", e => {
@@ -789,7 +817,7 @@ document.addEventListener("click", e => {
   if (t.dataset.url) { e.preventDefault(); return post({ type: "open", url: t.dataset.url }); }
   if ("edit" in t.dataset) return post({ type: "editSettings" });
   if ("privacy" in t.dataset) return post({ type: "calendarPrivacy" });
-  if (t.dataset.day !== undefined) return post({ type: "calendarDay", step: Number(t.dataset.day) });
+  if (t.dataset.day !== undefined) { state.calendarAnchor = null; return post({ type: "calendarDay", step: Number(t.dataset.day) }); }
   if (t.dataset.open === "fonts") {
     state.fontsOpen = true;
     renderSettings();

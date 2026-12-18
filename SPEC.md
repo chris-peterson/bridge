@@ -437,7 +437,11 @@ button to CALENDAR-08 or CALENDAR-09.
 #### `CALENDAR-04`
 While the page shows today, the system shall mark the meeting under way, else
 the next one, say how soon each meeting within the hour starts, fade meetings
-that have ended, and strike through declined ones.
+that have ended, and strike through declined ones. When the page opens on today,
+and when the first meeting yet to end changes, the system shall scroll it to the
+top, under the day, past the all-day events and the meetings that have ended,
+or past all of them to a line saying there are no more meetings today; it shall
+leave the page where the user scrolled it otherwise.
 
 #### `CALENDAR-05`
 When the user steps to the previous or next day, the system shall show that
@@ -500,7 +504,7 @@ monospaced font or one Bridge bundles (BUILD-07), with `ligatures=false` to turn
 its ligatures off (SETTINGS-10); without one, the system shall
 use JetBrains Mono (BUILD-07), then PT Mono, then SF Mono, then Menlo, then the
 system monospaced font, at 15
-points.
+points, with ligatures on.
 
 #### `SETTINGS-02`
 When `config.kdl` changes, the system shall apply it to every tab within two
@@ -522,7 +526,8 @@ disabled.
 
 #### `SETTINGS-05`
 When the user edits `config.kdl` and it doesn't exist, the system shall write it
-from a commented template first.
+first from a template that sets every setting to its default, without comments,
+its nodes and each node's properties in alphabetical order.
 
 #### `SETTINGS-06`
 When the user chooses Settings… with no window open, the system shall open
@@ -536,15 +541,16 @@ value, or source holds every word typed.
 #### `SETTINGS-08`
 When the user changes a setting on the settings page, the system shall write it
 into `config.kdl` by replacing that setting's top-level line, dropping any
-repeats of it, or uncommenting the template's line for it, or adding a line at
-the end, leaving every other line as it was, and apply it at once. Setting a
-value back to its default shall remove its line. When there is no `config.kdl`,
-the system shall start from the commented template.
+repeats of it, or uncommenting a commented-out line for it, or adding a line in
+alphabetical order among the top-level nodes, its properties in alphabetical
+order, leaving every other line as it was, and apply it at once. A value set back
+to its default shall stay written. When there is no `config.kdl`, the system
+shall start from the template (SETTINGS-05).
 
 #### `SETTINGS-09`
 The system shall size everything outside the terminal panes, the sidebar's tab
 titles and the side panel's text, at `interface scale=<ratio>` of the terminal's
-font size as it stands, 1 without one, between 0.5 and 2, and kept between 10
+font size as it stands, 1.2 without one, between 0.5 and 2, and kept between 10
 and 32 points; the rest of each tab's row scales with its title.
 
 #### `SETTINGS-10`

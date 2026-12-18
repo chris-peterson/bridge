@@ -108,7 +108,9 @@ meetings from every account the Calendar app syncs, Exchange included. A
 meeting with a Zoom link gets a **Join** button from 5 minutes before it starts
 until 10 minutes after; before then it says when Join opens. The meeting under
 way, or the next one, is marked, a meeting starting within the hour says how
-soon, and the arrows step to other days. The keyboard stays in the terminal.
+soon, and the arrows step to other days. Today opens scrolled past the meetings
+that have ended, so the top of the page is what's coming up; scroll up to see
+them and the all-day events. The keyboard stays in the terminal.
 
 You don't need the page open to catch a meeting. When a Join button appears,
 Bridge bounces its Dock icon if it's in the background, and the calendar button

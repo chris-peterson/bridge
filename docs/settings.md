@@ -8,17 +8,24 @@ interface scale, or flip the calendar on. Each change is written into `config.kd
 
 Settings live in `config.kdl`, written in [KDL](https://kdl.dev) like zellij's
 own config. A change from the page rewrites only that setting's line and leaves
-your comments and the rest of the file alone; setting something back to its
-default removes its line. **Edit config.kdl** opens the file, writing a
-commented template the first time. Bridge applies a hand edit as soon as you
-save the file.
+your comments and the rest of the file alone; a setting Bridge adds goes in
+alphabetical order. **Edit config.kdl** opens the file, writing every setting at
+its default the first time:
+
+```text
+calendar false
+font "JetBrainsMono-Regular" ligatures=true size=15
+interface scale=1.2
+```
+
+Bridge applies a hand edit as soon as you save the file.
 
 ```text
 font "<PostScript font name>" size=<points>
 ```
 
 Without a font line, Bridge uses JetBrains Mono, which comes with it, at 15
-points.
+points, with ligatures on.
 
 The settings page shows the font in use; click it to see a short list of fonts
 rather than every monospaced face on your Mac, each with a line on why it's
@@ -48,8 +55,8 @@ interface scale=<ratio>
 
 Everything outside the terminal, the tab names in the sidebar and the side
 panel, sized as a share of the terminal's font: `0.9` makes it 90% of the font
-size, `1.5` half again as big, from 0.5 to 2. Without it, 1, the same size as
-the terminal. The settings page's slider stops at every 10%. There's one
+size, `1.5` half again as big, from 0.5 to 2. Without it, 1.2, a little larger
+than the terminal. The settings page's slider stops at every 10%. There's one
 font size, so ⌘= and ⌘- move the interface with the terminal.
 
 ```text

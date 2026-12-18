@@ -448,7 +448,8 @@ final class StateFileTests: XCTestCase {
     }
 
     func testSettingsReadTheFontLine() throws {
-        XCTAssertEqual(try BridgeConfig.parse(BridgeConfig.template), BridgeConfig())
+        XCTAssertEqual(try BridgeConfig.parse(BridgeConfig.template),
+                       BridgeConfig(fontName: "JetBrainsMono-Regular", fontSize: 15, ligatures: true, calendar: false, interfaceScale: 1.2))
         let config = try BridgeConfig.parse("font \"SFMono-Regular\" size=13")
         XCTAssertEqual(config, BridgeConfig(fontName: "SFMono-Regular", fontSize: 13))
     }
@@ -746,17 +747,44 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(ConfigEdit.set("calendar", to: "calendar true", in: text), "// mine\nfont \"Menlo-Regular\" size=13\ncalendar true\n")
     }
 
-    func testUncommentsTheTemplateLine() {
-        let edited = ConfigEdit.set("calendar", to: "calendar true", in: BridgeConfig.template)
-        XCTAssertTrue(edited.contains("\ncalendar true\n"))
-        XCTAssertFalse(edited.contains("// calendar true"))
-        XCTAssertTrue(edited.contains("// font \"JetBrainsMono-Regular\" size=15"))
+    func testTheTemplateIsSortedWithoutComments() {
+        let lines = BridgeConfig.template.split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines, ["calendar false", "font \"JetBrainsMono-Regular\" ligatures=true size=15", "interface scale=1.2"])
+        XCTAssertEqual(lines, lines.sorted())
+        let config = try? BridgeConfig.parse(BridgeConfig.template)
+        XCTAssertEqual(config?.line(for: "font"), lines[1])
+    }
+
+    func testUncommentsACommentedLine() {
+        let text = "// Bridge settings.\n// font \"JetBrainsMono-Regular\" size=15\n// calendar true\n"
+        let edited = ConfigEdit.set("calendar", to: "calendar true", in: text)
+        XCTAssertEqual(edited, "// Bridge settings.\n// font \"JetBrainsMono-Regular\" size=15\ncalendar true\n")
         XCTAssertEqual(try BridgeConfig.parse(edited).calendar, true)
     }
 
-    func testAppendsWhenAbsent() {
+    func testAddsInAlphabeticalOrderWhenAbsent() {
         XCTAssertEqual(ConfigEdit.set("interface", to: "interface scale=0.9", in: "calendar true\n"), "calendar true\ninterface scale=0.9\n")
         XCTAssertEqual(ConfigEdit.set("interface", to: "interface scale=0.9", in: ""), "interface scale=0.9\n")
+        XCTAssertEqual(ConfigEdit.set("font", to: "font size=16", in: "calendar true\n\ninterface scale=1\n"),
+                       "calendar true\n\nfont size=16\ninterface scale=1\n")
+        XCTAssertEqual(ConfigEdit.set("calendar", to: "calendar true", in: "// mine\nfont size=16\n"), "// mine\ncalendar true\nfont size=16\n")
+    }
+
+    @MainActor
+    func testTheSettingsPageKeepsDefaultsWritten() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("config-\(UUID().uuidString).kdl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        _ = BridgeConfig.ensureFile(at: url)
+        let store = SettingsStore(url: url)
+        store.set("fontSize", to: 16)
+        store.set("fontSize", to: 15)
+        store.set("ligatures", to: false)
+        store.set("ligatures", to: true)
+        store.set("interfaceScale", to: 1.5)
+        store.set("interfaceScale", to: 1.2)
+        store.set("fontName", to: "PTMono-Regular")
+        store.set("fontName", to: "")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), BridgeConfig.template)
     }
 
     func testRemovesForTheDefaultAndDropsRepeats() {
@@ -767,7 +795,7 @@ final class ConfigEditTests: XCTestCase {
 
     func testIgnoresNestedNodesAndPrefixes() {
         let text = "fonts 1\ngroup {\n    calendar false\n}\n"
-        XCTAssertEqual(ConfigEdit.set("calendar", to: "calendar true", in: text), text + "calendar true\n")
+        XCTAssertEqual(ConfigEdit.set("calendar", to: "calendar true", in: text), "calendar true\n" + text)
     }
 
     func testConfigLines() {
@@ -777,13 +805,15 @@ final class ConfigEditTests: XCTestCase {
         XCTAssertEqual(config.line(for: "font"), "font size=16")
         config.fontName = "Menlo-Regular"
         XCTAssertEqual(config.line(for: "font"), "font \"Menlo-Regular\" size=16")
+        config.ligatures = true
+        XCTAssertEqual(config.line(for: "font"), "font \"Menlo-Regular\" ligatures=true size=16")
         config.interfaceScale = 0.9
         XCTAssertEqual(config.line(for: "interface"), "interface scale=0.9")
         XCTAssertEqual(try BridgeConfig.parse("interface scale=0.9").interfaceScale, 0.9)
     }
 
     func testInterfaceFollowsTheTerminalFont() {
-        XCTAssertEqual(Interface.textSize(terminal: 15, scale: nil), 15)
+        XCTAssertEqual(Interface.textSize(terminal: 15, scale: nil), 18)
         XCTAssertEqual(Interface.textSize(terminal: 16, scale: 0.9), 14)
         XCTAssertEqual(Interface.textSize(terminal: 18, scale: 0.9), 16)
         // Up to twice the terminal's font, so the default font reaches every stop to 200%.
@@ -792,7 +822,7 @@ final class ConfigEditTests: XCTestCase {
         // Kept to what the sidebar's rows hold, and to a scale between 0.5 and 2.
         XCTAssertEqual(Interface.textSize(terminal: 40, scale: 1), Interface.maximumTextSize)
         XCTAssertEqual(Interface.textSize(terminal: 12, scale: 0.1), Interface.minimumTextSize)
-        XCTAssertEqual(Interface.scale(nil), 1)
+        XCTAssertEqual(Interface.scale(nil), 1.2)
         XCTAssertEqual(Interface.scale(1.4), 1.4)
         XCTAssertEqual(Interface.scale(2.6), 2)
         XCTAssertEqual(Interface.scale(0.2), 0.5)
@@ -878,7 +908,7 @@ final class TerminalFontsTests: XCTestCase {
     func testOptionsMarkTheDefaultAndKeepAFontTheCatalogLacks() {
         let offered = TerminalFonts.offered { ["JetBrains Mono": "JetBrainsMono-Regular", "PT Mono": "PTMono-Regular"][$0] }
         let plain = SettingsStore.fontOptions(chosen: nil, offered: offered)
-        // JetBrains Mono is the default, so choosing it removes the font's name from config.kdl.
+        // JetBrains Mono is the default, offered by the empty value.
         XCTAssertEqual(plain.map(\.value), ["", "PTMono-Regular"])
         XCTAssertEqual(plain.first?.tags?.first, "Default")
         XCTAssertEqual(plain.last?.maker, "ParaType, 2012")

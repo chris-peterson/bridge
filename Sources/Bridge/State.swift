@@ -166,8 +166,8 @@ enum StateFile {
     private static let iso8601 = ISO8601DateFormatter()
 }
 
-/// `config.kdl`, the settings a person edits. Bridge writes it once, commented out, so the
-/// Settings menu item has something to open.
+/// `config.kdl`, the settings a person edits. Bridge writes it once, with every setting at its
+/// default, so the Settings menu item has something to open.
 struct BridgeConfig: Equatable {
     var fontName: String?
     var fontSize: Double?
@@ -176,26 +176,18 @@ struct BridgeConfig: Equatable {
     /// The calendar page (CALENDAR-01), as config.kdl sets it; nil while it doesn't.
     var calendar: Bool?
     /// Everything outside the terminal panes, as a share of the terminal's font size
-    /// (SETTINGS-09); nil for the default, 1.
+    /// (SETTINGS-09); nil for the default, 1.2.
     var interfaceScale: Double?
 
     /// Off unless config.kdl turns it on, since reading the calendar takes macOS's calendar access.
     var calendarOn: Bool { calendar ?? false }
 
+    /// The file Bridge writes when there is none: every setting at its default, without
+    /// comments, nodes and their properties in alphabetical order.
     static let template = """
-        // Bridge settings. Bridge applies a change when you save this file.
-
-        // The terminal's font, by PostScript name, and its size in points. For a font that
-        // joins characters like -> and != into one glyph, ligatures=false keeps them apart.
-        // font "JetBrainsMono-Regular" size=15
-
-        // Everything outside the terminal (the sidebar's tabs and the side panel), sized as a
-        // share of the terminal's font, from 0.5 to 2.
-        // interface scale=1
-
-        // The calendar page (⌘J): the day's meetings from the Calendar app's accounts, with
-        // Zoom's Join while each starts. Bridge asks macOS for calendar access the first time.
-        // calendar true
+        calendar false
+        font "JetBrainsMono-Regular" ligatures=true size=15
+        interface scale=1.2
 
         """
 

@@ -58,7 +58,7 @@ final class SettingsStore {
     /// The settings page's fonts (SETTINGS-11): the catalog's, each with why it's there, who made
     /// it, where it comes from, and a preview drawn with `ligatures` as the terminal would draw
     /// it; plus a font config.kdl names that the catalog doesn't. The
-    /// default font has the empty value, so choosing it removes the font's name from config.kdl.
+    /// default font has the empty value, and choosing it writes the default's name into config.kdl.
     static func fontOptions(chosen: String?, ligatures: Bool = true, offered: [TerminalFonts.Offered] = TerminalFonts.offered()) -> [SettingsSnapshot.Option] {
         var options = offered.map { font -> SettingsSnapshot.Option in
             let entry = font.entry
@@ -80,28 +80,28 @@ final class SettingsStore {
     }
 
     /// Writes one setting the settings page changed into config.kdl, in place, and applies it.
-    /// The rest of the file, comments and all, stays as the user wrote it (SETTINGS-08).
+    /// The rest of the file, comments and all, stays as the user wrote it (SETTINGS-08). A value
+    /// set back to its default stays written, so the file keeps saying what Bridge uses.
     func set(_ key: String, to value: Any) {
         guard problem == nil else { return }
         var next = config
         switch key {
         case "fontName":
             let name = (value as? String) ?? ""
-            next.fontName = name.isEmpty || name == TerminalFonts.defaultFace ? nil : name
+            next.fontName = name.isEmpty ? TerminalFonts.defaultFace : name
         case "fontSize":
             guard let size = (value as? NSNumber)?.doubleValue else { return }
             let clamped = min(Double(TerminalStyle.maximumSize), max(Double(TerminalStyle.minimumSize), size))
-            next.fontSize = clamped == 15 && next.fontName == nil ? nil : clamped
+            next.fontSize = clamped
         case "interfaceScale":
             guard let raw = (value as? NSNumber)?.doubleValue else { return }
-            let scale = Interface.scale(raw)
-            next.interfaceScale = scale == Interface.defaultScale ? nil : scale
+            next.interfaceScale = Interface.scale(raw)
         case "calendar":
             guard let on = value as? Bool else { return }
             next.calendar = on
         case "ligatures":
             guard let on = value as? Bool else { return }
-            next.ligatures = on ? nil : false
+            next.ligatures = on
         default:
             return
         }
@@ -151,7 +151,7 @@ final class SettingsStore {
 enum Interface {
     static let minimumScale = 0.5
     static let maximumScale = 2.0
-    static let defaultScale = 1.0
+    static let defaultScale = 1.2
     /// The settings page's slider stops at every tenth, and labels these.
     static let scaleStep = 0.1
     static let marks = [0.5, 1, 1.5, 2]
@@ -162,7 +162,7 @@ enum Interface {
     /// The side panel's body text, in points, at a page zoom of 1.
     static let panelTextSize: CGFloat = 13
 
-    /// `scale` kept between 0.5 and 2, to the hundredth; 1 when config.kdl sets none.
+    /// `scale` kept between 0.5 and 2, to the hundredth; 1.2 when config.kdl sets none.
     static func scale(_ scale: Double?) -> Double {
         guard let scale, scale.isFinite else { return defaultScale }
         return (min(maximumScale, max(minimumScale, scale)) * 100).rounded() / 100
@@ -179,15 +179,16 @@ enum Interface {
 }
 
 extension BridgeConfig {
-    /// The config.kdl line that says what this config holds for `node`, or nil for the default.
+    /// The config.kdl line that says what this config holds for `node`, its properties in
+    /// alphabetical order, or nil when it holds nothing for it.
     func line(for node: String) -> String? {
         switch node {
         case "font":
-            guard fontName != nil || fontSize != nil || ligatures == false else { return nil }
+            guard fontName != nil || fontSize != nil || ligatures != nil else { return nil }
             var parts = ["font"]
             if let fontName { parts.append(KDL.literal(.string(fontName))) }
+            if let ligatures { parts.append("ligatures=\(ligatures)") }
             if let fontSize { parts.append("size=\(KDL.literal(.number(fontSize)))") }
-            if ligatures == false { parts.append("ligatures=false") }
             return parts.joined(separator: " ")
         case "interface":
             return interfaceScale.map { "interface scale=\(KDL.literal(.number($0)))" }
@@ -201,17 +202,22 @@ extension BridgeConfig {
 
 /// Changes one top-level node of config.kdl by its lines, so the user's comments, order, and
 /// other nodes survive. The first live line for the node takes the new text and any later ones
-/// go; with none, the template's commented-out line for it is replaced, and failing that the
-/// line is added at the end. A nil line removes the node, back to its default.
+/// go; with none, a commented-out line for it is replaced, and failing that the line goes in
+/// alphabetical order among the top-level nodes. A nil line removes the node.
 enum ConfigEdit {
     static func set(_ node: String, to line: String?, in text: String) -> String {
         var lines = text.components(separatedBy: "\n")
         var depth = 0
         var live: [Int] = []
         var commented: Int?
+        var later: Int?
         for (index, raw) in lines.enumerated() {
             let trimmed = raw.trimmingCharacters(in: .whitespaces)
             if depth == 0 {
+                if later == nil, !trimmed.hasPrefix("/"),
+                   let name = trimmed.split(whereSeparator: { " \t{;".contains($0) }).first, name > Substring(node) {
+                    later = index
+                }
                 if startsNode(node, trimmed) {
                     live.append(index)
                 } else if trimmed.hasPrefix("//"), commented == nil,
@@ -227,6 +233,8 @@ enum ConfigEdit {
         } else if let line {
             if let commented {
                 lines[commented] = line
+            } else if let later {
+                lines.insert(line, at: later)
             } else {
                 if lines.last == "" { lines.removeLast() }
                 lines.append(line)
