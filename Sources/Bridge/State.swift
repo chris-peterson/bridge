@@ -23,19 +23,39 @@ struct AppState: Equatable {
         var selectedIndex = 0
         var sidebarPinned = true
         var sidebarWidth: Double = 248
-        /// The window's frame, as `NSWindow.frameDescriptor` writes it.
+        /// The window's frame, as `NSWindow.frameDescriptor` writes it: out of full screen, the
+        /// frame it returns to.
         var frame: String?
+        var fullScreen = false
         var tabs: [Tab] = []
+
+        var window: Window? { frame.map { Window(frame: $0, fullScreen: fullScreen) } }
+    }
+
+    /// Where a window sat: its frame out of full screen, and whether it was in full screen.
+    struct Window: Equatable {
+        var frame: String
+        var fullScreen = false
+
+        /// Where a workspace's window opens: where it last was, or, with no frame of its own and
+        /// no other window open, where the last window was (WORKSPACE-12). Nil fills the screen.
+        static func opening(own: Window?, last: Window?, othersOpen: Bool) -> Window? {
+            own ?? (othersOpen ? nil : last)
+        }
     }
 
     var hibernatedAt: Date?
     var workspaces: [Workspace] = []
+    /// The window last moved, resized, or closed, kept after its workspace goes, so a launch
+    /// that starts fresh still opens where Bridge last was.
+    var lastWindow: Window?
 }
 
 /// `state.kdl`: AppState as KDL.
 ///
 ///     version 1
 ///     hibernated "2026-12-15T18:54:18Z"
+///     window "0 0 3840 2130 0 0 3840 2160" full-screen=true
 ///     workspace "Clients" id="k3m9qa" open=true selected=1 named=true {
 ///         window "100 100 1280 820 0 0 3840 2130"
 ///         sidebar pinned=true width=248
@@ -50,9 +70,10 @@ enum StateFile {
         if let date = state.hibernatedAt {
             nodes.append(KDLNode("hibernated", [.string(iso8601.string(from: date))]))
         }
+        if let window = state.lastWindow { nodes.append(windowNode(window)) }
         for workspace in state.workspaces {
             var children: [KDLNode] = []
-            if let frame = workspace.frame { children.append(KDLNode("window", [.string(frame)])) }
+            if let window = workspace.window { children.append(windowNode(window)) }
             children.append(KDLNode("sidebar", properties: [
                 KDLProperty(key: "pinned", value: .bool(workspace.sidebarPinned)),
                 KDLProperty(key: "width", value: .number(workspace.sidebarWidth)),
@@ -80,6 +101,8 @@ enum StateFile {
             switch node.name {
             case "hibernated":
                 state.hibernatedAt = node.arguments.first?.string.flatMap { iso8601.date(from: $0) }
+            case "window":
+                state.lastWindow = window(from: node)
             case "workspace":
                 guard let id = node["id"]?.string else { continue }
                 var workspace = AppState.Workspace(id: id, name: node.arguments.first?.string ?? "Workspace")
@@ -87,7 +110,10 @@ enum StateFile {
                 workspace.named = node["named"]?.bool ?? !WorkspaceNaming.isDefault(workspace.name)
                 workspace.isOpen = node["open"]?.bool ?? true
                 workspace.selectedIndex = Int(node["selected"]?.number ?? 0)
-                workspace.frame = node.child("window")?.arguments.first?.string
+                if let window = node.child("window").flatMap(window(from:)) {
+                    workspace.frame = window.frame
+                    workspace.fullScreen = window.fullScreen
+                }
                 if let sidebar = node.child("sidebar") {
                     workspace.sidebarPinned = sidebar["pinned"]?.bool ?? true
                     workspace.sidebarWidth = sidebar["width"]?.number ?? 248
@@ -108,6 +134,15 @@ enum StateFile {
             }
         }
         return state
+    }
+
+    private static func windowNode(_ window: AppState.Window) -> KDLNode {
+        KDLNode("window", [.string(window.frame)], properties: window.fullScreen ? [KDLProperty(key: "full-screen", value: .bool(true))] : [])
+    }
+
+    private static func window(from node: KDLNode) -> AppState.Window? {
+        guard let frame = node.arguments.first?.string else { return nil }
+        return AppState.Window(frame: frame, fullScreen: node["full-screen"]?.bool ?? false)
     }
 
     static func load(from url: URL = Paths.state) -> AppState? {

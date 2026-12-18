@@ -105,10 +105,12 @@ If the app is launched while a copy with the same bundle id is running, then the
 system shall bring the running copy forward and exit.
 
 #### `WORKSPACE-12`
-When a workspace's window opens, the system shall restore the frame, sidebar
-state, and sidebar width it last had, or, when it has none, fill the screen the
-front window is on (the main screen without one), less the menu bar and the
-Dock, with the sidebar pinned.
+When a workspace's window opens, the system shall restore the frame, full
+screen, sidebar state, and sidebar width it last had. When the window has no
+frame of its own and no other window is open, the system shall instead restore
+the frame and full screen the front window last had, even after its workspace
+ended. Otherwise it shall fill the screen the front window is on (the main
+screen without one), less the menu bar and the Dock, with the sidebar pinned.
 
 #### `WORKSPACE-13`
 The system shall offer, in the Dock menu, the open workspaces (or, with only
@@ -291,6 +293,10 @@ each launch at its sizes.
 When the user presses ⌘P, the system shall open tab search (SEARCH-01), or close
 it when it's open.
 
+#### `SHORTCUT-12`
+When the user presses ⌘] or ⌘[, the system shall move the selected tab's focus to
+its next or previous pane, wrapping around.
+
 ### `HIBERNATE`
 Quit, close, and restore
 
@@ -468,8 +474,9 @@ What Bridge keeps on disk
 #### `STATE-01`
 The system shall keep its workspaces in `state.kdl` in the state folder, written
 in KDL v1: each workspace's name, id, open or hibernated, selected tab, window
-frame, and sidebar state and width, and each tab's id, session, name, and last
-title and subtitle.
+frame and full screen, and sidebar state and width; each tab's id, session,
+name, and last title and subtitle; and the front window's last frame and full
+screen, kept when no workspace is left.
 
 #### `STATE-02`
 The system shall read KDL v1, plus KDL v2's `#true`, `#false`, and `#null`, with
@@ -566,7 +573,8 @@ The bundled zellij
 #### `ZELLIJ-01`
 The system shall bundle a zellij built from the user's checkout by
 `scripts/build-zellij.sh` into `.build/zellij-target`, never building inside the
-checkout.
+checkout, and with zellij's own lint warnings allowed, so the build prints only
+Bridge's.
 
 #### `ZELLIJ-02`
 The system shall run `$BRIDGE_ZELLIJ` when it names an executable, else the
@@ -575,7 +583,8 @@ bundled zellij, else the first `zellij` on the login shell's PATH.
 #### `ZELLIJ-03`
 The system shall attach each tab with `attach --create <session> options
 --on-force-close detach --bars-hidden-on-start all --hidden-bars-notification
-false`, so the bars are hidden and a mode's keys show only while it's entered.
+false --pane-frames false`, so the bars are hidden, a mode's keys show only while
+it's entered, and split panes are divided by a line with no title.
 
 #### `ZELLIJ-04`
 The system shall offer no control that shows zellij's bars, since zellij 0.47

@@ -11,6 +11,8 @@ enum TabAction: Equatable {
     case toggleSidebar
     case splitRight
     case splitDown
+    case nextPane
+    case previousPane
     case newWorkspace
     case toggleSettings
     case toggleSession
@@ -42,6 +44,8 @@ enum Shortcuts {
     static let keyP: UInt16 = 35
     static let keyI: UInt16 = 34
     static let keyJ: UInt16 = 38
+    static let rightBracket: UInt16 = 30
+    static let leftBracket: UInt16 = 33
 
     /// The most tabs a shortcut can reach: ⌘1–9, then ⇧⌘1–9.
     static let reachableTabs = 18
@@ -62,6 +66,8 @@ enum Shortcuts {
         case (slash, [.command]): return .toggleSidebar
         case (keyD, [.command]): return .splitRight
         case (keyD, [.command, .shift]): return .splitDown
+        case (rightBracket, [.command]): return .nextPane
+        case (leftBracket, [.command]): return .previousPane
         case (comma, [.command]): return .toggleSettings
         case (keyI, [.command]): return .toggleSession
         // J for Join: the calendar page is where a meeting's Zoom link waits.

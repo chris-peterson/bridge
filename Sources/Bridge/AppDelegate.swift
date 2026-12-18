@@ -30,6 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var nudgedMeetings: Set<String> = []
     private var seenMeetings: Set<String> = []
     private var saveWork: DispatchWorkItem?
+    /// Where the front window last sat, kept when its workspace goes (WORKSPACE-12).
+    private var lastWindow: AppState.Window?
     private var ready = false
     private var quitDecided = false
     private var poweringOff = false
@@ -46,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let saved = StateFile.load()
+        lastWindow = saved?.lastWindow
         style = settings.style
         applyTextSizes()
         settings.onChange = { [weak self] in self?.settingsChanged() }
@@ -206,7 +209,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @discardableResult
     private func openWindow(for entry: AppState.Workspace) -> WorkspaceWindowController {
-        let controller = WorkspaceWindowController(workspaceID: entry.id, name: entry.name, named: entry.named, frame: entry.frame, style: style)
+        let placement = AppState.Window.opening(own: entry.window, last: lastWindow, othersOpen: !windows.isEmpty)
+        let controller = WorkspaceWindowController(workspaceID: entry.id, name: entry.name, named: entry.named, placement: placement, style: style)
         controller.onRenamed = { [weak self] in self?.workspacesChanged() }
         controller.setPinned(entry.sidebarPinned, width: CGFloat(entry.sidebarWidth))
         controller.onNeedsSave = { [weak self] in self?.scheduleSave() }
@@ -226,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         windows.append(controller)
         controller.showWindow(nil)
+        controller.enterSavedFullScreen()
         if ready {
             controller.setZellij(zellij)
             if !entry.tabs.isEmpty { controller.restore(entry.tabs, selectedIndex: entry.selectedIndex) }
@@ -323,6 +328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func close(_ controller: WorkspaceWindowController, discard: Bool, then done: (() -> Void)? = nil) {
         guard let index = windows.firstIndex(where: { $0 === controller }) else { return }
         var entry = controller.stateEntry
+        lastWindow = controller.placement ?? lastWindow
         windows.remove(at: index)
         let sessions = controller.store.tabs.map(\.sessionName)
         if discard {
@@ -432,7 +438,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Persistence
 
     private func currentState(hibernated stamp: Bool) -> AppState {
-        AppState(hibernatedAt: stamp ? Date() : nil, workspaces: windows.map(\.stateEntry) + hibernated)
+        if let placement = current?.placement { lastWindow = placement }
+        return AppState(hibernatedAt: stamp ? Date() : nil, workspaces: windows.map(\.stateEntry) + hibernated, lastWindow: lastWindow)
+    }
+
+    /// Leaves the next launch nothing to restore but where the window was, so it starts fresh
+    /// (HIBERNATE-08, WORKSPACE-17) in the place Bridge last had (WORKSPACE-12).
+    private func saveFreshStart() {
+        if let placement = current?.placement { lastWindow = placement }
+        StateFile.save(AppState(lastWindow: lastWindow))
     }
 
     private func scheduleSave() {
@@ -460,7 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // next launch starts fresh, as HIBERNATE-08's does, not from a save still pending.
             saveWork?.cancel()
             quitDecided = true
-            StateFile.delete()
+            saveFreshStart()
             return .terminateNow
         }
         if !poweringOff && hibernated.allSatisfy(\.tabs.isEmpty) && nothingToAsk(about: windows.flatMap(\.store.tabs)) {
@@ -495,7 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         saveWork?.cancel()
         quitDecided = true
         beacon?.stop()
-        StateFile.delete()
+        saveFreshStart()
         current?.showToast("Ending sessions…")
         let zellij = self.zellij
         let names = windows.flatMap { $0.store.tabs.map(\.sessionName) } + hibernated.flatMap { $0.tabs.map(\.session) }
@@ -663,6 +677,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let splitDown = ActionMenuItem(title: "Split Down", keyEquivalent: "d") { controller.split(.down) }
         splitDown.keyEquivalentModifierMask = [.command, .shift]
         menu.addItem(splitDown)
+        menu.addItem(ActionMenuItem(title: "Previous Pane", keyEquivalent: "[") { controller.focusPane(next: false) })
+        menu.addItem(ActionMenuItem(title: "Next Pane", keyEquivalent: "]") { controller.focusPane(next: true) })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(title: "Previous Tab", keyEquivalent: String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))) {
             controller.perform(.previous)

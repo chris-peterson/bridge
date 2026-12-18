@@ -72,6 +72,16 @@ misplaces the bars of a tab with split panes when they're shown after the tab
 was resized while hidden: both bars land at the bottom of the left column, and
 nothing short of a new tab recovers it.
 
+Pane frames are off as well. A frame's title is whatever the pane's program
+sets, which for a shell is `user@host:~`, repeated over every pane of a split;
+without frames, a one-column divider separates the panes and its color marks
+the focused one. ⌘] and ⌘[ move between panes, as in iTerm2.
+
+zellij's own lint warnings are allowed in that build (`build.rustflags`
+`-A warnings`). They're upstream's to fix, in a checkout Bridge never edits, and
+cargo replays them on every bundle, even one with nothing to rebuild, so they
+buried Bridge's own output. Bridge's Swift build stays free of warnings.
+
 **Reopen when** a zellij release fixes the bar placement.
 
 ## A workspace is a window
@@ -234,6 +244,22 @@ choice is the one taken without asking.
 
 **Reopen when** hibernated workspaces pile up unused, and a way to clear them
 out in one go earns its place.
+
+## The window's place outlives its workspace
+
+**Decided:** `state.kdl` keeps the front window's last frame and full screen at
+the top level, apart from any workspace, and a fresh start writes only that
+rather than deleting the file. A new window with no frame of its own opens
+there when no other window is open.
+
+The frame was only kept per workspace, so `exit` in the last tab and quitting a
+lone shell, which both discard the workspace, lost it too. Every next launch
+opened a default window, however the last one had been sized or which screen it
+was on. A workspace's frame is the one out of full screen, so a window that was
+full screen goes back to full screen and leaves it at the size it had before.
+
+**Reopen when** a second window opening on top of the first, rather than
+filling its screen, turns out to be wanted.
 
 ## The calendar reads macOS's copy, and is off until turned on
 

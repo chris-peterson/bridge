@@ -105,7 +105,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// Shortcuts that reach past this window: new and close workspace.
     var onAppAction: ((TabAction, WorkspaceWindowController) -> Void)?
 
-    init(workspaceID: String, name: String, named: Bool, frame: String?, style: TerminalStyle) {
+    init(workspaceID: String, name: String, named: Bool, placement: AppState.Window?, style: TerminalStyle) {
         self.workspaceID = workspaceID
         self.name = name
         self.named = named
@@ -129,8 +129,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         buildViews()
         bindStore()
         installKeyMonitor()
-        if let frame {
-            window.setFrame(from: frame)
+        if let placement {
+            window.setFrame(from: placement.frame)
+            opensFullScreen = placement.fullScreen
         } else {
             // A window with no frame of its own fills the screen the front window is on, less
             // the menu bar and the Dock.
@@ -141,6 +142,30 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                 window.center()
             }
         }
+        restingFrame = window.frameDescriptor
+    }
+
+    /// The frame the window has out of full screen, the one to restore it to.
+    private var restingFrame: String?
+    private var inFullScreen = false
+    /// Set from the saved placement; the window enters full screen once it's on screen.
+    private var opensFullScreen = false
+
+    /// Where the window sits, for the next launch to put it back.
+    var placement: AppState.Window? {
+        restingFrame.map { AppState.Window(frame: $0, fullScreen: inFullScreen) }
+    }
+
+    /// Enters full screen when the saved placement had it. Call once the window is showing.
+    func enterSavedFullScreen() {
+        guard opensFullScreen, let window, !window.styleMask.contains(.fullScreen) else { return }
+        opensFullScreen = false
+        window.toggleFullScreen(nil)
+    }
+
+    private func noteFrame() {
+        guard !inFullScreen, let window, !window.styleMask.contains(.fullScreen) else { return }
+        restingFrame = window.frameDescriptor
     }
 
     var stateEntry: AppState.Workspace {
@@ -151,7 +176,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             selectedIndex: store.selectedIndex,
             sidebarPinned: pinned,
             sidebarWidth: Double(sidebarWidth),
-            frame: window?.frameDescriptor,
+            frame: restingFrame,
+            fullScreen: inFullScreen,
             tabs: store.tabs.map(\.stateEntry)
         )
     }
@@ -771,6 +797,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             split(.right)
         case .splitDown:
             split(.down)
+        case .nextPane:
+            focusPane(next: true)
+        case .previousPane:
+            focusPane(next: false)
         case .newWorkspace, .searchTabs, .fontBigger, .fontSmaller, .fontReset:
             onAppAction?(action, self)
         case .toggleSettings:
@@ -897,6 +927,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    /// ⌘] and ⌘[: the next or previous pane of the selected tab (SHORTCUT-12).
+    func focusPane(next: Bool) {
+        guard let zellij, let tab = store.selected, tab.state == .running else { return }
+        let session = tab.sessionName
+        paneQueue.async { zellij.focusPane(session: session, next: next) }
+    }
+
     // MARK: beacon
 
     /// Hands each tab its beacon sessions; returns how many tabs are blocked, and whether any
@@ -1001,10 +1038,26 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidResize(_ notification: Notification) {
         layoutRoot()
+        noteFrame()
         onNeedsSave?()
     }
 
-    func windowDidMove(_ notification: Notification) { onNeedsSave?() }
+    func windowDidMove(_ notification: Notification) {
+        noteFrame()
+        onNeedsSave?()
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        inFullScreen = true
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) { onNeedsSave?() }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        inFullScreen = false
+        noteFrame()
+        onNeedsSave?()
+    }
 
     func windowDidBecomeKey(_ notification: Notification) {
         // An open search keeps the keyboard; handing it to the terminal would end the search.

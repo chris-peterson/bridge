@@ -36,6 +36,12 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(Shortcuts.action(keyCode: 2, modifiers: [.command, .option]))
     }
 
+    func testCommandBracketsMoveBetweenPanesLikeITerm() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.rightBracket, modifiers: [.command]), .nextPane)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.leftBracket, modifiers: [.command]), .previousPane)
+        XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.rightBracket, modifiers: [.command, .shift]))
+    }
+
     func testCommandWIsClaimedSoItClosesNothing() {
         XCTAssertEqual(Shortcuts.action(keyCode: 13, modifiers: [.command]), .ignore)
         // ⇧⌘W is Bridge's no longer, so it reaches the terminal.
@@ -185,6 +191,17 @@ final class ZellijTests: XCTestCase {
         let arguments = Zellij.attachArguments(session: "bridge-x").joined(separator: " ")
         XCTAssertTrue(arguments.contains("--bars-hidden-on-start all"))
         XCTAssertTrue(arguments.contains("--hidden-bars-notification false"))
+    }
+
+    func testNewSessionsStartWithoutPaneFrames() {
+        // A frame's title is whatever the pane's program sets, `user@host:~` for a shell.
+        let arguments = Zellij.attachArguments(session: "bridge-x").joined(separator: " ")
+        XCTAssertTrue(arguments.contains("--pane-frames false"))
+    }
+
+    func testFocusesTheNextOrPreviousPaneOfTheSession() {
+        XCTAssertEqual(Zellij.focusPaneArguments(session: "bridge-x", next: true), ["--session", "bridge-x", "action", "focus-next-pane"])
+        XCTAssertEqual(Zellij.focusPaneArguments(session: "bridge-x", next: false), ["--session", "bridge-x", "action", "focus-previous-pane"])
     }
 
     func testOwnsOnlyItsChannelsTabSessions() {
@@ -398,6 +415,36 @@ final class StateFileTests: XCTestCase {
         XCTAssertNil(state.hibernatedAt)
         XCTAssertEqual(state.workspaces.first?.isOpen, false)
         XCTAssertEqual(state.workspaces.first?.tabs, [AppState.Tab(id: "abc234", session: "bridge-abc234", customTitle: "logs")])
+    }
+
+    func testKeepsTheLastWindowWhenNoWorkspaceIsLeft() throws {
+        // `exit` in the last tab leaves no workspace to restore, but the next launch's window
+        // still opens where the last one was.
+        let state = AppState(lastWindow: AppState.Window(frame: "0 0 1728 1084 0 0 1728 1117", fullScreen: false))
+        let decoded = try StateFile.decode(StateFile.encode(state))
+        XCTAssertEqual(decoded, state)
+        XCTAssertTrue(decoded.workspaces.isEmpty)
+    }
+
+    func testKeepsFullScreen() throws {
+        var workspace = AppState.Workspace(id: "k3m9qa", name: "Clients")
+        workspace.frame = "100 100 1280 820 0 0 3840 2130"
+        workspace.fullScreen = true
+        let state = AppState(
+            workspaces: [workspace],
+            lastWindow: AppState.Window(frame: "100 100 1280 820 0 0 3840 2130", fullScreen: true)
+        )
+        XCTAssertEqual(try StateFile.decode(StateFile.encode(state)), state)
+        XCTAssertEqual(workspace.window, state.lastWindow)
+    }
+
+    func testANewWindowOpensWhereTheLastOneWasWhenNoOtherIsOpen() {
+        let own = AppState.Window(frame: "100 100 1280 820 0 0 3840 2130", fullScreen: false)
+        let last = AppState.Window(frame: "0 0 3840 2130 0 0 3840 2160", fullScreen: true)
+        XCTAssertEqual(AppState.Window.opening(own: own, last: last, othersOpen: false), own)
+        XCTAssertEqual(AppState.Window.opening(own: nil, last: last, othersOpen: false), last)
+        XCTAssertNil(AppState.Window.opening(own: nil, last: last, othersOpen: true))
+        XCTAssertNil(AppState.Window.opening(own: nil, last: nil, othersOpen: false))
     }
 
     func testSettingsReadTheFontLine() throws {

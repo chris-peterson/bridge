@@ -4,10 +4,11 @@ import AppKit
 /// rights or Accessibility. Only Bridge Dev listens. Post the distributed notification
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
 /// front: snapshot, newTab, select:<n>, next, previous, togglePin, reveal, hide,
-/// command, idle, splitRight, splitDown, ctrl:<letter>, escape, newWorkspace, focus:<n>,
+/// command, idle, splitRight, splitDown, nextPane, previousPane, ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
-/// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeWorkspace, discardWorkspace, reopen, hibernate, discard.
+/// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
+/// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, windowFrame (logged).
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
 @MainActor
 final class DebugHook: NSObject {
@@ -59,6 +60,8 @@ final class DebugHook: NSObject {
         case "idle": controller.debugPointer(command: false)
         case "splitRight": controller.split(.right)
         case "splitDown": controller.split(.down)
+        case "nextPane": controller.focusPane(next: true)
+        case "previousPane": controller.focusPane(next: false)
         case "settings": controller.showPanel(.settings)
         case "session": controller.showPanel(.session)
         case "calendar": controller.showPanel(.calendar)
@@ -70,6 +73,12 @@ final class DebugHook: NSObject {
         case "closeWorkspace": app.close(controller, discard: false)
         case "discardWorkspace": app.close(controller, discard: true)
         case "escape": controller.store.selected?.terminal.send([0x1b])
+        case "zoom": controller.window?.zoom(nil)
+        case "fullScreen": controller.window?.toggleFullScreen(nil)
+        case "windowFrame":
+            if let window = controller.window {
+                Log.info("window frame: \(window.frame) screen: \(window.screen?.frame ?? .zero) full-screen: \(window.styleMask.contains(.fullScreen))")
+            }
         default:
             if action.hasPrefix("select:"), let index = Int(action.dropFirst(7)) {
                 controller.perform(.select(index))
@@ -86,6 +95,9 @@ final class DebugHook: NSObject {
                 controller.named = !name.isEmpty
                 if !name.isEmpty { controller.name = name }
                 controller.onRenamed?()
+            } else if action.hasPrefix("frame:") {
+                let parts = action.dropFirst(6).split(separator: ",").compactMap { Double($0) }
+                if parts.count == 4 { controller.window?.setFrame(NSRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3]), display: true) }
             } else if action.hasPrefix("ctrl:"), let letter = action.dropFirst(5).first?.asciiValue {
                 // Types Ctrl+<letter> into the selected tab, as the keyboard would.
                 controller.store.selected?.terminal.send([letter & 0x1f])

@@ -37,6 +37,8 @@ struct Zellij {
     /// the sidebar already names the tab, and zellij still shows a mode's keys in a corner
     /// while that mode is on. Bridge offers no way to show them again: in zellij 0.47 a tab
     /// with split panes, resized while its bars are hidden, puts them back in the wrong place.
+    /// Pane frames are off too: a frame's title is whatever the pane's program sets, a shell's
+    /// `user@host:~` on every pane, and a thin divider still marks the focused pane.
     static func attachArguments(session: String) -> [String] {
         [
             "attach", "--create", session,
@@ -44,6 +46,7 @@ struct Zellij {
             "--on-force-close", "detach",
             "--bars-hidden-on-start", "all",
             "--hidden-bars-notification", "false",
+            "--pane-frames", "false",
         ]
     }
 
@@ -56,6 +59,15 @@ struct Zellij {
         var arguments = ["--session", session, "action", "new-pane", "--direction", direction.rawValue]
         if let cwd { arguments += ["--cwd", cwd] }
         run(arguments)
+    }
+
+    static func focusPaneArguments(session: String, next: Bool) -> [String] {
+        ["--session", session, "action", next ? "focus-next-pane" : "focus-previous-pane"]
+    }
+
+    /// Moves focus to the next or previous pane of the session's active tab, wrapping around.
+    func focusPane(session: String, next: Bool) {
+        run(Self.focusPaneArguments(session: session, next: next))
     }
 
     /// The environment a tab's client runs with. zellij's server inherits it when this client
