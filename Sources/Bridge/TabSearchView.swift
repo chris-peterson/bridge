@@ -2,7 +2,8 @@ import AppKit
 
 /// Tab search (⌘P): a field over the terminal card and the tabs it finds across every
 /// workspace. The keyboard lands in the field, the first result is highlighted so Return goes
-/// straight to it, ↑ and ↓ move, and Escape hands the keyboard back to the terminal.
+/// straight to it, ↑ and ↓ move, and Escape hands the keyboard back to the terminal. The side
+/// panel's pages follow the tabs once something is typed.
 @MainActor
 final class TabSearchView: NSView, NSTextFieldDelegate {
     static let width: CGFloat = 560
@@ -16,11 +17,11 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
     private var rows: [TabSearchRow] = []
     private var candidates: [TabSearchCandidate] = []
     private var events: [BridgeEvent] = []
-    private(set) var results: [TabSearchResult] = []
+    private(set) var results: [SearchHit] = []
     private var highlighted = 0
     private var choosing = false
 
-    var onChoose: ((TabSearchResult) -> Void)?
+    var onChoose: ((SearchHit) -> Void)?
     var onDismiss: (() -> Void)?
     /// The results changed how tall the view wants to be.
     var onResize: (() -> Void)?
@@ -90,7 +91,7 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
     }
 
     private func update() {
-        results = TabSearch.rank(field.stringValue, candidates: candidates, events: events)
+        results = TabSearch.search(field.stringValue, candidates: candidates, events: events)
         highlighted = 0
         let shown = Array(results.prefix(Self.maxRows))
         while rows.count < shown.count {
@@ -164,16 +165,18 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
 }
 
 /// One result: the tab's beacon dot and lead, its title, and beneath it its task or folder,
-/// or the event that found it; its workspace on the right.
+/// or the event that found it; its workspace on the right. A side panel page has its symbol in
+/// the dot's place and its key on the right.
 @MainActor
 final class TabSearchRow: NSView {
     var onClick: (() -> Void)?
     var isHighlighted = false { didSet { layer?.backgroundColor = isHighlighted ? Theme.wash.cgColor : nil } }
-    var result: TabSearchResult? { didSet { apply() } }
+    var result: SearchHit? { didSet { apply() } }
     /// Only worth the room when the tabs span more than one workspace.
     var showsWorkspace = true
 
     private let dot = NSView()
+    private let icon = NSImageView()
     private let title = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
     private let place = NSTextField(labelWithString: "")
@@ -198,7 +201,9 @@ final class TabSearchRow: NSView {
         place.textColor = Theme.tertiaryText
         place.alignment = .right
         place.lineBreakMode = .byTruncatingHead
-        [dot, title, detail, place].forEach(addSubview)
+        icon.imageScaling = .scaleProportionallyDown
+        icon.contentTintColor = Theme.secondaryText
+        [dot, icon, title, detail, place].forEach(addSubview)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -206,7 +211,27 @@ final class TabSearchRow: NSView {
     override func mouseDown(with event: NSEvent) { onClick?() }
 
     private func apply() {
-        guard let result else { return }
+        switch result {
+        case .tab(let tab): apply(tab)
+        case .page(let page): apply(page)
+        case nil: break
+        }
+        needsLayout = true
+    }
+
+    private func apply(_ page: SidePanel.Page) {
+        dot.isHidden = true
+        icon.isHidden = false
+        icon.image = NSImage(systemSymbolName: page.symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+        title.stringValue = page.searchTitle
+        detail.stringValue = page.searchDetail
+        detail.textColor = Theme.secondaryText
+        place.stringValue = page.shortcut
+    }
+
+    private func apply(_ result: TabSearchResult) {
+        icon.isHidden = true
         let tab = result.candidate
         title.stringValue = [tab.lead, tab.title].filter { !$0.isEmpty }.joined(separator: " ")
         if let event = result.event {
@@ -219,13 +244,13 @@ final class TabSearchRow: NSView {
         place.stringValue = !showsWorkspace ? "" : tab.hibernated ? "\(tab.workspace) · hibernated" : tab.workspace
         dot.isHidden = tab.color == nil
         dot.layer?.backgroundColor = tab.color?.hue.cgColor
-        needsLayout = true
     }
 
     override func layout() {
         super.layout()
         let placeWidth = min(170, bounds.width * 0.3)
         dot.frame = NSRect(x: 12, y: 11, width: 7, height: 7)
+        icon.frame = NSRect(x: 8, y: 6, width: 15, height: 15)
         let textX: CGFloat = 26
         let textWidth = bounds.width - textX - placeWidth - 18
         title.frame = NSRect(x: textX, y: 5, width: textWidth, height: 17)

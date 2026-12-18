@@ -759,6 +759,22 @@ final class TabSearchTests: XCTestCase {
         XCTAssertEqual(results[0].event?.time, events[1].time)
         XCTAssertTrue(TabSearch.rank("review 99", candidates: [t], events: events).isEmpty)
     }
+    func testPanelPagesFollowTheTabsOnceSomethingIsTyped() {
+        let tabs = [tab("calendar sync", index: 0), tab("bridge", index: 1)]
+        XCTAssertEqual(TabSearch.search("", candidates: tabs, events: []).count, 2)
+        let hits = TabSearch.search("cal", candidates: tabs, events: [])
+        guard case .tab(let first) = hits.first else { return XCTFail("a tab should lead") }
+        XCTAssertEqual(first.candidate.title, "calendar sync")
+        XCTAssertEqual(hits.last, .page(.calendar))
+        XCTAssertEqual(hits.count, 2)
+    }
+
+    func testPanelPagesMatchTheirTermsByEveryWord() {
+        XCTAssertEqual(TabSearch.pages("set"), [.settings])
+        XCTAssertEqual(TabSearch.pages("events"), [.session])
+        XCTAssertEqual(TabSearch.pages("meetings"), [.calendar])
+        XCTAssertEqual(TabSearch.pages("session font"), [])
+    }
 }
 
 final class TerminalViewTests: XCTestCase {

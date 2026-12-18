@@ -256,6 +256,10 @@ While the sidebar is hidden, when the pointer rests in the window's top-left
 corner, the system shall show the traffic lights, and hide them again once it
 leaves.
 
+#### `SIDEBAR-10`
+While ⌘ is held and the sidebar shows, the system shall show `/` beside the pin
+button, the key that with ⌘ pins or unpins it (SHORTCUT-05).
+
 ### `SHORTCUT`
 Keyboard shortcuts
 
@@ -380,6 +384,12 @@ When the user presses Return or clicks a result, the system shall bring its
 window forward, reopening a hibernated workspace, and select the tab; ↑ and ↓
 shall move the highlight, which starts on the first result, and Escape or a
 click outside the search shall close it and return the keyboard to the terminal.
+
+#### `SEARCH-05`
+When the user types in tab search, the system shall list, after the tabs, the
+side panel's pages (session, calendar, and settings) whose name or terms hold
+every word typed, each with its symbol, a line on what it shows, and its shortcut;
+Return or a click on one shall show that page (SHORTCUT-07).
 
 ### `SESSION`
 The session page

@@ -111,7 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Tab search
 
     /// ⌘P: tab search over every tab, the front workspace's first, then the other open
-    /// workspaces', then the hibernated ones' (SEARCH-01). ⌘P again closes it.
+    /// workspaces', then the hibernated ones' (SEARCH-01), and the side panel's pages after them
+    /// (SEARCH-05). ⌘P again closes it.
     func searchTabs(from controller: WorkspaceWindowController) {
         if controller.searchOpen { controller.closeSearch(); return }
         if eventsToken == nil {
@@ -120,8 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.windows.forEach { $0.updateSearch(events: list) }
             }
         }
-        controller.showSearch(candidates: searchCandidates(front: controller), events: recentEvents) { [weak self] result in
-            self?.go(to: result)
+        controller.showSearch(candidates: searchCandidates(front: controller), events: recentEvents) { [weak self, weak controller] hit in
+            switch hit {
+            case .tab(let result): self?.go(to: result)
+            case .page(let page): controller?.showPanel(page)
+            }
         }
     }
 

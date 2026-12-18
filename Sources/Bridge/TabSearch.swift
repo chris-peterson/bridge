@@ -23,6 +23,58 @@ struct TabSearchResult: Equatable {
     let event: BridgeEvent?
 }
 
+/// One row of tab search: a tab, or a side panel page listed after the tabs (SEARCH-05).
+enum SearchHit: Equatable {
+    case tab(TabSearchResult)
+    case page(SidePanel.Page)
+}
+
+/// The side panel's pages as tab search lists them: the words each is found by, a line on what
+/// it shows, and the key that opens it (SHORTCUT-07).
+extension SidePanel.Page {
+    static let searchable: [SidePanel.Page] = [.session, .calendar, .settings]
+
+    var searchTitle: String {
+        switch self {
+        case .session: "Session"
+        case .calendar: "Calendar"
+        case .settings: "Settings"
+        }
+    }
+
+    var searchTerms: [String] {
+        switch self {
+        case .session: ["session", "info", "agents", "events", "plugins"]
+        case .calendar: ["calendar", "meetings", "agenda", "today"]
+        case .settings: ["settings", "preferences", "config", "font"]
+        }
+    }
+
+    var searchDetail: String {
+        switch self {
+        case .session: "The selected tab's agents and their events"
+        case .calendar: "Today's meetings"
+        case .settings: "Font, size, interface scale, and calendar, in config.kdl"
+        }
+    }
+
+    var shortcut: String {
+        switch self {
+        case .session: "⌘I"
+        case .calendar: "⌘J"
+        case .settings: "⌘,"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .session: "info.circle"
+        case .calendar: "calendar"
+        case .settings: "gearshape"
+        }
+    }
+}
+
 /// Tab search: what the tab is (its beacon session and its own name, title, and folder) is
 /// searched first; the events its sessions announced second (SEARCH-02).
 enum TabSearch {
@@ -45,6 +97,18 @@ enum TabSearch {
             }
         }
         return direct + viaEvents
+    }
+
+    /// The tabs `rank` finds, then the side panel pages whose name or terms hold every word,
+    /// which an empty query leaves out (SEARCH-05).
+    static func search(_ query: String, candidates: [TabSearchCandidate], events: [BridgeEvent]) -> [SearchHit] {
+        rank(query, candidates: candidates, events: events).map(SearchHit.tab) + pages(query).map(SearchHit.page)
+    }
+
+    static func pages(_ query: String) -> [SidePanel.Page] {
+        let words = words(query)
+        guard !words.isEmpty else { return [] }
+        return SidePanel.Page.searchable.filter { holds(words, in: ([$0.searchTitle] + $0.searchTerms).joined(separator: "\n").lowercased()) }
     }
 
     static func ownText(_ candidate: TabSearchCandidate) -> String {

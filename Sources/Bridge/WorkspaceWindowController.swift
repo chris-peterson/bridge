@@ -1184,7 +1184,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     var searchOpen: Bool { search.map { !$0.isHidden } ?? false }
 
     /// Opens tab search (SEARCH-01) over the terminal card, ready to type in.
-    func showSearch(candidates: [TabSearchCandidate], events: [BridgeEvent], onChoose: @escaping (TabSearchResult) -> Void) {
+    func showSearch(candidates: [TabSearchCandidate], events: [BridgeEvent], onChoose: @escaping (SearchHit) -> Void) {
         let view = search ?? makeSearch()
         view.onChoose = { [weak self] result in
             self?.closeSearch()

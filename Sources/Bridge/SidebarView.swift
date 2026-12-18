@@ -25,6 +25,8 @@ final class SidebarView: NSView {
     private let document = FlippedView()
     /// Pins or unpins the sidebar, at the top right of the tabs (SIDEBAR-07).
     private let pinButton = HoverButton()
+    /// The pin's key, shown beside it while ⌘ is held, as the tabs show theirs (SIDEBAR-10).
+    private let pinHint = NSTextField(labelWithString: "/")
     private let newTabRow = NewTabRow()
     private let nameField = NSTextField(labelWithString: "")
     private(set) var cards: [TabCardView] = []
@@ -70,6 +72,10 @@ final class SidebarView: NSView {
         pinButton.target = self
         pinButton.action = #selector(toggleClicked)
         addSubview(pinButton)
+        pinHint.textColor = Theme.secondaryText
+        pinHint.alignment = .center
+        pinHint.isHidden = true
+        addSubview(pinHint)
 
         newTabRow.onClick = { [weak self] in self?.onNewTab?() }
         document.addSubview(newTabRow)
@@ -117,7 +123,11 @@ final class SidebarView: NSView {
         let pinSize = NSSize(width: 26, height: 22)
         pinButton.frame = NSRect(x: bounds.width - Self.inset - pinSize.width, y: (nameStart.y - pinSize.height / 2).rounded(),
                                  width: pinSize.width, height: pinSize.height)
-        nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: max(0, pinButton.frame.minX - nameStart.x - 6), height: 16)
+        let hintSize = (14 * TabCardView.textSize / 13).rounded()
+        pinHint.font = .systemFont(ofSize: (TabCardView.textSize * 0.85).rounded(), weight: .regular)
+        pinHint.frame = NSRect(x: pinButton.frame.minX - 12, y: (nameStart.y - hintSize / 2).rounded(), width: 12, height: hintSize)
+        let nameEnd = pinHint.isHidden ? pinButton.frame.minX : pinHint.frame.minX
+        nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: max(0, nameEnd - nameStart.x - 6), height: 16)
 
         let top = Self.headerHeight
         let bottom = Self.bottomInset
@@ -138,7 +148,12 @@ final class SidebarView: NSView {
         byID.values.forEach { $0.removeFromSuperview() }
         let structural = next.map(\.tabID) != cards.map(\.tabID)
         cards = next
-        newTabRow.commandHeld = models.first?.model.commandHeld ?? false
+        let commandHeld = models.first?.model.commandHeld ?? false
+        newTabRow.commandHeld = commandHeld
+        if pinHint.isHidden == commandHeld {
+            pinHint.isHidden = !commandHeld
+            needsLayout = true
+        }
         if structural { layoutCards(animated: draggingCard != nil) }
     }
 
