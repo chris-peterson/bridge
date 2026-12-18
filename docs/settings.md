@@ -1,6 +1,6 @@
 # Settings
 
-The gear beside the sidebar button, or ⌘,, shows Bridge's settings and where
+The gear at the bottom of the sidebar, or ⌘,, shows Bridge's settings and where
 each comes from. The page opens with its filter ready to type in.
 
 Change a setting right on the page: pick a font, step the font size, slide the

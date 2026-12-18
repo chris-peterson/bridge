@@ -24,6 +24,7 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     let terminal: BridgeTerminalView
 
     var customTitle: String? { didSet { if customTitle != oldValue { changed() } } }
+    var customSubtitle: String? { didSet { if customSubtitle != oldValue { changed() } } }
     var lastTitle: String?
     var lastSubtitle: String?
     var beacon: BeaconTabState? { didSet { if beacon != oldValue { changed() } } }
@@ -47,18 +48,24 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     convenience init(entry: AppState.Tab, style: TerminalStyle) {
         self.init(id: entry.id, sessionName: entry.session, style: style)
         customTitle = entry.customTitle
+        customSubtitle = entry.customSubtitle
         lastTitle = entry.lastTitle
         lastSubtitle = entry.lastSubtitle
     }
 
     var stateEntry: AppState.Tab {
-        AppState.Tab(id: id, session: sessionName, customTitle: customTitle, lastTitle: title, lastSubtitle: subtitle)
+        AppState.Tab(id: id, session: sessionName, customTitle: customTitle, customSubtitle: customSubtitle, lastTitle: title, lastSubtitle: subtitle)
     }
 
     // MARK: Display
 
     var title: String {
         if let customTitle, !customTitle.isEmpty { return customTitle }
+        return ownTitle
+    }
+
+    /// The title the tab shows without a name of the user's: beacon's project, else the pane's.
+    var ownTitle: String {
         if let beacon, !beacon.primary.project.isEmpty { return beacon.primary.project }
         if let headline = pane?.headline { return headline }
         if !paneTitle.isEmpty { return paneTitle }
@@ -66,6 +73,12 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     }
 
     var subtitle: String {
+        if let customSubtitle, !customSubtitle.isEmpty { return customSubtitle }
+        return ownSubtitle
+    }
+
+    /// The subtitle the tab shows without one of the user's: beacon's task, else the pane's.
+    var ownSubtitle: String {
         if let beacon { return beacon.primary.line2 }
         if state == .detached { return "detached · ⏎ to reattach" }
         if let pane { return pane.detail }

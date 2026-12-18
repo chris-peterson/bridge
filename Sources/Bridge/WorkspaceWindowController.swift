@@ -61,6 +61,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private let sidebar = SidebarView(frame: .zero)
     private let rail = RailView()
     private let cornerZone = HoverZone()
+    /// The top edge that brings in the Exit Full Screen button while in full screen (WORKSPACE-18).
+    private let topEdge = HoverZone()
+    private let exitFullScreen = FullScreenExitButton(frame: .zero)
+    private var exitShown = false
+    private var exitHideTimer: Timer?
     private let resizeHandle = ResizeHandle()
     private var panel: SidePanel?
     private var panelOpen = false
@@ -235,6 +240,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         rail.onHover = { [weak self] inside in self?.railHover(inside) }
         root.addSubview(rail)
         cornerZone.onHover = { [weak self] inside in self?.cornerHover(inside) }
+        topEdge.onHover = { [weak self] inside in self?.topEdgeHover(inside) }
+        exitFullScreen.onHover = { [weak self] inside in self?.topEdgeHover(inside) }
+        exitFullScreen.onClick = { [weak self] in self?.window?.toggleFullScreen(nil) }
+        exitFullScreen.alphaValue = 0
+        exitFullScreen.isHidden = true
 
         sidebarHost.wantsLayer = true
         sidebarHost.layer?.shadowColor = NSColor.black.cgColor
@@ -260,7 +270,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         root.addSubview(jumpOverlay)
         // Last, so it sits over the card; it passes clicks through.
         root.addSubview(cornerZone)
+        root.addSubview(topEdge)
         if let devFrame { root.addSubview(devFrame) }
+        root.addSubview(exitFullScreen)
 
         sidebar.onSelect = { [weak self] index in self?.store.select(index) }
         sidebar.onClose = { [weak self] index in self?.confirmClose(index: index) }
@@ -269,13 +281,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         sidebar.onNewTab = { [weak self] in self?.newTab() }
         sidebar.onTogglePin = { [weak self] in self?.togglePinned() }
         sidebar.onToggleSettings = { [weak self] in self?.togglePanel(.settings) }
-        sidebar.onToggleSession = { [weak self] in self?.togglePanel(.session) }
         sidebar.onToggleCalendar = { [weak self] in self?.togglePanel(.calendar) }
-        sidebar.onCopySessionName = { [weak self] index in
-            guard let self, self.store.tabs.indices.contains(index) else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(self.store.tabs[index].sessionName, forType: .string)
-        }
         sidebar.onHover = { [weak self] inside in self?.sidebarHover(inside) }
         sidebar.onRenameWorkspace = { [weak self] in self?.renameWorkspace() }
     }
@@ -315,6 +321,75 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         layoutSearch()
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
+        topEdge.isHidden = !inFullScreen
+        topEdge.frame = NSRect(x: 0, y: full.height - Self.topEdgeHeight, width: full.width, height: Self.topEdgeHeight)
+        exitFullScreen.frame = exitFullScreenFrame
+    }
+
+    // MARK: Full screen
+
+    /// How far down from the window's top edge the pointer brings in the Exit Full Screen
+    /// button: the gutter above the terminal and a sliver of its first row.
+    static let topEdgeHeight: CGFloat = 12
+
+    /// Centered on the window, under the menu bar macOS slides in at the same edge.
+    private var exitFullScreenFrame: NSRect {
+        let full = root.bounds
+        let width = exitFullScreen.fittingWidth, height = FullScreenExitButton.height
+        let menuBar = NSApp.mainMenu?.menuBarHeight ?? 24
+        return NSRect(x: ((full.width - width) / 2).rounded(), y: full.height - max(menuBar, 24) - 14 - height,
+                      width: width, height: height)
+    }
+
+    private func topEdgeHover(_ inside: Bool) {
+        guard inFullScreen else { return }
+        if inside {
+            exitHideTimer?.invalidate()
+            showExitFullScreen(true)
+        } else {
+            scheduleExitHide(after: 0.8)
+        }
+    }
+
+    /// Hides the button once the pointer has left the band from the top edge down to the
+    /// button's bottom, the menu bar above the window included.
+    private func scheduleExitHide(after delay: TimeInterval) {
+        exitHideTimer?.invalidate()
+        exitHideTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.exitShown, let window = self.window else { return }
+                let point = window.mouseLocationOutsideOfEventStream
+                if self.inFullScreen && point.y >= self.exitFullScreen.frame.minY - 12 {
+                    self.scheduleExitHide(after: 0.5)
+                } else {
+                    self.showExitFullScreen(false)
+                }
+            }
+        }
+    }
+
+    private func showExitFullScreen(_ show: Bool) {
+        guard show != exitShown else { return }
+        exitShown = show
+        if show {
+            exitFullScreen.frame = exitFullScreenFrame
+            exitFullScreen.isHidden = false
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = show ? 0.15 : 0.2
+            exitFullScreen.animator().alphaValue = show ? 1 : 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.exitShown else { return }
+                self.exitFullScreen.isHidden = true
+            }
+        })
+    }
+
+    /// Shows or hides the Exit Full Screen button, since the debug hook can't move the pointer.
+    func debugExitFullScreen(_ show: Bool) {
+        exitHideTimer?.invalidate()
+        showExitFullScreen(show)
     }
 
     private var terminalFrame: NSRect { card.bounds.insetBy(dx: 8, dy: 6) }
@@ -538,23 +613,25 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         tab.start(with: zellij)
     }
 
+    /// Renaming happens on the session page: it opens on the tab with its name field ready to
+    /// type in (TAB-04). A double-click on a tab and its Rename Tab… item both come here.
     func rename(index: Int? = nil) {
-        guard let window, let tab = index.map({ store.tabs[$0] }) ?? store.selected else { return }
-        let alert = NSAlert()
-        alert.messageText = "Rename Tab"
-        alert.informativeText = "Leave empty to show beacon's project, or the pane title."
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = tab.customTitle ?? ""
-        field.placeholderString = tab.title
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Rename")
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
-        alert.window.initialFirstResponder = field
-        alert.beginSheetModal(for: window) { response in
-            guard response == .alertFirstButtonReturn else { return }
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            tab.customTitle = name.isEmpty ? nil : name
+        if let index, store.tabs.indices.contains(index) { store.select(index) }
+        guard store.selected != nil else { return }
+        showPanel(.session)
+        panel?.focusName()
+    }
+
+    /// The session page changed the tab's name or subtitle; empty returns it to its own.
+    private func setTabText(tabID: String, field: String, value: String) {
+        guard let tab = store.tabs.first(where: { $0.id == tabID }) else { return }
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch field {
+        case "name": tab.customTitle = text.isEmpty ? nil : text
+        case "subtitle": tab.customSubtitle = text.isEmpty ? nil : text
+        default: return
         }
+        refreshSessionPage()
     }
 
     func renameWorkspace() {
@@ -848,7 +925,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                 guard let self, self.panelPage == .session, self.store.selected?.id == tabID else { return }
                 let byTTY = Dictionary(self.beaconMatches.map { ($0.tty, $0) }, uniquingKeysWith: { a, _ in a })
                 let snapshot = TabInfoSnapshot(
+                    tabID: tabID,
                     title: tab.title,
+                    name: tab.customTitle ?? "",
+                    ownTitle: tab.ownTitle,
+                    subtitle: tab.customSubtitle ?? "",
+                    ownSubtitle: tab.ownSubtitle,
                     session: session,
                     folder: tab.pane?.cwd,
                     workspace: self.name,
@@ -876,6 +958,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         panel.host = panelHost
         panel.onClose = { [weak self] in self?.closePanel() }
         panel.onSessionRequest = { [weak self] in self?.refreshSessionPage() }
+        panel.onTabText = { [weak self] tabID, field, value in self?.setTabText(tabID: tabID, field: field, value: value) }
+        panel.onFocusTerminal = { [weak self] in
+            if let selected = self?.store.selected { self?.window?.makeFirstResponder(selected.terminal) }
+        }
         root.addSubview(panel, positioned: .below, relativeTo: toast)
         self.panel = panel
         return panel
@@ -1049,12 +1135,16 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillEnterFullScreen(_ notification: Notification) {
         inFullScreen = true
+        layoutRoot()
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) { onNeedsSave?() }
 
     func windowDidExitFullScreen(_ notification: Notification) {
         inFullScreen = false
+        exitHideTimer?.invalidate()
+        showExitFullScreen(false)
+        layoutRoot()
         noteFrame()
         onNeedsSave?()
     }

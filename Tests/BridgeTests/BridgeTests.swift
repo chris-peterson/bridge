@@ -23,6 +23,12 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.keyJ, modifiers: [.command, .shift]))
     }
 
+    func testCommandPAndF1SearchTabs() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyP, modifiers: [.command]), .searchTabs)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.f1, modifiers: [.function]), .searchTabs)
+        XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.f1, modifiers: [.function, .shift]))
+    }
+
     func testOtherModifiersFallThroughToTheTerminal() {
         XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.command, .option]))
         XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.control]))
@@ -191,6 +197,12 @@ final class ZellijTests: XCTestCase {
         let arguments = Zellij.attachArguments(session: "bridge-x").joined(separator: " ")
         XCTAssertTrue(arguments.contains("--bars-hidden-on-start all"))
         XCTAssertTrue(arguments.contains("--hidden-bars-notification false"))
+    }
+
+    func testZellijsHintsAreOff() {
+        let arguments = Zellij.attachArguments(session: "bridge-x").joined(separator: " ")
+        XCTAssertTrue(arguments.contains("--mode-hints-when-bars-hidden false"))
+        XCTAssertTrue(arguments.contains("--mouse-hover-tips false"))
     }
 
     func testNewSessionsStartWithoutPaneFrames() {
@@ -390,7 +402,7 @@ final class StateFileTests: XCTestCase {
                     frame: "100 100 1280 820 0 0 3840 2130",
                     tabs: [
                         AppState.Tab(id: "a", session: "bridge-a", customTitle: nil, lastTitle: "bridge", lastSubtitle: "sidebar"),
-                        AppState.Tab(id: "b", session: "bridge-b", customTitle: "logs", lastTitle: nil, lastSubtitle: nil),
+                        AppState.Tab(id: "b", session: "bridge-b", customTitle: "logs", customSubtitle: "tail -f", lastTitle: nil, lastSubtitle: nil),
                     ]
                 ),
                 AppState.Workspace(id: "p2q3r4", name: "Side project", isOpen: false),
@@ -409,12 +421,12 @@ final class StateFileTests: XCTestCase {
             version 1
             workspace "Clients" id="k3m9qa" open=false selected=1 {
                 sidebar pinned=true width=248
-                tab "abc234" session="bridge-abc234" title="logs"
+                tab "abc234" session="bridge-abc234" title="logs" subtitle="api"
             }
             """)
         XCTAssertNil(state.hibernatedAt)
         XCTAssertEqual(state.workspaces.first?.isOpen, false)
-        XCTAssertEqual(state.workspaces.first?.tabs, [AppState.Tab(id: "abc234", session: "bridge-abc234", customTitle: "logs")])
+        XCTAssertEqual(state.workspaces.first?.tabs, [AppState.Tab(id: "abc234", session: "bridge-abc234", customTitle: "logs", customSubtitle: "api")])
     }
 
     func testKeepsTheLastWindowWhenNoWorkspaceIsLeft() throws {

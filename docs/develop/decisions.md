@@ -66,8 +66,7 @@ bars hidden, offering no control to show them.
 
 Building from the checkout pins the exact zellij Bridge drives (0.47 today) and
 leaves the checkout's own build untouched. The sidebar already names each tab,
-so zellij's bars repeat it; with them hidden, entering a mode still shows that
-mode's keys in a corner. Bridge offers no bar toggle because zellij 0.47
+so zellij's bars repeat it. Bridge offers no bar toggle because zellij 0.47
 misplaces the bars of a tab with split panes when they're shown after the tab
 was resized while hidden: both bars land at the bottom of the left column, and
 nothing short of a new tab recovers it.
@@ -76,6 +75,10 @@ Pane frames are off as well. A frame's title is whatever the pane's program
 sets, which for a shell is `user@host:~`, repeated over every pane of a split;
 without frames, a one-column divider separates the panes and its color marks
 the focused one. ⌘] and ⌘[ move between panes, as in iTerm2.
+
+zellij's hints are off too: the mode's keys it showed in a corner while a mode
+was on, and the help text that followed the pointer over panes. Both drew the
+eye away from the terminal far more often than anyone needed them.
 
 zellij's own lint warnings are allowed in that build (`build.rustflags`
 `-A warnings`). They're upstream's to fix, in a checkout Bridge never edits, and
@@ -369,6 +372,46 @@ no filter. Finding a tab by an event any session announced is tab search's job
 
 **Reopen when** someone wants every session's events in one list again, such as
 to watch a plugin's announcements across tabs.
+
+## A tab is edited on its session page
+
+**Decided:** a double-click on a tab opens its session page with the name field
+ready to type in, and the page holds the tab's name and subtitle as fields. Tabs
+have no context menu, and the sidebar has no session button.
+
+Renaming was a sheet with one field, and the session page already showed the
+tab's name beside everything else about it. Putting the name there, with a
+subtitle beside it, gives one place to look and to change a tab, reached by the
+same double-click. The context menu's other items each had a better home: the
+session name has a copy button on the page, reordering is a drag, and closing is
+the tab's own close button. With the double-click and ⌘I reaching the page, its
+button in the footer was a third way to the same place.
+
+**Reopen when** a tab needs an action that has no home on its session page.
+
+## The sidebar pins from its top right
+
+**Decided:** a pin at the sidebar's top right, level with the traffic lights,
+pins and unpins it, in place of a sidebar button in the footer.
+
+The footer's sidebar button sat with the page buttons, though it changed the
+window rather than the side panel. A pin reads as what it does, keep this open,
+and the top right of the tabs is free in both states.
+
+**Reopen when** the header needs that corner for something else.
+
+## Full screen has its own way out
+
+**Decided:** in full screen, the pointer at the window's top edge drops in a
+large Exit Full Screen button below the menu bar.
+
+macOS shows the window's buttons in full screen only with its own menu-bar
+reveal, and Bridge hides them along with the sidebar, so leaving full screen
+took aiming at a target that often wasn't there. A wide button under the menu
+bar is hard to miss, and it comes only when the pointer goes where the window's
+buttons would be.
+
+**Reopen when** macOS's own reveal is reliable enough to drop it.
 
 ## The side panel is a web view
 

@@ -88,6 +88,16 @@ body.page-session:not(.detail) #session, body.page-session.detail #detail, body.
 }
 .filter::placeholder { color: var(--text3); }
 .filter:focus { background: rgba(255,255,255,.07); }
+.facts label { align-self: center; }
+.facts .v:has(> input) { align-self: center; margin: -3px 0; }
+input.tabtext {
+  width: 100%; box-sizing: border-box;
+  height: 28px; border-radius: 7px; border: 0; outline: 0; min-width: 0;
+  background: rgba(255,255,255,.045); color: var(--text); padding: 0 10px;
+  font: 13px var(--sans); -webkit-user-select: text;
+}
+input.tabtext::placeholder { color: var(--text3); }
+input.tabtext:focus { background: rgba(255,255,255,.08); box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
 .day { color: var(--text3); font-size: 11.5px; padding: 12px 18px 4px; }
 .ev {
   display: block; width: calc(100% - 16px); margin: 0 8px; text-align: left;
@@ -346,7 +356,7 @@ const CHECK_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" s
 /// A value with a copy button after it. `shown` is the value's own markup; `text` is what's copied.
 const copyable = (shown, text, what) =>
   `<span class="copyable">${shown}<button class="copy" data-copy="${esc(text)}" title="Copy ${what}" aria-label="Copy ${what}">${COPY_ICON}</button></span>`;
-const state = { events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "session", open: null, seen: null, settings: null, settingsFilter: "", fontsOpen: false, session: null, calendar: null, calendarAnchor: null };
+const state = { focusName: false, events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "session", open: null, seen: null, settings: null, settingsFilter: "", fontsOpen: false, session: null, calendar: null, calendarAnchor: null };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -590,6 +600,8 @@ window.bridge = {
   settings(s) { state.settings = s; renderSettings(); },
   session(s) { state.session = s; if (state.page === "session" && !state.open) renderSession(); },
   calendar(c) { state.calendar = c; renderCalendar(); },
+  /// The session page's name field takes the keyboard, its text selected, once it shows the tab.
+  focusName() { state.focusName = true; if (state.session) renderSession(); },
   /// The page's filter, when it has one showing, takes the keyboard.
   focusFilter() {
     const field = state.page === "settings" ? $("settings-filter") : null;
@@ -682,12 +694,41 @@ const TOOL_COLORS = { claude: "#d97757", codex: "#8b93ff", grok: "#ffffff" };
 
 /// The selected tab and each agent in its panes: what beacon says it's on, and what rig loaded
 /// into it, as rig's launch banner names it.
+/// The tab's name and subtitle, typed in place: Return keeps the text and gives the keyboard back
+/// to the terminal, Escape puts it back as it was, and an empty field returns to the tab's own.
+function namesHTML(s) {
+  const field = (id, label, key, value, placeholder) => `<label class="k" for="${id}">${label}</label>
+    <div class="v"><input class="tabtext" id="${id}" data-field="${key}" data-tab="${esc(s.tabID)}" value="${esc(value)}"
+      placeholder="${esc(placeholder)}" spellcheck="false" autocomplete="off"></div>`;
+  return field("tab-name", "Name", "name", s.name, s.ownTitle)
+    + field("tab-subtitle", "Subtitle", "subtitle", s.subtitle, s.ownSubtitle || "None");
+}
+
+function commitTabText(input) {
+  const s = state.session, tab = input.dataset.tab;
+  if (!s || !tab || input.value === input.defaultValue) return;
+  input.defaultValue = input.value;
+  post({ type: "tabText", tab, field: input.dataset.field, value: input.value });
+}
+
+document.addEventListener("keydown", e => {
+  const input = e.target.closest?.("input.tabtext");
+  if (!input) return;
+  if (e.key === "Enter") { e.preventDefault(); commitTabText(input); input.blur(); post({ type: "focusTerminal" }); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); input.value = input.defaultValue; input.blur(); post({ type: "focusTerminal" }); }
+}, true);
+document.addEventListener("focusout", e => { if (e.target.closest?.("input.tabtext")) commitTabText(e.target); });
+
 function renderSession() {
   const s = state.session;
   if (!s) { $("session").innerHTML = ""; return; }
+  // A field being typed in keeps its text and caret while the page follows the tab's beacon state.
+  const active = document.activeElement?.closest?.("input.tabtext");
+  const typing = active && active.dataset.tab === s.tabID
+    ? { field: active.dataset.field, value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
   const fact = (k, v) => v ? `<div class="k">${k}</div><div class="v">${v}</div>` : "";
   let html = `<div class="facts">
-    ${fact("Tab", esc(s.title))}
+    ${namesHTML(s)}
     ${fact("Workspace", esc(s.workspace))}
     ${fact("zellij", copyable(`<span class="mono">${esc(s.session)}</span>`, s.session, "session name"))}
     ${s.folder ? fact("Folder", copyable(`<button class="mono" data-reveal="${esc(s.folder)}" title="Show in Finder">${esc(tilde(s.folder))}</button>`, s.folder, "path")) : ""}
@@ -711,6 +752,17 @@ function renderSession() {
   }
   html += recentHTML();
   $("session").innerHTML = html;
+  if (typing) {
+    const input = document.querySelector(`input.tabtext[data-field="${typing.field}"]`);
+    input.value = typing.value;
+    input.focus();
+    input.setSelectionRange(typing.start, typing.end);
+  } else if (state.focusName) {
+    state.focusName = false;
+    const input = $("tab-name");
+    input.focus();
+    input.select();
+  }
 }
 
 const clock = t => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });

@@ -8,7 +8,7 @@ import AppKit
 /// settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
 /// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
-/// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, windowFrame (logged).
+/// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, exitButton and exitButtonHide (the Exit Full Screen button, WORKSPACE-18), renameTab (the session page's name field, as a double-click on a tab opens it), windowFrame (logged).
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
 @MainActor
 final class DebugHook: NSObject {
@@ -75,6 +75,9 @@ final class DebugHook: NSObject {
         case "escape": controller.store.selected?.terminal.send([0x1b])
         case "zoom": controller.window?.zoom(nil)
         case "fullScreen": controller.window?.toggleFullScreen(nil)
+        case "renameTab": controller.rename()
+        case "exitButton": controller.debugExitFullScreen(true)
+        case "exitButtonHide": controller.debugExitFullScreen(false)
         case "windowFrame":
             if let window = controller.window {
                 Log.info("window frame: \(window.frame) screen: \(window.screen?.frame ?? .zero) full-screen: \(window.styleMask.contains(.fullScreen))")

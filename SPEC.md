@@ -132,6 +132,13 @@ When the user closes a workspace's window and it holds at most one tab, with no
 agent (Claude Code, Codex, or Grok Build) running in it, the system shall discard
 the workspace without asking.
 
+#### `WORKSPACE-18`
+While a workspace's window is full screen, when the pointer reaches the window's
+top edge, the system shall show a large Exit Full Screen button centered below
+the menu bar that takes the window out of full screen, and hide it once the
+pointer has left the band from the top edge down to the button for about a
+second.
+
 #### `WORKSPACE-17`
 When zellij exits in the last tab of the only open workspace because its session
 ended, the system shall discard the workspace and quit, leaving any hibernated
@@ -154,12 +161,14 @@ When the user closes a tab, the system shall ask to confirm, then end its
 session.
 
 #### `TAB-04`
-When the user renames a tab, the system shall show the name given in place of
-the pane's title until the name is cleared.
+When the user names a tab or gives it a subtitle on its session page
+(SESSION-08), the system shall show the name in place of the tab's own title
+(beacon's project or the pane's), and the subtitle in place of its own (beacon's
+task or the pane's directory), each until it's cleared, and keep both in
+`state.kdl`.
 
 #### `TAB-05`
-The system shall let the user reorder tabs by dragging them, and from a tab's
-Move Up and Move Down menu items.
+The system shall let the user reorder tabs by dragging them.
 
 #### `TAB-06`
 Where a tab has no name of the user's and no beacon state, the system shall show
@@ -179,8 +188,10 @@ When the user splits the focused pane right or down, the system shall open a new
 zellij pane on that side of it, in the focused pane's directory.
 
 #### `TAB-10`
-The system shall offer, in a tab's context menu, Rename Tab…, Copy Session Name,
-Move Up, Move Down, and Close Tab.
+_Retired 2026-12-17: a tab has no context menu. Its name and subtitle are set on
+its session page (SESSION-08), which also copies its zellij session (SESSION-06);
+tabs reorder by dragging (TAB-05) and close from their close button. The ID is
+not reused._
 
 #### `TAB-11`
 The system shall send Option as Meta, so zellij's Alt bindings work.
@@ -227,10 +238,12 @@ on hover and shows ⌘T while ⌘ is held. The system shall open a new tab from 
 row and from a double-click on empty sidebar space.
 
 #### `SIDEBAR-07`
-The system shall place the sidebar button, the session button, the calendar button while CALENDAR-01 turns it on, and the settings
-button together, centered at the bottom of the sidebar, keeping lit the button
-whose side panel page is showing, and start the tabs just below the traffic
-lights.
+The system shall place a pin button at the top right of the sidebar, level with
+the traffic lights, filled and lit while the sidebar is pinned, that pins or
+unpins it as ⌘/ does; place the calendar button while CALENDAR-01 turns it on and
+the settings button together, centered at the bottom of the sidebar, keeping lit
+the button whose side panel page is showing; and start the tabs just below the
+traffic lights.
 
 #### `SIDEBAR-08`
 The system shall draw the window as one flat surface with the terminal as a card
@@ -290,8 +303,8 @@ point larger or smaller, between 8 and 40 points, with the interface following i
 each launch at its sizes.
 
 #### `SHORTCUT-11`
-When the user presses ⌘P, the system shall open tab search (SEARCH-01), or close
-it when it's open.
+When the user presses ⌘P or F1, the system shall open tab search (SEARCH-01), or
+close it when it's open.
 
 #### `SHORTCUT-12`
 When the user presses ⌘] or ⌘[, the system shall move the selected tab's focus to
@@ -371,9 +384,9 @@ click outside the search shall close it and return the keyboard to the terminal.
 The session page
 
 #### `SESSION-01`
-When the user opens the session page, from ⌘I or the session button, the system
-shall show in the side panel the selected tab's name, workspace, zellij session,
-and folder, and each agent (Claude Code, Codex, or Grok Build) running in its
+When the user opens the session page, from ⌘I or a double-click on a tab
+(SESSION-08), the system shall show in the side panel the selected tab's name and
+subtitle (SESSION-08), workspace, zellij session, and folder, and each agent (Claude Code, Codex, or Grok Build) running in its
 panes, then their recent events (EVENTS-01), leaving the keyboard in the
 terminal.
 
@@ -409,6 +422,16 @@ The system shall make the side panel wide enough that an agent's session id show
 on one line at the panel's zoom (SETTINGS-09), and never narrower than 392
 points, while taking at most half the window and leaving the terminal at least
 420 points.
+
+#### `SESSION-08`
+The system shall show the tab's name and subtitle on the session page as fields,
+each empty until the user gives one and showing the tab's own as its
+placeholder. When the user double-clicks a tab, the system shall select it and
+open its session page with the keyboard in the name field, its text selected.
+When a field lets go of the keyboard, the system shall apply its text to the tab
+(TAB-04), an empty field returning the tab to its own; Return shall keep the text
+and Escape put back what the field held, each giving the keyboard back to the
+terminal.
 
 ### `CALENDAR`
 The calendar page
@@ -589,8 +612,10 @@ bundled zellij, else the first `zellij` on the login shell's PATH.
 #### `ZELLIJ-03`
 The system shall attach each tab with `attach --create <session> options
 --on-force-close detach --bars-hidden-on-start all --hidden-bars-notification
-false --pane-frames false`, so the bars are hidden, a mode's keys show only while
-it's entered, and split panes are divided by a line with no title.
+false --pane-frames false --mode-hints-when-bars-hidden false --mouse-hover-tips
+false`, so the bars are hidden, zellij shows no hints (neither a mode's keys nor
+help text under the pointer), and split panes are divided by a line with no
+title.
 
 #### `ZELLIJ-04`
 The system shall offer no control that shows zellij's bars, since zellij 0.47

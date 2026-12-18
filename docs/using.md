@@ -13,10 +13,10 @@ is sent as Meta so the Alt bindings work.
 A tab shows what's running in it. With beacon, that's the Claude Code session's
 project and task; without, the focused pane's title and folder.
 
-- **Rename** a tab by double-clicking it; clear the name to go back to the
-  pane's title.
-- **Reorder** tabs by dragging them, or with Move Up and Move Down on the
-  right-click menu, which also copies the tab's zellij session name.
+- **Rename** a tab by double-clicking it: its [session page](using.md?id=the-session-page)
+  opens with the name ready to type over. Give it a subtitle there too. Return
+  keeps what you typed; clear a field to go back to what the tab showed on its own.
+- **Reorder** tabs by dragging them.
 - **Split** the focused pane with ⌘D (right) or ⇧⌘D (down). The new pane opens
   in the same folder.
 
@@ -27,8 +27,8 @@ window open, Bridge quits.
 
 ## The sidebar
 
-Pin the sidebar beside the terminal, or hide it with ⌘/ or the sidebar button
-at the bottom of the sidebar. Hidden, it leaves a thin rail on the left edge with a tick
+Pin the sidebar beside the terminal, or hide it, with ⌘/ or the pin at its top
+right. Hidden, it leaves a thin rail on the left edge with a tick
 for each tab, gray unless beacon says that session is working or blocked, so a
 session that needs you still shows. Rest the pointer on the rail and the sidebar
 slides in over the terminal; rest it in the top-left corner and the window's
@@ -43,10 +43,11 @@ close, minimize, and zoom buttons come back on their own.
   sidebar stays hidden.
 
 The buttons at the bottom of the sidebar open the
-[session page](using.md?id=the-session-page), with the tab's recent
-[events](beacon-and-events.md?id=events), the
 [calendar](using.md?id=the-calendar) once it's turned on, and
 [settings](settings.md).
+
+In full screen, push the pointer to the top of the screen and a large **Exit
+Full Screen** button drops in below the menu bar.
 
 ## Keys
 
@@ -58,7 +59,7 @@ The buttons at the bottom of the sidebar open the
 | ⌘T | New tab, at the end, in the current tab's folder |
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
 | ⌘/ | Pin or hide the sidebar |
-| ⌘P | Search tabs, across every workspace |
+| ⌘P or F1 | Search tabs, across every workspace |
 | ⌘I | Show or hide the session page |
 | ⌘J | Show or hide the calendar |
 | ⌘, | Show or hide settings |
@@ -75,7 +76,7 @@ keeps the sizes Bridge starts at.
 
 ## Searching tabs
 
-⌘P opens tab search over the terminal, listing every tab: the window you're in
+⌘P, or F1, opens tab search over the terminal, listing every tab: the window you're in
 first, then your other windows, then hibernated workspaces. Type and it narrows
 to tabs whose name, folder, workspace, or beacon project and task hold every
 word. Below those come tabs found only through an event one of their sessions
@@ -86,16 +87,16 @@ reopens it.
 
 ## The session page
 
-⌘I, or the ⓘ button at the bottom of the sidebar, shows the tab you're in: its
-name, workspace, zellij session, and folder, then each agent running in its
+⌘I, or double-clicking a tab, shows the tab you're in: its name and subtitle,
+which you can type over, then its workspace, zellij session, and folder, then each agent running in its
 panes. For an agent beacon tracks, you see its project, task, and session id.
 For one rig launched, you see what rig loaded, written the way rig's launch
 banner writes it (`base + web + spec`). You also see the pins it loads, and a
 warning when a pin's checkout is the one the session is working in, since the
 session then runs on the files it edits. Below them, **Recent events** lists
 the [events](beacon-and-events.md?id=events) those agents announced in the last
-day; click one for its page. The page follows you as you switch tabs, and the
-keyboard stays in the terminal. The panel is wide enough for a session id to sit
+day; click one for its page. The page follows you as you switch tabs. ⌘I leaves
+the keyboard in the terminal; a double-click puts it in the name field. The panel is wide enough for a session id to sit
 on one line.
 
 The copy icon after the zellij session, the folder, a session id, or a process

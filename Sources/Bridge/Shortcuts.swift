@@ -46,6 +46,7 @@ enum Shortcuts {
     static let keyJ: UInt16 = 38
     static let rightBracket: UInt16 = 30
     static let leftBracket: UInt16 = 33
+    static let f1: UInt16 = 122
 
     /// The most tabs a shortcut can reach: ⌘1–9, then ⇧⌘1–9.
     static let reachableTabs = 18
@@ -72,7 +73,8 @@ enum Shortcuts {
         case (keyI, [.command]): return .toggleSession
         // J for Join: the calendar page is where a meeting's Zoom link waits.
         case (keyJ, [.command]): return .toggleCalendar
-        case (keyP, [.command]): return .searchTabs
+        // F1 too, a key on its own; macOS sends it with the function flag, which mods drops.
+        case (keyP, [.command]), (f1, []): return .searchTabs
         // ⌘= and ⌘+ (⇧⌘=) both grow the font, as in Terminal and browsers.
         case (equals, [.command]), (equals, [.command, .shift]): return .fontBigger
         case (minus, [.command]): return .fontSmaller

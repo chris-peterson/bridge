@@ -12,8 +12,8 @@ final class FlippedView: NSView {
 /// The stacked tabs. Pinned, it is the window's own left column, the same surface as the
 /// gutter around the terminal; unpinned, it floats over the terminal's left edge while
 /// revealed, like the Dock. Its header clears the traffic lights and holds the workspace's
-/// name; a new tab row follows the last tab, and the footer centers the sidebar, session,
-/// calendar, and settings buttons.
+/// name and the pin; a new tab row follows the last tab, and the footer centers the calendar
+/// and settings buttons.
 @MainActor
 final class SidebarView: NSView {
     static let headerHeight: CGFloat = 36
@@ -23,10 +23,10 @@ final class SidebarView: NSView {
 
     private let scroll = NSScrollView()
     private let document = FlippedView()
-    private let toggleButton = HoverButton()
+    /// Pins or unpins the sidebar, at the top right of the tabs (SIDEBAR-07).
+    private let pinButton = HoverButton()
     private let newTabRow = NewTabRow()
     private let settingsButton = HoverButton()
-    private let sessionButton = HoverButton()
     private let calendarButton = HoverButton()
     private let nameField = NSTextField(labelWithString: "")
     private(set) var cards: [TabCardView] = []
@@ -39,12 +39,10 @@ final class SidebarView: NSView {
     var onNewTab: (() -> Void)?
     var onTogglePin: (() -> Void)?
     var onToggleSettings: (() -> Void)?
-    var onToggleSession: (() -> Void)?
     var onToggleCalendar: (() -> Void)?
-    var onCopySessionName: ((Int) -> Void)?
     var onHover: ((Bool) -> Void)?
     var onRenameWorkspace: (() -> Void)?
-    /// Set while a menu or a drag holds the sidebar open.
+    /// Set while a drag holds the sidebar open.
     private(set) var isInteracting = false
 
     var floating = false { didSet { if floating != oldValue { updateChrome() } } }
@@ -73,10 +71,9 @@ final class SidebarView: NSView {
         addSubview(scroll)
         document.onDoubleClick = { [weak self] in self?.onNewTab?() }
 
-        toggleButton.symbol("sidebar.left", size: 13.5)
-        toggleButton.target = self
-        toggleButton.action = #selector(toggleClicked)
-        addSubview(toggleButton)
+        pinButton.target = self
+        pinButton.action = #selector(toggleClicked)
+        addSubview(pinButton)
 
         newTabRow.onClick = { [weak self] in self?.onNewTab?() }
         document.addSubview(newTabRow)
@@ -87,12 +84,6 @@ final class SidebarView: NSView {
         settingsButton.target = self
         settingsButton.action = #selector(settingsClicked)
         addSubview(settingsButton)
-
-        sessionButton.symbol("info.circle", size: 13)
-        sessionButton.toolTip = "Session Info (⌘I)"
-        sessionButton.target = self
-        sessionButton.action = #selector(sessionClicked)
-        addSubview(sessionButton)
 
         calendarButton.symbol("calendar", size: 13)
         calendarButton.toolTip = "Calendar (⌘J)"
@@ -121,7 +112,9 @@ final class SidebarView: NSView {
         layer?.cornerRadius = floating ? 10 : 0
         layer?.borderWidth = floating ? 1 : 0
         layer?.borderColor = Theme.hairline.cgColor
-        toggleButton.toolTip = floating ? "Keep Sidebar Open (⌘/)" : "Hide Sidebar (⌘/)"
+        pinButton.symbol(floating ? "pin" : "pin.fill", size: 12)
+        pinButton.isOn = !floating
+        pinButton.toolTip = floating ? "Pin Sidebar (⌘/)" : "Unpin Sidebar (⌘/)"
         needsLayout = true
     }
 
@@ -138,12 +131,16 @@ final class SidebarView: NSView {
             let frame = host.convert(zoom.frame, to: nil)
             nameStart = NSPoint(x: frame.maxX + 12 - restingOffset.x, y: contentHeight - frame.midY - restingOffset.y)
         }
-        nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: max(0, bounds.width - nameStart.x - 12), height: 16)
+        // The pin sits at the top right, level with the traffic lights and the name.
+        let pinSize = NSSize(width: 26, height: 22)
+        pinButton.frame = NSRect(x: bounds.width - Self.inset - pinSize.width, y: (nameStart.y - pinSize.height / 2).rounded(),
+                                 width: pinSize.width, height: pinSize.height)
+        nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: max(0, pinButton.frame.minX - nameStart.x - 6), height: 16)
 
         // The buttons, centered in the footer.
         let buttonSize = NSSize(width: 26, height: 22), step: CGFloat = 28
         let footerMid = bounds.height - Self.footerHeight / 2 - (floating ? 2 : 0)
-        let buttons = [toggleButton, sessionButton, calendarButton, settingsButton].filter { !$0.isHidden }
+        let buttons = [calendarButton, settingsButton].filter { !$0.isHidden }
         let firstX = bounds.midX - step * CGFloat(buttons.count - 1) / 2 - buttonSize.width / 2
         for (index, button) in buttons.enumerated() {
             button.frame = NSRect(x: firstX + CGFloat(index) * step, y: footerMid - buttonSize.height / 2,
@@ -180,9 +177,6 @@ final class SidebarView: NSView {
             guard let self, let index = self.cards.firstIndex(of: card) else { return }
             self.onClose?(index)
         }
-        card.menuProvider = { [weak self] card in self?.menu(for: card) }
-        card.onMenuOpen = { [weak self] in self?.isInteracting = true }
-        card.onMenuClose = { [weak self] in self?.menuClosed() }
         document.addSubview(card)
         return card
     }
@@ -222,7 +216,8 @@ final class SidebarView: NSView {
 
     // MARK: Interaction
 
-    /// Click selects, double-click renames, a vertical drag reorders.
+    /// Click selects, double-click opens the tab's session page to rename it, a vertical drag
+    /// reorders.
     private func mouseDown(on card: TabCardView, event: NSEvent) {
         guard let start = cards.firstIndex(of: card) else { return }
         if event.clickCount == 2 {
@@ -266,28 +261,6 @@ final class SidebarView: NSView {
         }
     }
 
-    private func menu(for card: TabCardView) -> NSMenu? {
-        guard let index = cards.firstIndex(of: card) else { return nil }
-        let menu = NSMenu()
-        menu.addItem(ActionMenuItem(title: "Rename Tab…") { [weak self] in self?.onRename?(index) })
-        menu.addItem(ActionMenuItem(title: "Copy Session Name") { [weak self] in self?.onCopySessionName?(index) })
-        menu.addItem(.separator())
-        if index > 0 {
-            menu.addItem(ActionMenuItem(title: "Move Up") { [weak self] in self?.onMove?(index, index - 1) })
-        }
-        if index < cards.count - 1 {
-            menu.addItem(ActionMenuItem(title: "Move Down") { [weak self] in self?.onMove?(index, index + 1) })
-        }
-        menu.addItem(.separator())
-        menu.addItem(ActionMenuItem(title: "Close Tab") { [weak self] in self?.onClose?(index) })
-        return menu
-    }
-
-    private func menuClosed() {
-        isInteracting = false
-        if let window, !frameInWindow.contains(window.mouseLocationOutsideOfEventStream) { onHover?(false) }
-    }
-
     var frameInWindow: NSRect { convert(bounds, to: nil) }
 
     override func updateTrackingAreas() {
@@ -310,7 +283,6 @@ final class SidebarView: NSView {
 
     @objc private func toggleClicked() { onTogglePin?() }
     @objc private func settingsClicked() { onToggleSettings?() }
-    @objc private func sessionClicked() { onToggleSession?() }
     @objc private func calendarClicked() { onToggleCalendar?() }
 
     /// The calendar button shows only while config.kdl turns the calendar page on (CALENDAR-01).
@@ -329,7 +301,6 @@ final class SidebarView: NSView {
     /// Lights the header button whose page the side panel is showing.
     func setPanelPage(_ page: SidePanel.Page?) {
         settingsButton.isOn = page == .settings
-        sessionButton.isOn = page == .session
         calendarButton.isOn = page == .calendar
     }
 }

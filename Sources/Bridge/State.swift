@@ -7,6 +7,9 @@ struct AppState: Equatable {
         var id: String
         var session: String
         var customTitle: String?
+        /// The subtitle the user gave the tab on its session page, shown in place of beacon's
+        /// task or the pane's directory (TAB-04).
+        var customSubtitle: String? = nil
         /// What the tab last showed, so it reads right before its session answers.
         var lastTitle: String?
         var lastSubtitle: String?
@@ -81,6 +84,7 @@ enum StateFile {
             for tab in workspace.tabs {
                 var properties = [KDLProperty(key: "session", value: .string(tab.session))]
                 if let title = tab.customTitle { properties.append(KDLProperty(key: "title", value: .string(title))) }
+                if let subtitle = tab.customSubtitle { properties.append(KDLProperty(key: "subtitle", value: .string(subtitle))) }
                 if let title = tab.lastTitle, !title.isEmpty { properties.append(KDLProperty(key: "last-title", value: .string(title))) }
                 if let subtitle = tab.lastSubtitle, !subtitle.isEmpty { properties.append(KDLProperty(key: "last-subtitle", value: .string(subtitle))) }
                 children.append(KDLNode("tab", [.string(tab.id)], properties: properties))
@@ -124,6 +128,7 @@ enum StateFile {
                         id: id,
                         session: session,
                         customTitle: tab["title"]?.string,
+                        customSubtitle: tab["subtitle"]?.string,
                         lastTitle: tab["last-title"]?.string,
                         lastSubtitle: tab["last-subtitle"]?.string
                     )

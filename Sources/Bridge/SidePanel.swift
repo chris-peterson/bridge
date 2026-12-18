@@ -99,6 +99,11 @@ final class SidePanel: NSView, WKNavigationDelegate {
     var onClose: (() -> Void)?
     /// The session page asks its window for the selected tab's facts, which only it knows.
     var onSessionRequest: (() -> Void)?
+    /// The session page's name or subtitle field changed: the tab's id, `name` or `subtitle`,
+    /// and the text, empty to return to the tab's own (TAB-04).
+    var onTabText: ((String, String, String) -> Void)?
+    /// A field on the page let go of the keyboard (Return or Escape), back to the terminal.
+    var onFocusTerminal: (() -> Void)?
     private(set) var page: Page?
     private let web: WKWebView
     private var loaded = false
@@ -154,6 +159,13 @@ final class SidePanel: NSView, WKNavigationDelegate {
 
     func showSession(_ snapshot: TabInfoSnapshot) {
         call("bridge.session", snapshot)
+    }
+
+    /// Puts the keyboard in the session page's name field, its text selected, once the page
+    /// shows the tab.
+    func focusName() {
+        window?.makeFirstResponder(web)
+        run("bridge.focusName()")
     }
 
     func focusFilter() {
@@ -298,6 +310,11 @@ final class SidePanel: NSView, WKNavigationDelegate {
         guard let message = body as? [String: Any], let type = message["type"] as? String else { return }
         switch type {
         case "close": onClose?()
+        case "tabText":
+            if let tab = message["tab"] as? String, let field = message["field"] as? String, let value = message["value"] as? String {
+                onTabText?(tab, field, value)
+            }
+        case "focusTerminal": onFocusTerminal?()
         case "showSession": (message["session"] as? String).map { host?.showSession($0) }
         case "editSettings": host?.editSettings()
         case "setSetting":

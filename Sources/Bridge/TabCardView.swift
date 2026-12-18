@@ -27,9 +27,6 @@ final class TabCardView: NSView {
 
     var onMouseDown: ((TabCardView, NSEvent) -> Void)?
     var onClose: ((TabCardView) -> Void)?
-    var menuProvider: ((TabCardView) -> NSMenu?)?
-    var onMenuOpen: (() -> Void)?
-    var onMenuClose: (() -> Void)?
 
     private let dot = CALayer()
     private let titleField = NSTextField(labelWithString: "")
@@ -164,12 +161,8 @@ final class TabCardView: NSView {
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func mouseDown(with event: NSEvent) { onMouseDown?(self, event) }
-    override func menu(for event: NSEvent) -> NSMenu? { menuProvider?(self) }
-    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) { onMenuOpen?() }
-    override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
-        hovering = false
-        onMenuClose?()
-    }
+    /// A tab has no context menu: its session page does what the menu did (TAB-10).
+    override func menu(for event: NSEvent) -> NSMenu? { nil }
     override var mouseDownCanMoveWindow: Bool { false }
 
     func setHovering(_ value: Bool) { hovering = value }
