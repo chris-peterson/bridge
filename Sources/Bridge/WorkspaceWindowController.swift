@@ -46,6 +46,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         didSet {
             window?.title = Self.title(for: name)
             if sidebar.workspaceName != nil { sidebar.workspaceName = name }
+            updateNameOverlay()
             onNeedsSave?()
         }
     }
@@ -90,6 +91,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private let toast = ToastView(frame: .zero)
     /// The tab a keyboard jump landed on, over the terminal while the sidebar is hidden (SIDEBAR-04).
     private let jumpOverlay = ToastView(frame: .zero)
+    /// The workspace's name over the card while the sidebar is hidden (WORKSPACE-04).
+    private let nameOverlay = WorkspaceNameOverlay(frame: .zero)
     private var jumpShown = 0
     /// The jump overlay's own width, before it's fitted to the terminal.
     private var jumpWidth: CGFloat = 0
@@ -209,9 +212,43 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         store.tabs.map { tab in tab.beacon.map(\.primary.project).flatMap { $0.isEmpty ? nil : $0 } }
     }
 
-    /// Shows the workspace's name in the sidebar's header, above the tabs (WORKSPACE-04).
+    /// Shows the workspace's name in the sidebar's header, above the tabs, or over the card
+    /// while the sidebar is hidden (WORKSPACE-04).
     func setNameShown(_ shown: Bool) {
         sidebar.workspaceName = shown ? name : nil
+        updateNameOverlay()
+    }
+
+    private func updateNameOverlay(animated: Bool = false) {
+        let shown = sidebar.workspaceName != nil && !pinned && !revealed
+        nameOverlay.text = sidebar.workspaceName ?? ""
+        nameOverlay.frame = nameOverlayFrame
+        guard shown != (!nameOverlay.isHidden && nameOverlay.alphaValue > 0) else { return }
+        if shown { nameOverlay.isHidden = false }
+        guard animated else {
+            nameOverlay.alphaValue = shown ? 1 : 0
+            nameOverlay.isHidden = !shown
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.16
+            nameOverlay.animator().alphaValue = shown ? 1 : 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.nameOverlay.alphaValue == 0 else { return }
+                self.nameOverlay.isHidden = true
+            }
+        })
+    }
+
+    /// Centered at the top of the card, just inside its edge, and below Bridge Dev's label,
+    /// which sits on that edge (BUILD-06).
+    private var nameOverlayFrame: NSRect {
+        let width = min(card.frame.width - 40, nameOverlay.idealWidth)
+        var top = card.frame.maxY - 6
+        if devFrame != nil { top = min(top, root.bounds.maxY - DevFrame.border - DevFrame.labelHeight - 4) }
+        return NSRect(x: (card.frame.midX - width / 2).rounded(), y: top - WorkspaceNameOverlay.height,
+                      width: width, height: WorkspaceNameOverlay.height)
     }
 
     /// Stops the timers and the key monitor before the window goes.
@@ -302,6 +339,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         jumpOverlay.keyFirst = true
         jumpOverlay.alphaValue = 0
         root.addSubview(jumpOverlay)
+        nameOverlay.isHidden = true
+        root.addSubview(nameOverlay, positioned: .below, relativeTo: toast)
         // Last, so it sits over the card; it passes clicks through.
         root.addSubview(cornerZone)
         root.addSubview(topEdge)
@@ -354,6 +393,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         placeholder.frame = NSRect(x: 0, y: card.bounds.midY - 10, width: card.bounds.width, height: 20)
         toast.frame = toastFrame(width: toast.frame.width)
         jumpOverlay.frame = jumpFrame(width: jumpWidth)
+        nameOverlay.frame = nameOverlayFrame
         layoutSearch()
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
@@ -722,6 +762,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         setTrafficLightsHidden(!value)
         layoutRoot()
         refreshSidebar()
+        updateNameOverlay()
     }
 
     func togglePinned() {
@@ -820,6 +861,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         guard !pinned, show != revealed else { return }
         revealed = show
         if show { setTrafficLightsHidden(false) }
+        updateNameOverlay(animated: true)
         let target = floatingSidebarFrame(revealed: show)
         sidebarHost.layer?.shadowOpacity = 0.45
         NSAnimationContext.runAnimationGroup({ context in

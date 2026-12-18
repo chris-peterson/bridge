@@ -71,8 +71,10 @@ title and its sidebar.
 #### `WORKSPACE-04`
 While more than one workspace window is open, or the user has named the
 workspace, the system shall show the workspace's name in its sidebar's header,
-above the tabs; while its window is the only one and the app named it, the
-system shall show no name there.
+above the tabs, and, while the sidebar is hidden (SIDEBAR-02) and not showing on
+a hover (SIDEBAR-03), in a pill at the top center of the terminal card, below
+Bridge Dev's label (BUILD-06); while its window is the only one and the app named
+it, the system shall show no name there.
 
 #### `WORKSPACE-05`
 When the user closes a workspace's window, the system shall hibernate that

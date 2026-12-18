@@ -87,3 +87,51 @@ final class ToastView: NSView {
         keycap.frame = NSRect(x: 0, y: (capHeight - keyHeight) / 2, width: keycapWidth, height: keyHeight)
     }
 }
+
+/// The workspace's name at the top center of the terminal card while the sidebar, which would
+/// otherwise name it, is hidden (WORKSPACE-04): a quiet pill over the terminal's first row that
+/// passes every click through.
+@MainActor
+final class WorkspaceNameOverlay: NSView {
+    static let height: CGFloat = 20
+    private static let paddingX: CGFloat = 10
+    private static let font = NSFont.systemFont(ofSize: 11, weight: .medium)
+
+    private let label = NSTextField(labelWithString: "")
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = Theme.chrome.withAlphaComponent(0.92).cgColor
+        layer?.cornerRadius = Self.height / 2
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 1
+        layer?.borderColor = Theme.hairline.cgColor
+        label.font = Self.font
+        label.textColor = Theme.secondaryText
+        label.alignment = .center
+        label.lineBreakMode = .byTruncatingTail
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    var text: String {
+        get { label.stringValue }
+        set { label.stringValue = newValue; needsLayout = true }
+    }
+
+    var idealWidth: CGFloat {
+        let width = NSAttributedString(string: text, attributes: [.font: Self.font]).size().width
+        return ceil(width) + 8 + Self.paddingX * 2
+    }
+
+    override func layout() {
+        super.layout()
+        let labelHeight = label.intrinsicContentSize.height
+        label.frame = NSRect(x: Self.paddingX, y: ((bounds.height - labelHeight) / 2).rounded(),
+                             width: max(0, bounds.width - Self.paddingX * 2), height: labelHeight)
+    }
+}
