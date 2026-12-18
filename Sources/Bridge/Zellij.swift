@@ -112,12 +112,28 @@ struct Zellij {
         while process.isRunning && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.01)
         }
+        var timedOut = false
         if process.isRunning {
-            process.terminate()
+            timedOut = true
             Log.info("zellij \(arguments.joined(separator: " ")) timed out")
+            Self.stop(process)
         }
         _ = done.wait(timeout: .now() + 1)
-        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+        // Foundation raises on reading the status of a process still running, which took the
+        // whole app down when a probe timed out; `stop` waits for it to exit first.
+        return (timedOut ? -1 : process.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    /// Ends a process that ran past its timeout: SIGTERM, a moment to exit, then SIGKILL, and
+    /// back only once it has exited.
+    static func stop(_ process: Process, grace: TimeInterval = 0.5) {
+        process.terminate()
+        let deadline = Date().addingTimeInterval(grace)
+        while process.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        process.waitUntilExit()
     }
 
     func listSessions() -> [ZellijSessionInfo] {

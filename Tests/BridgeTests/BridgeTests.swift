@@ -243,6 +243,23 @@ final class ZellijTests: XCTestCase {
     }
 }
 
+final class ZellijRunTests: XCTestCase {
+    /// A command that shrugs off SIGTERM, as a wedged zellij client can, once crashed Bridge
+    /// when its timeout read the status before it had exited.
+    func testATimeoutWaitsForTheProcessToExit() {
+        let shell = Zellij(binary: "/bin/sh", environment: ["PATH": "/usr/bin:/bin"])
+        let result = shell.run(["-c", "trap '' TERM; exec sleep 5"], timeout: 0.2)
+        XCTAssertEqual(result.status, -1)
+    }
+
+    func testAFinishedCommandKeepsItsStatusAndOutput() {
+        let shell = Zellij(binary: "/bin/sh", environment: ["PATH": "/usr/bin:/bin"])
+        let result = shell.run(["-c", "echo hi; exit 3"])
+        XCTAssertEqual(result.status, 3)
+        XCTAssertEqual(result.output, "hi\n")
+    }
+}
+
 final class ProcessInspectorTests: XCTestCase {
     func testParsesProcArgs() {
         var bytes: [UInt8] = []
