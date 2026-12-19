@@ -5,7 +5,7 @@ import AppKit
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
 /// front: snapshot, newTab, select:<n>, number:<digit> (⌘ and the digit), next, previous, togglePin, reveal, hide,
 /// command, idle, splitRight, splitDown, nextPane, previousPane, ctrl:<letter>, escape, newWorkspace, focus:<n>,
-/// settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
+/// settings, session, search (⌘P), search:<query>, overview (⌘`), overview:<query>, overviewKey:<up|down|left|right|return>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
 /// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
 /// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, exitButton and exitButtonHide (the Exit Full Screen button, WORKSPACE-18), renameTab (the session page's name field, as a double-click on a tab opens it), windowFrame (logged).
@@ -75,6 +75,7 @@ final class DebugHook: NSObject {
         case "calendarHover": controller.debugCalendarHover(true)
         case "calendarLeave": controller.debugCalendarHover(false)
         case "search": app.searchTabs(from: controller)
+        case "overview": app.overview(from: controller)
         case "panelClose": controller.closePanel()
         case "panelSnapshot": controller.debugPanel(snapshot: Paths.appSupport.appendingPathComponent("panel.png"))
         case "back": controller.debugPanel(open: nil)
@@ -104,6 +105,11 @@ final class DebugHook: NSObject {
             } else if action.hasPrefix("search:") {
                 if !controller.searchOpen { app.searchTabs(from: controller) }
                 controller.debugSearch(String(action.dropFirst(7)))
+            } else if action.hasPrefix("overview:") {
+                if !controller.overviewOpen { app.overview(from: controller) }
+                controller.debugOverview(String(action.dropFirst(9)))
+            } else if action.hasPrefix("overviewKey:") {
+                controller.debugOverview(key: String(action.dropFirst(12)))
             } else if action.hasPrefix("rename:") {
                 // As the Rename Workspace sheet does: an empty name hands naming back to the app.
                 let name = String(action.dropFirst(7))

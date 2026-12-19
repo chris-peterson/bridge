@@ -26,6 +26,8 @@ enum TabAction: Equatable {
     case toggleCalendar
     case searchTabs
     case searchCommands
+    /// ⌘` shows every tab of every open workspace at once (SHORTCUT-15).
+    case overview
     case fontBigger
     case fontSmaller
     case fontReset
@@ -61,6 +63,8 @@ enum Shortcuts {
     static let leftBracket: UInt16 = 33
     static let f1: UInt16 = 122
     static let f2: UInt16 = 120
+    /// The key left of 1 on ANSI keyboards, which macOS's ⌘` takes for cycling windows.
+    static let grave: UInt16 = 50
 
     static func action(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> TabAction? {
         let mods = modifiers.intersection([.command, .shift, .option, .control])
@@ -98,6 +102,9 @@ enum Shortcuts {
         // F1 too, a key on its own; macOS sends it with the function flag, which mods drops.
         case (keyP, [.command]), (f1, []): return .searchTabs
         case (keyP, [.command, .shift]): return .searchCommands
+        // ⌘`, which macOS gives to moving between an app's windows; the overview reaches every
+        // workspace's tabs instead.
+        case (grave, [.command]): return .overview
         // ⌘= and ⌘+ (⇧⌘=) both grow the font, as in Terminal and browsers.
         case (equals, [.command]), (equals, [.command, .shift]): return .fontBigger
         case (minus, [.command]): return .fontSmaller

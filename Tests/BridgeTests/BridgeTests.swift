@@ -51,6 +51,12 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.f1, modifiers: [.function, .shift]))
     }
 
+    func testCommandGraveOpensTheOverview() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.grave, modifiers: [.command]), .overview)
+        XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.grave, modifiers: [.command, .shift]))
+        XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.grave, modifiers: []))
+    }
+
     func testOtherModifiersFallThroughToTheTerminal() {
         XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.command, .option]))
         XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.control]))
@@ -1109,5 +1115,55 @@ final class TerminalFontsTests: XCTestCase {
         XCTAssertEqual(SettingsStore.fontOptions(chosen: "Monaco", offered: offered).map(\.value), ["", "PTMono-Regular", "Monaco"])
         XCTAssertEqual(SettingsStore.fontOptions(chosen: "PTMono-Regular", offered: offered).count, 2)
         XCTAssertEqual(SettingsStore.fontOptions(chosen: "JetBrainsMono-Regular", offered: offered).count, 2)
+    }
+}
+
+final class OverviewLayoutTests: XCTestCase {
+    private let metrics = OverviewLayout.Metrics(aspect: 2, caption: 0, header: 0, gap: 0, maxWidth: 1000, minWidth: 100)
+
+    func testOneTabTakesTheWidestThumbnailThatFits() {
+        let fit = OverviewLayout.fit(sections: [1], area: CGSize(width: 800, height: 300), metrics: metrics)
+        XCTAssertEqual(fit, .init(columns: 1, width: 600))
+    }
+
+    func testFourTabsInAWideAreaSitInTwoRowsOfTwo() {
+        // One row of four: 200 wide. Two rows of two: 400 wide, 200 tall each, fits 400.
+        let fit = OverviewLayout.fit(sections: [4], area: CGSize(width: 800, height: 400), metrics: metrics)
+        XCTAssertEqual(fit, .init(columns: 2, width: 400))
+    }
+
+    func testEachWorkspaceStartsARowOfItsOwn() {
+        // Two workspaces of one tab: two rows even at two columns, so one column is as good.
+        XCTAssertEqual(OverviewLayout.grid(sections: [1, 1], columns: 2), [[0], [1]])
+        XCTAssertEqual(OverviewLayout.grid(sections: [3, 2], columns: 2), [[0, 1], [2], [3, 4]])
+    }
+
+    func testTooManyTabsKeepTheMinimumWidthAndScroll() {
+        let fit = OverviewLayout.fit(sections: [40], area: CGSize(width: 500, height: 100), metrics: metrics)
+        XCTAssertEqual(fit, .init(columns: 5, width: 100))
+    }
+
+    func testArrowsMoveAcrossTheGridAndWorkspaces() {
+        let sections = [3, 2]
+        // [[0, 1], [2], [3, 4]]
+        XCTAssertEqual(OverviewLayout.move(1, .down, sections: sections, columns: 2), 2)
+        XCTAssertEqual(OverviewLayout.move(2, .down, sections: sections, columns: 2), 3)
+        XCTAssertEqual(OverviewLayout.move(4, .up, sections: sections, columns: 2), 2)
+        XCTAssertEqual(OverviewLayout.move(2, .right, sections: sections, columns: 2), 3)
+        XCTAssertEqual(OverviewLayout.move(0, .left, sections: sections, columns: 2), 0)
+        XCTAssertEqual(OverviewLayout.move(4, .right, sections: sections, columns: 2), 4)
+        XCTAssertEqual(OverviewLayout.move(0, .up, sections: sections, columns: 2), 0)
+    }
+
+    func testSectionsFollowTheWorkspaceOrder() {
+        func result(_ workspace: String, _ index: Int) -> TabSearchResult {
+            TabSearchResult(candidate: TabSearchCandidate(
+                workspaceID: workspace, workspace: workspace, hibernated: false, index: index, title: "t", subtitle: "",
+                folder: nil, beacon: [], lead: "", color: nil, sessionIDs: []
+            ), event: nil)
+        }
+        let sections = OverviewLayout.sections([result("b", 0), result("a", 1), result("a", 0)], order: ["a", "b", "c"])
+        XCTAssertEqual(sections.map { $0.map(\.candidate.workspaceID) }, [["a", "a"], ["b"]])
+        XCTAssertEqual(sections[0].map(\.candidate.index), [1, 0])
     }
 }

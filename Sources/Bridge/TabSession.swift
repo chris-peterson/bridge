@@ -168,13 +168,16 @@ struct TerminalStyle {
         view.caretColor = Theme.foreground
         view.selectedTextBackgroundColor = Theme.currentLine
         view.optionAsMetaKey = true
-        view.installColors(Theme.ansi.map { hex in
-            Color(
-                red: UInt16((hex >> 16) & 0xff) * 257,
-                green: UInt16((hex >> 8) & 0xff) * 257,
-                blue: UInt16(hex & 0xff) * 257
-            )
-        })
+        view.installColors(Self.ansiColors)
+    }
+
+    /// Dracula's 16 ANSI colors as SwiftTerm takes them.
+    static let ansiColors: [Color] = Theme.ansi.map { hex in
+        Color(
+            red: UInt16((hex >> 16) & 0xff) * 257,
+            green: UInt16((hex >> 8) & 0xff) * 257,
+            blue: UInt16(hex & 0xff) * 257
+        )
     }
 }
 

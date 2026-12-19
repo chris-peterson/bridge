@@ -352,6 +352,11 @@ When the user presses F2, the system shall rename the selected tab, opening its
 session page with the name field ready (TAB-04); ⇧F2 shall rename the
 workspace.
 
+#### `SHORTCUT-15`
+When the user presses ⌘`, the system shall open the overview (OVERVIEW-01), or
+close it when it's open. While the overview is open, any other shortcut shall
+close it, then do what it does.
+
 ### `HIBERNATE`
 Quit, close, and restore
 
@@ -475,6 +480,37 @@ pages.
 When the user presses Return or clicks a menu item, the system shall close search
 and run the item as the menu would. While more results match than search shows,
 ↑ and ↓ shall scroll through them.
+
+### `OVERVIEW`
+Every tab at once
+
+#### `OVERVIEW-01`
+When the user opens the overview, the system shall cover the window with a
+live picture of every tab in every open workspace, each tab's terminal drawn
+small with its panes as they stand and redrawn twice a second while it shows,
+grouped by workspace beneath each workspace's name when more than one is open,
+the front workspace first and each in sidebar order.
+
+#### `OVERVIEW-02`
+The system shall size the overview's pictures as large as lets every tab fit
+the window, at most 560 points wide, each workspace's tabs starting a row of
+their own; when even 200 points wide won't fit them, the pictures shall keep
+that width and the overview shall scroll.
+
+#### `OVERVIEW-03`
+The system shall show beneath each picture the tab's beacon dot and lead, its
+title, and its task or folder, and the front workspace's tabs their ⌘ number;
+a filter at the top shall take the keyboard as the overview opens and narrow
+the pictures to the tabs search would list for what's typed (SEARCH-02).
+
+#### `OVERVIEW-04`
+While the overview is open, the system shall highlight the selected tab, or the
+first tab once something is typed; the arrows shall move the highlight to the
+picture in that direction (← and → only while nothing is typed), Tab and ⇧Tab
+to the next and previous, and the pointer to the picture under it. Return or a
+click on a picture shall go to that tab as SEARCH-04 does; Escape, ⌘`, or a
+click outside the pictures shall close the overview and return the keyboard to
+the terminal.
 
 ### `SESSION`
 The session page

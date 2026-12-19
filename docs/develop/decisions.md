@@ -621,3 +621,31 @@ isn't movable: a drag before every adjustment costs more than the few columns
 it covers.
 
 **Reopen when** a setting's effect shows where the card sits.
+
+## ⌘` shows every tab at once
+
+**Decided:** ⌘` covers the window with a live picture of every tab in every open
+workspace, grouped by workspace, with a filter at the top that takes the
+keyboard. It replaces macOS's own ⌘`, which moved to the app's next window.
+
+Search (⌘P) finds a tab by what you remember of it; the overview finds it by
+what it looks like, which is how a tab is often remembered: the one with the
+split, the one with the long build log. Mission Control shows windows, and a
+Bridge window shows one tab of many, so it can't do this. ⌘` was taken because
+it's the key the Mac already teaches for "my other windows", and the overview
+reaches every workspace's tabs, a superset of cycling the windows. The filter
+follows the search-first tenet and ranks as search does, so typing narrows the
+pictures to the tabs ⌘P would list. Hibernated workspaces are left out: they
+have no client drawing, so there's nothing to picture, and search lists them.
+
+Each picture is drawn by SwiftTerm's `TerminalRenderView` from the tab's
+`terminalContentSnapshot`, the terminal's font scaled by how much smaller the
+picture is. A render of the terminal view itself misses its rows (the debug
+hook's snapshot has to capture the window for the same reason), and a window
+capture can't see a tab that isn't showing. Moving each tab's own terminal view
+into the grid, scaled, was passed over: the views would need to be shrunk or
+reparented without resizing the zellij clients behind them.
+
+**Reopen when** ⌘` is wanted back for cycling windows, or the overview should
+include hibernated workspaces, which would mean keeping a last picture of each
+tab.

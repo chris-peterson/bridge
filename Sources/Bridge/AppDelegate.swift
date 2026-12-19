@@ -121,12 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// (SEARCH-11) after them. ⌘P again closes it.
     func searchTabs(from controller: WorkspaceWindowController, commandsOnly: Bool = false) {
         if controller.searchOpen { controller.closeSearch(); return }
-        if eventsToken == nil {
-            eventsToken = EventLog.shared.observe { [weak self] list in
-                self?.recentEvents = list
-                self?.windows.forEach { $0.updateSearch(events: list) }
-            }
-        }
+        watchEvents()
         // Read before search takes the keyboard, so items are enabled as they'd be for the tab.
         let commands = MenuCommands.collect(from: NSApp.mainMenu, appName: Channel.current.appName)
         controller.showSearch(
@@ -147,6 +142,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let self, let controller, controller.searchOpen else { return }
                 controller.updateSearch(candidates: self.searchCandidates(front: controller))
             }
+        }
+    }
+
+    /// Keeps the recent events at hand for search and the overview to find tabs by, from the
+    /// first time either opens.
+    private func watchEvents() {
+        guard eventsToken == nil else { return }
+        eventsToken = EventLog.shared.observe { [weak self] list in
+            self?.recentEvents = list
+            self?.windows.forEach { $0.updateSearch(events: list) }
+        }
+    }
+
+    /// ⌘`: every tab of every open workspace at once, over `controller`'s window, or put away
+    /// when it's showing (OVERVIEW-01). Choosing one goes to it as search does (SEARCH-04).
+    func overview(from controller: WorkspaceWindowController) {
+        if controller.overviewOpen { controller.closeOverview(); return }
+        watchEvents()
+        let entries = searchCandidates(front: controller).filter { !$0.hibernated }.map { candidate in
+            let owner = windows.first { $0.workspaceID == candidate.workspaceID }
+            let tab = owner.flatMap { $0.store.tabs.indices.contains(candidate.index) ? $0.store.tabs[candidate.index] : nil }
+            return OverviewEntry(candidate: candidate, terminal: tab?.terminal)
+        }
+        controller.showOverview(entries: entries, events: recentEvents) { [weak self] result in
+            self?.go(to: result)
         }
     }
 
@@ -273,6 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .newWorkspace: self?.newWorkspace()
             case .searchTabs: self?.searchTabs(from: controller)
             case .searchCommands: self?.searchTabs(from: controller, commandsOnly: true)
+            case .overview: self?.overview(from: controller)
             case .fontBigger: self?.adjustFont(by: 1)
             case .fontSmaller: self?.adjustFont(by: -1)
             case .fontReset: self?.adjustFont(by: nil)
@@ -733,6 +754,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         search.representedObject = "search"
         view.addItem(search)
+        view.addItem(ActionMenuItem(title: "Overview", keyEquivalent: "`") { [weak self] in
+            if let current = self?.current { self?.overview(from: current) }
+        })
         view.addItem(.separator())
         view.addItem(ActionMenuItem(title: "Bigger", keyEquivalent: "=") { [weak self] in self?.adjustFont(by: 1) })
         view.addItem(ActionMenuItem(title: "Smaller", keyEquivalent: "-") { [weak self] in self?.adjustFont(by: -1) })

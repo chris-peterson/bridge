@@ -77,14 +77,24 @@ Full Screen** button drops in below the menu bar.
 | ⌘, | Show or hide settings |
 | ⌘= / ⌘- / ⌘0 | Bigger / smaller / back to config.kdl's sizes: the terminal, the sidebar's tabs, and the side panel |
 | ⌘N | New workspace, in a new window |
-| ⌘` | Next workspace window |
+| ⌘` | Overview: every open tab at once |
 | ⌘Q | Quit, hibernating everything |
 
-Every other key goes to the tab. Escape closes search, settings, and the side
+Every other key goes to the tab. Escape closes the overview, search, settings, and the side
 panel when one has the keyboard.
 
 The size you pick with ⌘= and ⌘- lasts until ⌘0 or quitting; `config.kdl`
 keeps the sizes Bridge starts at.
+
+## The overview
+
+⌘` covers the window with every tab of every open workspace at once, each a live
+picture of its terminal with its panes, grouped by workspace with the window
+you're in first. The tab you're in is highlighted; the arrows move across the
+pictures (Tab and ⇧Tab too), and Return or a click goes to the tab, bringing its
+window forward. Type to narrow the pictures to the tabs search would find.
+Escape, ⌘` again, or a click outside the pictures puts it away. It takes ⌘` from
+macOS's next-window key: the overview reaches every workspace's tabs instead.
 
 ## Searching tabs
 

@@ -39,6 +39,7 @@ flowchart TD
 | Side panel | `SidePanel.swift`, `SidePanelPage.swift`, `TabInfo.swift` | The session (with its tab's recent events), event, calendar, and settings pages, in a web view, talking to the app through messages. The session page's agents and what rig loaded come from `TabInfo.swift` |
 | Calendar | `Calendar.swift` | Reads the day's meetings from macOS's calendar store through EventKit, and finds each one's Zoom link |
 | Search | `TabSearch.swift`, `TabSearchView.swift`, `Zoxide.swift`, `MenuCommands.swift` | The ⌘P palette: ranks every tab across workspaces, beacon and the tab's own text first, events second; then zoxide's directories and the menu bar's items, with the side panel's pages pinned at the bottom. ⇧⌘P lists the menu items alone |
+| Overview | `OverviewView.swift`, `Overview.swift` | ⌘`'s grid of every open tab, each drawn small and live by SwiftTerm's `TerminalRenderView` from its terminal's content snapshot, with a filter that ranks as search does |
 | Settings card | `SettingsCard.swift` | ⌘,'s card over the terminal, holding the side panel's settings page in its own web view |
 | State and settings | `State.swift`, `KDL.swift`, `Settings.swift`, `TerminalFonts.swift` | `state.kdl` and `config.kdl`, the KDL reader and writer, applying a saved settings change, and the fonts the settings page offers |
 | Channel | `Environment.swift`, `scripts/bundle.sh` | Release or dev: the app's name, state folder, and session prefix |

@@ -100,6 +100,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The jump overlay's own width, before it's fitted to the terminal.
     private var jumpWidth: CGFloat = 0
     private var search: TabSearchView?
+    private var overview: OverviewView?
     /// Settings, over the terminal (SETTINGS-04).
     private var settingsCard: SettingsCard?
     /// Tabs ⌘W closed, newest last: their sessions ended but kept for zellij to resurrect, so
@@ -415,6 +416,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         nameOverlay.frame = nameOverlayFrame
         layoutSearch()
         layoutSettings()
+        overview?.frame = full
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
         topEdge.isHidden = !inFullScreen
@@ -1101,6 +1103,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         guard let action = Shortcuts.action(keyCode: event.keyCode, modifiers: event.modifierFlags) else {
             return false
         }
+        // Any other shortcut puts the overview away first, then does what it does here.
+        if overviewOpen, action != .overview { closeOverview() }
         // While search is open, ⌘T and ⌘N open the highlighted result's directory (SEARCH-08).
         if searchOpen, let search, action == .newTab || action == .newWorkspace {
             search.chooseHighlighted(action == .newTab ? .newTab : .newWorkspace)
@@ -1150,7 +1154,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             rename()
         case .renameWorkspace:
             renameWorkspace()
-        case .newWorkspace, .searchTabs, .searchCommands, .fontBigger, .fontSmaller, .fontReset:
+        case .newWorkspace, .searchTabs, .searchCommands, .overview, .fontBigger, .fontSmaller, .fontReset:
             onAppAction?(action, self)
         case .toggleSettings:
             toggleSettings()
@@ -1517,6 +1521,58 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         let width = min(TabSearchView.width, card.frame.width - 40)
         let height = search.preferredHeight
         search.frame = NSRect(x: (card.frame.midX - width / 2).rounded(), y: card.frame.maxY - 56 - height, width: width, height: height)
+    }
+
+    // MARK: Overview
+
+    var overviewOpen: Bool { overview.map { !$0.isHidden } ?? false }
+
+    /// Shows the overview (OVERVIEW-01) over the whole window, with the keyboard in its filter
+    /// and the selected tab highlighted.
+    func showOverview(entries: [OverviewEntry], events: [BridgeEvent], onChoose: @escaping (TabSearchResult) -> Void) {
+        let view = overview ?? makeOverview()
+        view.onChoose = { [weak self] result in
+            self?.closeOverview()
+            onChoose(result)
+        }
+        closeSearch()
+        closeSettings()
+        view.frame = root.bounds
+        view.isHidden = false
+        let shape = terminalFrame.size
+        view.present(
+            entries: entries,
+            events: events,
+            current: store.selected == nil ? nil : (workspaceID, store.selectedIndex),
+            aspect: shape.height > 0 ? shape.width / shape.height : 0
+        )
+        window?.makeFirstResponder(view.field)
+    }
+
+    func closeOverview() {
+        guard let overview, !overview.isHidden else { return }
+        overview.stop()
+        overview.isHidden = true
+        if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
+    }
+
+    /// For the debug hook, which can't type: filters as if `query` were typed.
+    func debugOverview(_ query: String) {
+        guard let overview else { return }
+        overview.field.stringValue = query
+        overview.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+    }
+
+    func debugOverview(key: String) { overview?.debugKey(key) }
+
+    private func makeOverview() -> OverviewView {
+        let view = OverviewView(frame: root.bounds)
+        view.isHidden = true
+        view.onDismiss = { [weak self] in self?.closeOverview() }
+        // Under the Exit Full Screen button and the Dev frame, over everything else.
+        root.addSubview(view, positioned: .below, relativeTo: devFrame ?? exitFullScreen)
+        overview = view
+        return view
     }
 
     // MARK: Toast
