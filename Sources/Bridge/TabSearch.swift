@@ -23,8 +23,9 @@ struct TabSearchResult: Equatable {
     let event: BridgeEvent?
 }
 
-/// One row of search: a tab, then a directory zoxide knows (SEARCH-06), a side panel page
-/// (SEARCH-05), or a menu bar item (SEARCH-11), in that order.
+/// One row of search: a tab, then a directory zoxide knows (SEARCH-06), a menu bar item
+/// (SEARCH-11), or a side panel page (SEARCH-05), in that order; the pages sit apart at the
+/// bottom, always in view.
 enum SearchHit: Equatable {
     case tab(TabSearchResult)
     case directory(String)
@@ -39,6 +40,11 @@ enum SearchHit: Equatable {
         case .directory(let path): path
         case .page, .command: nil
         }
+    }
+
+    /// A page stays in view beneath the rest, which scroll (SEARCH-05).
+    var isPinned: Bool {
+        if case .page = self { true } else { false }
     }
 }
 
@@ -137,8 +143,8 @@ enum TabSearch {
     static let maxDirectories = 10
 
     /// The tabs `rank` finds; then, once something is typed, zoxide's `directories` for it
-    /// (SEARCH-06), less any a listed tab is in; the side panel pages (SEARCH-05); and the
-    /// menu items (SEARCH-11) whose text holds every word.
+    /// (SEARCH-06), less any a listed tab is in; the menu items (SEARCH-11) whose text holds
+    /// every word; and last the side panel pages (SEARCH-05), which search pins in view.
     static func search(
         _ query: String,
         candidates: [TabSearchCandidate],
@@ -153,8 +159,14 @@ enum TabSearch {
         let shown = directories.filter { !listed.contains(normalized($0)) }.prefix(maxDirectories)
         return tabs.map(SearchHit.tab)
             + shown.map(SearchHit.directory)
-            + pages(query).map(SearchHit.page)
             + commands.filter { holds(words, in: $0.searchText) }.map(SearchHit.command)
+            + pages(query).map(SearchHit.page)
+    }
+
+    /// ⇧⌘P: the menu items alone, every one for an empty query (SEARCH-14).
+    static func commands(_ query: String, commands: [MenuCommand]) -> [SearchHit] {
+        let words = words(query)
+        return commands.filter { holds(words, in: $0.searchText) }.map(SearchHit.command)
     }
 
     static func normalized(_ path: String) -> String {

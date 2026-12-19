@@ -15,6 +15,8 @@ struct Zellij {
 
     let binary: String
     let environment: [String: String]
+    /// Bridge's keys preset, once written (ZELLIJ-07).
+    var keys: String?
 
     static func sessionName(forTab id: String) -> String { sessionPrefix + id }
 
@@ -40,8 +42,10 @@ struct Zellij {
     /// and the help text that follows the pointer, since they drew the eye from the terminal.
     /// Pane frames are off too: a frame's title is whatever the pane's program sets, a shell's
     /// `user@host:~` on every pane, and a thin divider still marks the focused pane.
-    static func attachArguments(session: String) -> [String] {
-        [
+    /// With `keys`, Bridge's preset (`ZellijKeys`), a new session starts locked (ZELLIJ-07).
+    static func attachArguments(session: String, keys: String? = nil) -> [String] {
+        let locked = keys.map { ["--default-mode", "locked", "--keybinds-preset", $0] } ?? []
+        return [
             "attach", "--create", session,
             "options",
             "--on-force-close", "detach",
@@ -50,7 +54,7 @@ struct Zellij {
             "--pane-frames", "false",
             "--mode-hints-when-bars-hidden", "false",
             "--mouse-hover-tips", "false",
-        ]
+        ] + locked
     }
 
     enum SplitDirection: String {
@@ -71,6 +75,38 @@ struct Zellij {
     /// Moves focus to the next or previous pane of the session's active tab, wrapping around.
     func focusPane(session: String, next: Bool) {
         run(Self.focusPaneArguments(session: session, next: next))
+    }
+
+    enum Direction: String, Equatable {
+        case up, down, left, right
+    }
+
+    static func moveFocusArguments(session: String, direction: Direction) -> [String] {
+        ["--session", session, "action", "move-focus", direction.rawValue]
+    }
+
+    /// ⌥⌘ arrows: the pane beside the focused one in `direction`, as in iTerm2.
+    func moveFocus(session: String, direction: Direction) {
+        run(Self.moveFocusArguments(session: session, direction: direction))
+    }
+
+    /// ⌘K: clears the focused pane's scrollback and screen, as zellij's `clear` action does,
+    /// then sends Ctrl+L so the program in it draws itself again (a shell, its prompt).
+    func clear(session: String) {
+        run(["--session", session, "action", "clear"])
+        run(["--session", session, "action", "write", "12"])
+    }
+
+    /// ⌘F: the focused pane's scrollback in the user's editor, which has its own search.
+    /// zellij's search mode draws its field in the status bar, which Bridge hides.
+    func editScrollback(session: String) {
+        run(["--session", session, "action", "edit-scrollback"])
+    }
+
+    /// Ends the session but keeps its resurrection data, so attaching brings back its panes and
+    /// their folders (SHORTCUT-03's ⇧⌘T).
+    func killSession(_ name: String) {
+        run(["kill-session", name])
     }
 
     /// The environment a tab's client runs with. zellij's server inherits it when this client

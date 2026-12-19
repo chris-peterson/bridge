@@ -3,14 +3,33 @@ import XCTest
 @testable import Bridge
 
 final class ShortcutTests: XCTestCase {
-    func testCommandDigitsSelectTheFirstNine() {
+    func testCommandDigitsSelectTheFirstEightAndNineTheLast() {
         XCTAssertEqual(Shortcuts.action(keyCode: 18, modifiers: [.command]), .select(0))
-        XCTAssertEqual(Shortcuts.action(keyCode: 25, modifiers: [.command]), .select(8))
+        XCTAssertEqual(Shortcuts.action(keyCode: 28, modifiers: [.command]), .select(7))
+        XCTAssertEqual(Shortcuts.action(keyCode: 25, modifiers: [.command]), .last)
+        // ⇧⌘ digits are Bridge's no longer.
+        XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.command, .shift]))
     }
 
-    func testCommandShiftDigitsSelectTenThroughEighteen() {
-        XCTAssertEqual(Shortcuts.action(keyCode: 18, modifiers: [.command, .shift]), .select(9))
-        XCTAssertEqual(Shortcuts.action(keyCode: 25, modifiers: [.command, .shift]), .select(17))
+    func testTabsMoveWithTheKeysOtherMacAppsUse() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.rightBracket, modifiers: [.command, .shift]), .next)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.leftBracket, modifiers: [.command, .shift]), .previous)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.tab, modifiers: [.control]), .next)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.tab, modifiers: [.control, .shift]), .previous)
+    }
+
+    func testOptionCommandArrowsMoveBetweenPanesByDirection() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.upArrow, modifiers: [.command, .option, .function]), .focusPane(.up))
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.leftArrow, modifiers: [.command, .option, .function]), .focusPane(.left))
+        XCTAssertEqual(Zellij.moveFocusArguments(session: "bridge-x", direction: .right), ["--session", "bridge-x", "action", "move-focus", "right"])
+    }
+
+    func testClearFindAndRenameKeys() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyK, modifiers: [.command]), .clearScrollback)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyF, modifiers: [.command]), .findInScrollback)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.f2, modifiers: [.function]), .renameTab)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.f2, modifiers: [.function, .shift]), .renameWorkspace)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyP, modifiers: [.command, .shift]), .searchCommands)
     }
 
     func testArrowsCarryTheirFunctionFlagsAndStillMatch() {
@@ -45,11 +64,12 @@ final class ShortcutTests: XCTestCase {
     func testCommandBracketsMoveBetweenPanesLikeITerm() {
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.rightBracket, modifiers: [.command]), .nextPane)
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.leftBracket, modifiers: [.command]), .previousPane)
-        XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.rightBracket, modifiers: [.command, .shift]))
+        XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.rightBracket, modifiers: [.command, .option]))
     }
 
-    func testCommandWIsClaimedSoItClosesNothing() {
-        XCTAssertEqual(Shortcuts.action(keyCode: 13, modifiers: [.command]), .ignore)
+    func testCommandWClosesAndShiftCommandTReopens() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 13, modifiers: [.command]), .closeTab)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyT, modifiers: [.command, .shift]), .reopenTab)
         // ⇧⌘W is Bridge's no longer, so it reaches the terminal.
         XCTAssertNil(Shortcuts.action(keyCode: 13, modifiers: [.command, .shift]))
     }
@@ -66,12 +86,13 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Shortcuts.action(keyCode: 34, modifiers: [.command]), .toggleSession)
     }
 
-    func testHintsSwitchToShiftAfterNine() {
-        XCTAssertEqual(Shortcuts.hint(forIndex: 0), "⌘1")
-        XCTAssertEqual(Shortcuts.hint(forIndex: 8), "⌘9")
-        XCTAssertEqual(Shortcuts.hint(forIndex: 9), "⇧⌘1")
-        XCTAssertEqual(Shortcuts.hint(forIndex: 17), "⇧⌘9")
-        XCTAssertNil(Shortcuts.hint(forIndex: 18))
+    func testHintsNumberEightAndPutNineOnTheLast() {
+        XCTAssertEqual(Shortcuts.hint(forIndex: 0, count: 3), "⌘1")
+        XCTAssertEqual(Shortcuts.hint(forIndex: 2, count: 3), "⌘9")
+        XCTAssertEqual(Shortcuts.hint(forIndex: 7, count: 12), "⌘8")
+        XCTAssertNil(Shortcuts.hint(forIndex: 8, count: 12))
+        XCTAssertEqual(Shortcuts.hint(forIndex: 11, count: 12), "⌘9")
+        XCTAssertEqual(Shortcuts.hint(forIndex: 0, count: 1), "⌘9")
     }
 }
 
@@ -185,6 +206,28 @@ final class ZellijTests: XCTestCase {
         XCTAssertEqual(project.headline, "bridge")
         XCTAssertEqual(project.detail, "~/src/bridge")
         XCTAssertEqual(PaneInfo(cwd: "/tmp", title: "", command: "htop").detail, "htop")
+    }
+
+    func testNewSessionsStartLockedWithBridgesKeys() {
+        XCTAssertFalse(Zellij.attachArguments(session: "bridge-x").contains("--default-mode"))
+        let arguments = Zellij.attachArguments(session: "bridge-x", keys: "/k.kdl").joined(separator: " ")
+        XCTAssertTrue(arguments.hasSuffix("--default-mode locked --keybinds-preset /k.kdl"))
+    }
+
+    func testBridgesKeysReturnToLockedRatherThanNormal() {
+        let dump = [
+            "preset {", #"    name "Default""#, "}", "keybinds {",
+            "    locked {", #"        bind "{primary} g" { SwitchToMode "Normal"; }"#, "    }",
+            "    pane {", #"        bind "p" { SwitchToMode "Normal"; }"#, #"        bind "n" { NewPane; SwitchToMode "Normal"; }"#, "    }",
+            #"    shared_except "normal" "locked" {"#, #"        bind "Enter" "Esc" { SwitchToMode "Normal"; }"#, "    }",
+            "}",
+        ].joined(separator: "\n")
+        let preset = ZellijKeys.preset(fromDefault: dump)
+        XCTAssertTrue(preset.contains(#"    default_mode "locked""#))
+        XCTAssertTrue(preset.contains(#"bind "{primary} g" { SwitchToMode "Normal"; }"#))
+        XCTAssertTrue(preset.contains(#"bind "p" { SwitchToMode "Locked"; }"#))
+        XCTAssertTrue(preset.contains(#"bind "n" { NewPane; SwitchToMode "Locked"; }"#))
+        XCTAssertTrue(preset.contains(#"bind "Enter" "Esc" { SwitchToMode "Locked"; }"#))
     }
 
     func testAttachCreatesOrResurrectsAndAlwaysDetachesOnForceClose() {
@@ -823,7 +866,25 @@ final class TabSearchTests: XCTestCase {
         let calendar = TabSearch.search("cal", candidates: [], events: [], directories: ["/src/local"], commands: [MenuCommand(title: "Calendar", menu: "View", shortcut: "⌘J") {}])
         XCTAssertEqual(calendar.count, 3)
         XCTAssertEqual(calendar[0], .directory("/src/local"))
-        XCTAssertEqual(calendar[1], .page(.calendar))
+        guard case .command = calendar[1] else { return XCTFail("the menu item should follow the directories") }
+        XCTAssertEqual(calendar[2], .page(.calendar))
+    }
+
+    func testCommandsAloneListEveryItemUntilSomethingIsTyped() {
+        let split = MenuCommand(title: "Split Right", menu: "Tab", shortcut: "⌘D") {}
+        let quit = MenuCommand(title: "Quit Bridge", menu: "Bridge", shortcut: "⌘Q") {}
+        XCTAssertEqual(TabSearch.commands("", commands: [split, quit]), [.command(split), .command(quit)])
+        XCTAssertEqual(TabSearch.commands("quit", commands: [split, quit]), [.command(quit)])
+    }
+
+    func testPagesComeLastAndArePinnedPastAFullListOfDirectories() {
+        let directories = (0..<30).map { "/src/asset\($0)" }
+        let hits = TabSearch.search("set", candidates: [], events: [], directories: directories)
+        XCTAssertEqual(hits.count, TabSearch.maxDirectories + 1)
+        XCTAssertEqual(hits.last, .page(.settings))
+        XCTAssertTrue(hits.last!.isPinned)
+        XCTAssertFalse(hits[0].isPinned)
+        XCTAssertEqual(TabSearch.search("cal", candidates: [], events: [], directories: directories).last, .page(.calendar))
     }
 
     @MainActor
@@ -832,6 +893,7 @@ final class TabSearchTests: XCTestCase {
         XCTAssertEqual(MenuCommands.shortcut(key: "f", modifiers: [.command, .control]), "⌃⌘F")
         XCTAssertEqual(MenuCommands.shortcut(key: String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), modifiers: [.command]), "⌘↑")
         XCTAssertEqual(MenuCommands.shortcut(key: "", modifiers: [.command]), "")
+        XCTAssertEqual(MenuCommands.shortcut(key: String(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [.shift]), "⇧F2")
         XCTAssertEqual(MenuCommands.title("Close Tab…"), "Close Tab")
     }
 

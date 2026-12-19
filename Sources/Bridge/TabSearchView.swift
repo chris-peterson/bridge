@@ -9,17 +9,22 @@ enum SearchOpening {
 /// Search (⌘P): a field over the terminal card and the tabs it finds across every workspace.
 /// The keyboard lands in the field, the first result is highlighted so Return goes straight to
 /// it, ↑ and ↓ move, and Escape hands the keyboard back to the terminal. Once something is
-/// typed, zoxide's directories, the side panel's pages, and the menu bar's items follow the
-/// tabs; past eight rows the list scrolls with the highlight.
+/// typed, zoxide's directories and the menu bar's items follow the tabs, past eight rows
+/// scrolling with the highlight, and the side panel's pages that match sit beneath a line at
+/// the bottom, always in view.
 @MainActor
 final class TabSearchView: NSView, NSTextFieldDelegate {
     static let width: CGFloat = 560
     static let fieldHeight: CGFloat = 44
     static let rowHeight: CGFloat = 44
     static let maxRows = 8
+    /// The room the line above the pinned pages takes.
+    static let pinGap: CGFloat = 9
 
     let field = NSTextField()
     private let divider = NSView()
+    /// Sets the pinned pages apart from the results above them.
+    private let pinDivider = NSView()
     private let empty = NSTextField(labelWithString: "")
     /// Says why no directories are listed when zoxide isn't installed (SEARCH-10).
     private let note = NSTextField(labelWithString: "zoxide isn't on your PATH, so no directories are listed")
@@ -31,10 +36,20 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
     /// zoxide's answer for the query as it stood when asked.
     private var directories: [String] = []
     private var asked = 0
+    /// ⇧⌘P: menu items only (SEARCH-14).
+    private var commandsOnly = false
+    /// The row to highlight while nothing is typed: the tab before this one (SEARCH-13).
+    private var preferred: Int?
     private(set) var results: [SearchHit] = []
     private var highlighted = 0
     /// The first result showing, once there are more than fit.
     private var offset = 0
+    /// How many results at the end are pinned pages, and how many scrolling rows show.
+    private var pinned = 0
+    private var shownList = 0
+    private var listCount: Int { results.count - pinned }
+    /// The scrolling rows, fewer by the pinned ones so the palette keeps its height.
+    private var listRows: Int { max(1, Self.maxRows - pinned) }
     private var choosing = false
 
     var onChoose: ((SearchHit, SearchOpening) -> Void)?
@@ -64,10 +79,7 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 15)
         field.textColor = Theme.foreground
-        field.placeholderAttributedString = NSAttributedString(
-            string: "Search tabs, directories, pages, and commands",
-            attributes: [.foregroundColor: Theme.tertiaryText, .font: NSFont.systemFont(ofSize: 15)]
-        )
+        setPlaceholder("Search tabs, directories, pages, and commands")
         field.cell?.usesSingleLineMode = true
         field.cell?.lineBreakMode = .byTruncatingTail
         field.delegate = self
@@ -76,6 +88,11 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
         divider.wantsLayer = true
         divider.layer?.backgroundColor = Theme.hairline.cgColor
         addSubview(divider)
+
+        pinDivider.wantsLayer = true
+        pinDivider.layer?.backgroundColor = Theme.hairline.cgColor
+        pinDivider.isHidden = true
+        addSubview(pinDivider)
 
         empty.font = .systemFont(ofSize: 12.5)
         empty.textColor = Theme.tertiaryText
@@ -90,9 +107,26 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    private func setPlaceholder(_ text: String) {
+        field.placeholderAttributedString = NSAttributedString(
+            string: text,
+            attributes: [.foregroundColor: Theme.tertiaryText, .font: NSFont.systemFont(ofSize: 15)]
+        )
+    }
+
     /// Starts a search over `candidates`, front workspace first, with the events to search
     /// second, then zoxide's directories and `commands` once something is typed.
-    func present(candidates: [TabSearchCandidate], events: [BridgeEvent], commands: [MenuCommand], zoxide: Zoxide?) {
+    func present(
+        candidates: [TabSearchCandidate],
+        events: [BridgeEvent],
+        commands: [MenuCommand],
+        zoxide: Zoxide?,
+        commandsOnly: Bool = false,
+        highlight: Int? = nil
+    ) {
+        self.commandsOnly = commandsOnly
+        preferred = commandsOnly ? nil : highlight
+        setPlaceholder(commandsOnly ? "Search commands" : "Search tabs, directories, pages, and commands")
         self.candidates = candidates
         self.events = events
         self.commands = commands
@@ -109,7 +143,7 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
     private func queryChanged() {
         let words = TabSearch.words(field.stringValue)
         asked += 1
-        guard let zoxide, !words.isEmpty else {
+        guard let zoxide, !words.isEmpty, !commandsOnly else {
             directories = []
             update()
             return
@@ -130,33 +164,42 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
         update()
     }
 
-    private var showsNote: Bool { zoxide == nil && !TabSearch.words(field.stringValue).isEmpty }
+    private var showsNote: Bool { zoxide == nil && !commandsOnly && !TabSearch.words(field.stringValue).isEmpty }
+
+    private var showsPinDivider: Bool { pinned > 0 && listCount > 0 }
 
     var preferredHeight: CGFloat {
-        let shown = min(results.count, Self.maxRows)
-        return Self.fieldHeight + 1 + (shown == 0 ? 36 : CGFloat(shown) * Self.rowHeight + 8) + (showsNote ? 22 : 0)
+        let shown = min(listCount, listRows) + pinned
+        return Self.fieldHeight + 1 + (shown == 0 ? 36 : CGFloat(shown) * Self.rowHeight + 8)
+            + (showsPinDivider ? Self.pinGap : 0) + (showsNote ? 22 : 0)
     }
 
     private func update() {
-        results = TabSearch.search(field.stringValue, candidates: candidates, events: events, directories: directories, commands: commands)
-        highlighted = 0
-        offset = 0
+        results = commandsOnly
+            ? TabSearch.commands(field.stringValue, commands: commands)
+            : TabSearch.search(field.stringValue, candidates: candidates, events: events, directories: directories, commands: commands)
+        pinned = results.reversed().prefix(while: \.isPinned).count
+        let blank = TabSearch.words(field.stringValue).isEmpty
+        highlighted = blank ? preferred.flatMap { results.indices.contains($0) ? $0 : nil } ?? 0 : 0
+        offset = max(0, highlighted - listRows + 1)
         fill()
         empty.isHidden = !results.isEmpty
-        empty.stringValue = candidates.isEmpty && field.stringValue.isEmpty ? "No tabs" : "Nothing matches “\(field.stringValue)”"
+        empty.stringValue = field.stringValue.isEmpty ? (commandsOnly ? "No commands" : "No tabs") : "Nothing matches “\(field.stringValue)”"
         note.isHidden = !showsNote
         onResize?()
         needsLayout = true
     }
 
-    /// Puts the results from `offset` on the rows.
+    /// Puts the results from `offset` on the scrolling rows, and the pinned pages after them.
     private func fill() {
-        let shown = Array(results.dropFirst(offset).prefix(Self.maxRows))
+        let list = Array(results.prefix(listCount).dropFirst(offset).prefix(listRows))
+        shownList = list.count
+        let shown = list + results.suffix(pinned)
         while rows.count < shown.count {
             let row = TabSearchRow()
             row.onClick = { [weak self, weak row] in
                 guard let self, let row, let index = self.rows.firstIndex(where: { $0 === row }) else { return }
-                self.choose(self.offset + index, .go)
+                self.choose(self.resultIndex(ofRow: index), .go)
             }
             addSubview(row)
             rows.append(row)
@@ -168,18 +211,27 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
             if index < shown.count { row.result = shown[index] }
         }
         highlight()
+        needsLayout = true
+    }
+
+    /// The result on row `index`: a scrolling row's from `offset`, a pinned row's from the end.
+    private func resultIndex(ofRow index: Int) -> Int {
+        index < shownList ? offset + index : listCount + index - shownList
     }
 
     private func highlight() {
-        for (index, row) in rows.enumerated() { row.isHighlighted = offset + index == highlighted }
+        for (index, row) in rows.enumerated() { row.isHighlighted = resultIndex(ofRow: index) == highlighted }
     }
 
-    /// Moves the highlight by `step`, wrapping, and scrolls the rows to keep it in view.
+    /// Moves the highlight by `step`, wrapping, and scrolls the rows to keep it in view; the
+    /// pinned pages are always in view, so ↑ from the first result lands on the last of them.
     private func move(_ step: Int) {
         guard !results.isEmpty else { return }
         highlighted = (highlighted + step + results.count) % results.count
-        if highlighted < offset { offset = highlighted }
-        if highlighted >= offset + Self.maxRows { offset = highlighted - Self.maxRows + 1 }
+        if highlighted < listCount {
+            if highlighted < offset { offset = highlighted }
+            if highlighted >= offset + listRows { offset = highlighted - listRows + 1 }
+        }
         fill()
     }
 
@@ -189,8 +241,12 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
         divider.frame = NSRect(x: 0, y: Self.fieldHeight, width: bounds.width, height: 1)
         empty.frame = NSRect(x: 18, y: Self.fieldHeight + 10, width: bounds.width - 36, height: 18)
         note.frame = NSRect(x: 18, y: bounds.height - 26, width: bounds.width - 36, height: 16)
+        let top = Self.fieldHeight + 5
+        pinDivider.isHidden = !showsPinDivider
+        pinDivider.frame = NSRect(x: 0, y: top + CGFloat(shownList) * Self.rowHeight + (Self.pinGap - 1) / 2, width: bounds.width, height: 1)
         for (index, row) in rows.enumerated() {
-            row.frame = NSRect(x: 6, y: Self.fieldHeight + 5 + CGFloat(index) * Self.rowHeight, width: bounds.width - 12, height: Self.rowHeight)
+            let gap = index >= shownList && showsPinDivider ? Self.pinGap : 0
+            row.frame = NSRect(x: 6, y: top + CGFloat(index) * Self.rowHeight + gap, width: bounds.width - 12, height: Self.rowHeight)
         }
     }
 

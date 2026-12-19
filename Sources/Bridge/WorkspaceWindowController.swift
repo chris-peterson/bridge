@@ -100,6 +100,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The jump overlay's own width, before it's fitted to the terminal.
     private var jumpWidth: CGFloat = 0
     private var search: TabSearchView?
+    /// Settings, over the terminal (SETTINGS-04).
+    private var settingsCard: SettingsCard?
+    /// Tabs ⌘W closed, newest last: their sessions ended but kept for zellij to resurrect, so
+    /// ⇧⌘T can bring one back (SHORTCUT-03). Deleted when the workspace closes or Bridge quits.
+    private var closedTabs: [AppState.Tab] = []
+    static let maxClosedTabs = 10
+    /// The tab selected before the one showing, which ⌘P highlights first (SEARCH-13).
+    private(set) var previousTabID: String?
+    private var currentTabID: String?
     private let devFrame: DevFrame? = Channel.current == .dev ? DevFrame() : nil
 
     /// The window's title: the workspace's name, marked DEV in Bridge Dev (BUILD-06), so the
@@ -357,7 +366,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         root.addSubview(exitFullScreen)
 
         sidebar.onSelect = { [weak self] index in self?.store.select(index) }
-        sidebar.onClose = { [weak self] index in self?.confirmClose(index: index) }
+        sidebar.onClose = { [weak self] index in self?.closeTab(index: index) }
         sidebar.onRename = { [weak self] index in self?.rename(index: index) }
         sidebar.onMove = { [weak self] from, to in self?.store.move(from: from, to: to) }
         sidebar.onNewTab = { [weak self] in self?.newTab() }
@@ -402,6 +411,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         jumpOverlay.frame = jumpFrame(width: jumpWidth)
         nameOverlay.frame = nameOverlayFrame
         layoutSearch()
+        layoutSettings()
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
         topEdge.isHidden = !inFullScreen
@@ -502,11 +512,17 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             self?.onNeedsSave?()
         }
         store.onSelectionChange = { [weak self] in
-            self?.refreshSessionPage()
-            self?.showSelected()
-            self?.probePanes(selectedOnly: true)
-            self?.refreshSidebar()
-            self?.onNeedsSave?()
+            guard let self else { return }
+            let id = self.store.selected?.id
+            if id != self.currentTabID {
+                if let current = self.currentTabID, self.store.tab(id: current) != nil { self.previousTabID = current }
+                self.currentTabID = id
+            }
+            self.refreshSessionPage()
+            self.showSelected()
+            self.probePanes(selectedOnly: true)
+            self.refreshSidebar()
+            self.onNeedsSave?()
         }
         store.onTabChange = { [weak self] _ in
             self?.refreshSidebar()
@@ -523,7 +539,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                 subtitle: tab.subtitle,
                 color: tab.beacon?.primary.color,
                 selected: index == selected,
-                hint: Shortcuts.hint(forIndex: index),
+                hint: Shortcuts.hint(forIndex: index, count: store.tabs.count),
                 commandHeld: commandHeld,
                 extraSessions: max(0, (tab.beacon?.sessionCount ?? 1) - 1)
             ))
@@ -635,17 +651,60 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         return tab
     }
 
-    func confirmClose(index: Int? = nil) {
-        guard let window, let tab = index.map({ store.tabs[$0] }) ?? store.selected else { return }
+    /// ⌘W: closes the selected tab, asking first only while an agent runs in it, since ending
+    /// the session ends the agent (SHORTCUT-03). ⇧⌘T brings it back.
+    func closeTab(index: Int? = nil) {
+        let chosen = index.flatMap { store.tabs.indices.contains($0) ? store.tabs[$0] : nil }
+        guard let window, let tab = chosen ?? store.selected else { return }
+        let agent = tab.beacon != nil || ProcessInspector.tabsRunningAgents().contains(tab.id)
+        guard agent else { return closeForReopen(tab) }
         let alert = NSAlert()
         alert.messageText = "Close “\(tab.title)”?"
-        alert.informativeText = "This ends the zellij session \(tab.sessionName) and every process running in it."
+        alert.informativeText = "An agent is running in it. ⇧⌘T reopens the tab with its panes and folders, but not the agent."
         alert.addButton(withTitle: "Close Tab").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
-            self?.close(tab)
+            self?.closeForReopen(tab)
         }
+    }
+
+    /// Ends the tab's session but keeps zellij's resurrection data, and remembers the tab for
+    /// ⇧⌘T; past `maxClosedTabs`, the oldest is deleted for good.
+    private func closeForReopen(_ tab: TabSession) {
+        let entry = tab.stateEntry
+        tab.markEnded()
+        tab.terminal.terminate()
+        tab.terminal.removeFromSuperview()
+        store.remove(tab)
+        closedTabs.append(entry)
+        let dropped = closedTabs.count > Self.maxClosedTabs ? closedTabs.removeFirst().session : nil
+        if let zellij {
+            let session = entry.session
+            DispatchQueue.global(qos: .utility).async {
+                zellij.killSession(session)
+                if let dropped { zellij.deleteSession(dropped) }
+            }
+        }
+        if store.isEmpty { newTab() }
+    }
+
+    /// ⇧⌘T: the last tab ⌘W closed, back where new tabs go, its session resurrected with its
+    /// panes in their folders (SHORTCUT-03).
+    func reopenTab() {
+        guard let zellij, let entry = closedTabs.popLast() else { NSSound.beep(); return }
+        let tab = TabSession(entry: entry, style: style)
+        attach(tab)
+        store.insert(tab)
+        tab.start(with: zellij)
+        peek()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.probePanes(selectedOnly: true) }
+    }
+
+    /// The closed tabs' sessions, which nothing can reopen once the workspace goes.
+    private func deleteClosedTabs() -> [String] {
+        defer { closedTabs = [] }
+        return closedTabs.map(\.session)
     }
 
     /// `exited` is a tab whose session ended on its own; when it was the last, the workspace
@@ -753,9 +812,19 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func detachAll(then done: @escaping () -> Void) {
         let running = store.tabs.filter { $0.state == .running }
         running.forEach { $0.detachForQuit() }
+        let closed = deleteClosedTabs()
+        let zellij = self.zellij
         // Give the clients a moment to tell their servers they are leaving.
         let delay: UInt64 = running.isEmpty ? 0 : 350_000_000
         Task { @MainActor in
+            if let zellij, !closed.isEmpty {
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        DispatchQueue.concurrentPerform(iterations: closed.count) { zellij.deleteSession(closed[$0]) }
+                        continuation.resume()
+                    }
+                }
+            }
             try? await Task.sleep(nanoseconds: delay)
             done()
         }
@@ -919,7 +988,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private func peek() {
         guard let tab = store.selected else { return }
         let index = store.selectedIndex
-        jumpWidth = jumpOverlay.show(tab.title, key: Shortcuts.hint(forIndex: index))
+        jumpWidth = jumpOverlay.show(tab.title, key: Shortcuts.hint(forIndex: index, count: store.tabs.count))
         jumpOverlay.frame = jumpFrame(width: jumpWidth)
         jumpShown += 1
         let shown = jumpShown
@@ -995,6 +1064,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             guard store.tabs.indices.contains(index) else { NSSound.beep(); return }
             store.select(index)
             peek()
+        case .last:
+            guard !store.isEmpty else { return }
+            store.select(store.tabs.count - 1)
+            peek()
         case .next:
             store.selectNext()
             peek()
@@ -1003,8 +1076,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             peek()
         case .newTab:
             newTab()
-        case .ignore:
-            break
+        case .closeTab:
+            closeTab()
+        case .reopenTab:
+            reopenTab()
         case .toggleSidebar:
             togglePinned()
         case .splitRight:
@@ -1015,10 +1090,20 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             focusPane(next: true)
         case .previousPane:
             focusPane(next: false)
-        case .newWorkspace, .searchTabs, .fontBigger, .fontSmaller, .fontReset:
+        case .focusPane(let direction):
+            moveFocus(direction)
+        case .clearScrollback:
+            clearScrollback()
+        case .findInScrollback:
+            findInScrollback()
+        case .renameTab:
+            rename()
+        case .renameWorkspace:
+            renameWorkspace()
+        case .newWorkspace, .searchTabs, .searchCommands, .fontBigger, .fontSmaller, .fontReset:
             onAppAction?(action, self)
         case .toggleSettings:
-            togglePanel(.settings)
+            toggleSettings()
         case .toggleSession:
             togglePanel(.session)
         case .toggleCalendar:
@@ -1056,6 +1141,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func showPanel(_ page: SidePanel.Page) {
+        // Settings has its own card over the terminal, not a page of the panel.
+        if page == .settings { return showSettings() }
         let panel = self.panel ?? makePanel()
         panelOpen = true
         openPage = page
@@ -1180,6 +1267,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func debugCalendarHover(_ inside: Bool) { calendarCornerHover(inside) }
 
     func refreshPanel(settings: Bool = false, sessions: Bool = false) {
+        if settings, settingsOpen { settingsCard?.page.refreshSettings() }
         guard let panel, panelOpen else { return }
         if settings {
             panel.refreshSettings()
@@ -1191,7 +1279,51 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// For the debug hook.
     func debugPanel(open index: Int?) { panel?.debugOpen(index) }
     func debugPanel(evaluate script: String) { panel?.debugEvaluate(script) }
-    func debugPanel(snapshot url: URL) { panel?.debugSnapshot(to: url) }
+    func debugPanel(snapshot url: URL) {
+        if settingsOpen, let settingsCard { return settingsCard.page.debugSnapshot(to: url) }
+        panel?.debugSnapshot(to: url)
+    }
+
+    // MARK: Settings
+
+    var settingsOpen: Bool { settingsCard.map { !$0.isHidden } ?? false }
+
+    /// ⌘,: shows settings over the terminal, or puts it away when it's showing.
+    func toggleSettings() {
+        if settingsOpen { closeSettings() } else { showSettings() }
+    }
+
+    func showSettings() {
+        closeSearch()
+        let card = settingsCard ?? makeSettingsCard()
+        card.isHidden = false
+        layoutSettings()
+        card.page.applyZoom()
+        card.page.setCommandHeld(commandHeld)
+        card.page.show(.settings)
+    }
+
+    func closeSettings() {
+        guard let settingsCard, !settingsCard.isHidden else { return }
+        settingsCard.isHidden = true
+        if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
+    }
+
+    private func makeSettingsCard() -> SettingsCard {
+        let card = SettingsCard(frame: .zero)
+        card.isHidden = true
+        card.page.host = panelHost
+        card.page.onClose = { [weak self] in self?.closeSettings() }
+        card.page.onFocusTerminal = { [weak self] in self?.closeSettings() }
+        root.addSubview(card, positioned: .above, relativeTo: toast)
+        settingsCard = card
+        return card
+    }
+
+    private func layoutSettings() {
+        guard let settingsCard, !settingsCard.isHidden else { return }
+        settingsCard.frame = SettingsCard.frame(over: card.frame)
+    }
 
     /// A new font from settings, for every tab now and every tab to come.
     func applyStyle(_ style: TerminalStyle) {
@@ -1199,6 +1331,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         for tab in store.tabs { style.apply(to: tab.terminal) }
         sidebar.restyleCards()
         panel?.applyZoom()
+        settingsCard?.page.applyZoom()
         layoutRoot()
     }
 
@@ -1220,6 +1353,27 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         guard let zellij, let tab = store.selected, tab.state == .running else { return }
         let session = tab.sessionName
         paneQueue.async { zellij.focusPane(session: session, next: next) }
+    }
+
+    /// ⌥⌘ arrows: the pane beside the focused one (SHORTCUT-12).
+    func moveFocus(_ direction: Zellij.Direction) {
+        guard let zellij, let tab = store.selected, tab.state == .running else { return }
+        let session = tab.sessionName
+        paneQueue.async { zellij.moveFocus(session: session, direction: direction) }
+    }
+
+    /// ⌘K: clears the focused pane, its scrollback with it (SHORTCUT-13).
+    func clearScrollback() {
+        guard let zellij, let tab = store.selected, tab.state == .running else { NSSound.beep(); return }
+        let session = tab.sessionName
+        paneQueue.async { zellij.clear(session: session) }
+    }
+
+    /// ⌘F: the focused pane's scrollback in the user's editor, to search there (SHORTCUT-13).
+    func findInScrollback() {
+        guard let zellij, let tab = store.selected, tab.state == .running else { NSSound.beep(); return }
+        let session = tab.sessionName
+        paneQueue.async { zellij.editScrollback(session: session) }
     }
 
     // MARK: beacon
@@ -1257,6 +1411,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         events: [BridgeEvent],
         commands: [MenuCommand],
         zoxide: Zoxide?,
+        commandsOnly: Bool = false,
         onChoose: @escaping (SearchHit, SearchOpening) -> Void
     ) {
         let view = search ?? makeSearch()
@@ -1264,7 +1419,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             self?.closeSearch()
             onChoose(hit, opening)
         }
-        view.present(candidates: candidates, events: events, commands: commands, zoxide: zoxide)
+        // With nothing typed, the tab before this one is first in line, so ⌘P Return goes back.
+        let previous = candidates.firstIndex { $0.workspaceID == workspaceID && store.tabs.indices.contains($0.index) && store.tabs[$0.index].id == previousTabID }
+        view.present(candidates: candidates, events: events, commands: commands, zoxide: zoxide, commandsOnly: commandsOnly, highlight: previous)
+        closeSettings()
         view.isHidden = false
         layoutSearch()
         window?.makeFirstResponder(view.field)

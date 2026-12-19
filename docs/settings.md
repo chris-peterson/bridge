@@ -1,7 +1,9 @@
 # Settings
 
-The gear at the bottom of the sidebar, or ⌘,, shows Bridge's settings and where
-each comes from. The page opens with its filter ready to type in.
+⌘, (or Settings… in the app menu, or `settings` in ⌘P) shows Bridge's settings
+in a card over the terminal, with each setting's source, so a change shows in
+the terminal around it as you make it. The card opens with its filter ready to
+type in; Escape, ⌘,, or its × puts it away.
 
 Change a setting right on the page: pick a font, step the font size, slide the
 interface scale, or flip the calendar on. Each change is written into `config.kdl` and applied at once.

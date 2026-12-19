@@ -4,20 +4,27 @@ enum TabAction: Equatable {
     case select(Int)
     case next
     case previous
+    case last
     case newTab
-    /// ⌘W: claimed so it neither closes the tab nor reaches the terminal. A tab ends with its
-    /// session (`exit`) or from Close Tab in its menu (SHORTCUT-03).
-    case ignore
+    /// ⌘W closes the tab and ⇧⌘T reopens the last one closed (SHORTCUT-03).
+    case closeTab
+    case reopenTab
     case toggleSidebar
     case splitRight
     case splitDown
     case nextPane
     case previousPane
+    case focusPane(Zellij.Direction)
+    case clearScrollback
+    case findInScrollback
+    case renameTab
+    case renameWorkspace
     case newWorkspace
     case toggleSettings
     case toggleSession
     case toggleCalendar
     case searchTabs
+    case searchCommands
     case fontBigger
     case fontSmaller
     case fontReset
@@ -32,6 +39,11 @@ enum Shortcuts {
     ]
     static let upArrow: UInt16 = 126
     static let downArrow: UInt16 = 125
+    static let leftArrow: UInt16 = 123
+    static let rightArrow: UInt16 = 124
+    static let tab: UInt16 = 48
+    static let keyK: UInt16 = 40
+    static let keyF: UInt16 = 3
     static let keyT: UInt16 = 17
     static let keyW: UInt16 = 13
     static let keyD: UInt16 = 2
@@ -47,34 +59,44 @@ enum Shortcuts {
     static let rightBracket: UInt16 = 30
     static let leftBracket: UInt16 = 33
     static let f1: UInt16 = 122
-
-    /// The most tabs a shortcut can reach: ⌘1–9, then ⇧⌘1–9.
-    static let reachableTabs = 18
+    static let f2: UInt16 = 120
 
     static func action(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> TabAction? {
         let mods = modifiers.intersection([.command, .shift, .option, .control])
         if let digit = digitKeyCodes[keyCode] {
-            if mods == [.command] { return .select(digit - 1) }
-            if mods == [.command, .shift] { return .select(9 + digit - 1) }
-            return nil
+            // ⌘9 is the last tab, as in a browser; past eight, search reaches the rest.
+            guard mods == [.command] else { return nil }
+            return digit == 9 ? .last : .select(digit - 1)
         }
         switch (keyCode, mods) {
-        case (upArrow, [.command]): return .previous
-        case (downArrow, [.command]): return .next
+        // ⌘↑ ⌘↓ follow the sidebar's order; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab are what other Mac apps use.
+        case (upArrow, [.command]), (leftBracket, [.command, .shift]), (tab, [.control, .shift]): return .previous
+        case (downArrow, [.command]), (rightBracket, [.command, .shift]), (tab, [.control]): return .next
         case (keyT, [.command]): return .newTab
-        case (keyW, [.command]): return .ignore
+        case (keyT, [.command, .shift]): return .reopenTab
+        case (keyW, [.command]): return .closeTab
         case (keyN, [.command]): return .newWorkspace
         case (slash, [.command]): return .toggleSidebar
         case (keyD, [.command]): return .splitRight
         case (keyD, [.command, .shift]): return .splitDown
         case (rightBracket, [.command]): return .nextPane
         case (leftBracket, [.command]): return .previousPane
+        case (upArrow, [.command, .option]): return .focusPane(.up)
+        case (downArrow, [.command, .option]): return .focusPane(.down)
+        case (leftArrow, [.command, .option]): return .focusPane(.left)
+        case (rightArrow, [.command, .option]): return .focusPane(.right)
+        case (keyK, [.command]): return .clearScrollback
+        case (keyF, [.command]): return .findInScrollback
+        // F2 renames, as in Finder's list and most editors; Shift widens it to the workspace.
+        case (f2, []): return .renameTab
+        case (f2, [.shift]): return .renameWorkspace
         case (comma, [.command]): return .toggleSettings
         case (keyI, [.command]): return .toggleSession
         // J for Join: the calendar page is where a meeting's Zoom link waits.
         case (keyJ, [.command]): return .toggleCalendar
         // F1 too, a key on its own; macOS sends it with the function flag, which mods drops.
         case (keyP, [.command]), (f1, []): return .searchTabs
+        case (keyP, [.command, .shift]): return .searchCommands
         // ⌘= and ⌘+ (⇧⌘=) both grow the font, as in Terminal and browsers.
         case (equals, [.command]), (equals, [.command, .shift]): return .fontBigger
         case (minus, [.command]): return .fontSmaller
@@ -83,10 +105,11 @@ enum Shortcuts {
         }
     }
 
-    /// The hint a tab at `index` shows: ⌘1–⌘9, then ⇧⌘1–⇧⌘9 once there are more than nine.
-    static func hint(forIndex index: Int) -> String? {
-        if index < 9 { return "⌘\(index + 1)" }
-        if index < reachableTabs { return "⇧⌘\(index - 8)" }
+    /// The hint a tab at `index` of `count` shows: ⌘1–⌘8, and ⌘9 on the last; the tabs between
+    /// have none, since search reaches them.
+    static func hint(forIndex index: Int, count: Int) -> String? {
+        if index == count - 1 { return "⌘9" }
+        if index < 8 { return "⌘\(index + 1)" }
         return nil
     }
 }

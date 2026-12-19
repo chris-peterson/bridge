@@ -357,6 +357,7 @@ pre.well.clipped:not(.open)::after {
 </main>
 <script>
 const post = m => window.webkit.messageHandlers.bridge.postMessage(m);
+const CLOSE_ICON = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" pointer-events="none"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>`;
 const COPY_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2V3.5A1.5 1.5 0 0 0 9 2H4A1.5 1.5 0 0 0 2.5 3.5V9A1.5 1.5 0 0 0 4 10.5h.3" stroke-linecap="round"/></svg>`;
 const CHECK_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-7"/></svg>`;
 /// A value with a copy button after it. `shown` is the value's own markup; `text` is what's copied.
@@ -571,8 +572,13 @@ function renderDetail() {
 function render() {
   document.body.className = `page-${state.page}${state.open && state.page === "session" ? " detail" : ""}${state.command ? " command" : ""}`;
   const key = { session: "I", calendar: "J", settings: "," }[state.page] || "";
-  document.getElementById("close-key").textContent = key;
-  document.getElementById("close").title = key ? `Unpin (⌘${key})` : "Unpin";
+  document.getElementById("close-key").textContent = key ? `⌘${key}` : "";
+  // Settings is a card over the terminal, closed with ×, where the panel's pages unpin.
+  const close = document.getElementById("close");
+  close.dataset.pin ??= close.innerHTML;
+  const card = state.page === "settings";
+  close.innerHTML = card ? CLOSE_ICON : close.dataset.pin;
+  close.title = card ? "Close (Esc)" : key ? `Unpin (⌘${key})` : "Unpin";
   $("heading").textContent = { settings: "Settings", session: "Session", calendar: "Calendar" }[state.page] || "Session";
   if (state.page === "session") { state.open ? renderDetail() : renderSession(); }
   if (state.page === "calendar") renderCalendar();
@@ -952,6 +958,8 @@ document.addEventListener("keydown", e => {
     renderSettings();
     document.querySelector(`[data-open="fonts"]`)?.focus();
   }
+  // With nothing open inside it to fold, Escape closes the panel and hands back the keyboard.
+  else if (e.key === "Escape") { e.preventDefault(); post({ type: "close" }); }
 });
 document.addEventListener("change", e => {
   const t = e.target;

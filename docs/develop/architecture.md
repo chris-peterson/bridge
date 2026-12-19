@@ -33,12 +33,13 @@ flowchart TD
 | Sidebar | `SidebarView.swift`, `TabCardView.swift` | The stacked tabs, the rail while hidden, drag to reorder, the pin |
 | Tab | `TabSession.swift`, `TabStore.swift` | One tab: its terminal view and the zellij client running in it, and its state (running, detached, ended) |
 | Terminal | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | Runs the zellij client behind a pseudo-terminal and draws it. Nothing outside `TabSession` touches it |
-| zellij | `Zellij.swift`, `scripts/build-zellij.sh` | The CLI Bridge drives: attach, list, delete, split, and the pane probe. The binary is built from your checkout and bundled |
+| zellij | `Zellij.swift`, `ZellijKeys.swift`, `scripts/build-zellij.sh` | The CLI Bridge drives: attach, list, kill, delete, split, focus, clear, the scrollback, and the pane probe; and the locked keys preset written at launch. The binary is built from your checkout and bundled |
 | beacon | `Beacon.swift`, `ProcessInspector.swift` | Watches beacon's state folder and works out which tab each Claude Code session runs in |
 | Events | `Events.swift` | Reads events and the hooks that replied from agent records, the events spec's registry, and each session's beacon name |
 | Side panel | `SidePanel.swift`, `SidePanelPage.swift`, `TabInfo.swift` | The session (with its tab's recent events), event, calendar, and settings pages, in a web view, talking to the app through messages. The session page's agents and what rig loaded come from `TabInfo.swift` |
 | Calendar | `Calendar.swift` | Reads the day's meetings from macOS's calendar store through EventKit, and finds each one's Zoom link |
-| Search | `TabSearch.swift`, `TabSearchView.swift`, `Zoxide.swift`, `MenuCommands.swift` | The ⌘P palette: ranks every tab across workspaces, beacon and the tab's own text first, events second; then zoxide's directories, the side panel's pages, and the menu bar's items |
+| Search | `TabSearch.swift`, `TabSearchView.swift`, `Zoxide.swift`, `MenuCommands.swift` | The ⌘P palette: ranks every tab across workspaces, beacon and the tab's own text first, events second; then zoxide's directories and the menu bar's items, with the side panel's pages pinned at the bottom. ⇧⌘P lists the menu items alone |
+| Settings card | `SettingsCard.swift` | ⌘,'s card over the terminal, holding the side panel's settings page in its own web view |
 | State and settings | `State.swift`, `KDL.swift`, `Settings.swift`, `TerminalFonts.swift` | `state.kdl` and `config.kdl`, the KDL reader and writer, applying a saved settings change, and the fonts the settings page offers |
 | Channel | `Environment.swift`, `scripts/bundle.sh` | Release or dev: the app's name, state folder, and session prefix |
 

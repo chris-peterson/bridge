@@ -63,6 +63,10 @@ enum MenuCommands {
             "\r": "↩", "\u{1b}": "⎋", "\t": "⇥", " ": "Space",
         ]
         if let first = key.first, key.count == 1, let name = names[first] { return text + name }
+        if let scalar = key.unicodeScalars.first, key.unicodeScalars.count == 1,
+           (NSF1FunctionKey...NSF35FunctionKey).contains(Int(scalar.value)) {
+            return text + "F\(Int(scalar.value) - NSF1FunctionKey + 1)"
+        }
         return text + key.uppercased()
     }
 }

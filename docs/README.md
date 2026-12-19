@@ -39,7 +39,7 @@ its tab takes the project's name and its color.
 > [!WARNING]
 > **Quitting leaves your sessions running.** ⌘Q hibernates without asking: every
 > session keeps running, Claude Code included, and the next launch reattaches
-> them. To end a session, close its tab (right-click › Close Tab…) or `exit` it.
+> them. To end a session, close its tab (⌘W) or `exit` it.
 >
 > **A tab's color needs beacon.** Without beacon installed in the Claude Code
 > session, a tab shows its folder and stays gray, whatever the session is doing.

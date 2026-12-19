@@ -4,16 +4,20 @@
 
 Each tab is its own zellij session. A new tab (⌘T) opens at the end of the
 list, in the folder the current tab's focused pane is in. A tab ends when its session does:
-`exit` in its last pane closes it. ⌘W does nothing, so it can't end a session
-by habit; to close a tab without exiting, use Close Tab… in its right-click
-menu or the Tab menu, which asks first. Inside a tab everything is zellij's, with your own
-`~/.config/zellij`: Ctrl-key modes, panes, floating panes, Alt bindings. Option
-is sent as Meta so the Alt bindings work.
+`exit` in its last pane closes it, and so does ⌘W, which asks first only while
+an agent is running in the tab. ⇧⌘T reopens the last tab you closed, its panes
+back in their folders (the programs in them don't come back), up to ten back.
+
+Inside a tab, every key goes to the program in it: a new tab's zellij starts
+locked, so Ctrl keys reach the shell and Claude Code. Press Ctrl+G to unlock
+zellij's own keys (Ctrl+P for panes, Ctrl+T for its tabs, and so on); each
+returns to locked when it's done. Tabs opened before this change keep zellij's
+usual keys until they're closed. Option is sent as Meta.
 
 A tab shows what's running in it. With beacon, that's the Claude Code session's
 project and task; without, the focused pane's title and folder.
 
-- **Rename** a tab by double-clicking it: its [session page](using.md?id=the-session-page)
+- **Rename** a tab with F2, or by double-clicking it: its [session page](using.md?id=the-session-page)
   opens with the name ready to type over. Give it a subtitle there too. Return
   keeps what you typed; clear a field to go back to what the tab showed on its own.
 - **Reorder** tabs by dragging them.
@@ -53,13 +57,21 @@ Full Screen** button drops in below the menu bar.
 
 | Keys | Does |
 |:---|:---|
-| ⌘1 … ⌘9 | Tabs 1–9 |
-| ⇧⌘1 … ⇧⌘9 | Tabs 10–18 |
-| ⌘↑ / ⌘↓ | Previous / next tab, wrapping at the ends |
+| ⌘1 … ⌘8 | Tabs 1–8 |
+| ⌘9 | The last tab |
+| ⌘↑ / ⌘↓, ⇧⌘[ / ⇧⌘], ⌃⇧Tab / ⌃Tab | Previous / next tab, wrapping at the ends |
 | ⌘T | New tab, at the end, in the current tab's folder |
+| ⌘W | Close the tab |
+| ⇧⌘T | Reopen the last tab closed |
+| F2 / ⇧F2 | Rename the tab / the workspace |
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
+| ⌘[ / ⌘] | Previous / next pane |
+| ⌥⌘ arrows | The pane in that direction |
+| ⌘K | Clear the focused pane and its scrollback |
+| ⌘F | Open the focused pane's scrollback in your editor, to search it |
 | ⌘/ | Pin or hide the sidebar |
-| ⌘P or F1 | Search tabs, across every workspace |
+| ⌘P or F1 | Search tabs, directories, pages, and commands |
+| ⇧⌘P | Search commands |
 | ⌘I | Show or hide the session page |
 | ⌘J | Show or hide the calendar |
 | ⌘, | Show or hide settings |
@@ -68,8 +80,8 @@ Full Screen** button drops in below the menu bar.
 | ⌘` | Next workspace window |
 | ⌘Q | Quit, hibernating everything |
 
-Every other key goes to the tab, so zellij's own bindings work. ⌘W is the
-exception: it does nothing.
+Every other key goes to the tab. Escape closes search, settings, and the side
+panel when one has the keyboard.
 
 The size you pick with ⌘= and ⌘- lasts until ⌘0 or quitting; `config.kdl`
 keeps the sizes Bridge starts at.
@@ -81,9 +93,15 @@ first, then your other windows, then hibernated workspaces. Type and it narrows
 to tabs whose name, folder, workspace, or beacon project and task hold every
 word. Below those come tabs found only through an event one of their sessions
 announced (its key, body, or a reply), each showing that event and how long ago
-it was. The first result is highlighted, so Return goes straight to it. ↑ and ↓
-move, and Escape closes the search. Choosing a tab in a hibernated workspace
-reopens it.
+it was. With nothing typed, the tab you were in before this one is
+highlighted, so ⌘P then Return goes back to it; otherwise the first result is,
+so Return goes straight to it. ↑ and ↓ move, and Escape closes the search.
+Choosing a tab in a hibernated workspace reopens it.
+
+Once something is typed, folders zoxide knows follow the tabs (Return opens a
+new tab there), then the menu bar's commands. Session, Calendar, and Settings
+sit beneath a line at the bottom, in view however far the list scrolls. ⇧⌘P
+searches the commands alone.
 
 ## The session page
 
@@ -156,8 +174,7 @@ reattaches its tabs, in order, with the same tab selected.
 The one exception is a lone shell: with a single tab across every workspace,
 hibernated ones included, and no agent running in it, quitting ends it and
 cleans up, and the next launch starts with one new workspace. To end a
-session yourself, close its tab: right-click it and choose Close Tab…, or
-`exit` its last pane.
+session yourself, close its tab with ⌘W, or `exit` its last pane.
 
 After a reboot a hibernated session is no longer running, but zellij saved it:
 reattaching brings back its layout, with each command pane waiting for Enter to

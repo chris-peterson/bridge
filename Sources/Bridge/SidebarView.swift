@@ -26,7 +26,7 @@ final class SidebarView: NSView {
     /// Pins or unpins the sidebar, at the top right of the tabs (SIDEBAR-07).
     private let pinButton = HoverButton()
     /// The pin's key, shown beside it while ⌘ is held, as the tabs show theirs (SIDEBAR-10).
-    private let pinHint = NSTextField(labelWithString: "/")
+    private let pinHint = NSTextField(labelWithString: "⌘/")
     private let newTabRow = NewTabRow()
     private let nameField = NSTextField(labelWithString: "")
     private(set) var cards: [TabCardView] = []
@@ -125,7 +125,8 @@ final class SidebarView: NSView {
                                  width: pinSize.width, height: pinSize.height)
         let hintSize = (14 * TabCardView.textSize / 13).rounded()
         pinHint.font = .systemFont(ofSize: (TabCardView.textSize * 0.85).rounded(), weight: .regular)
-        pinHint.frame = NSRect(x: pinButton.frame.minX - 12, y: (nameStart.y - hintSize / 2).rounded(), width: 12, height: hintSize)
+        let hintWidth = ceil(pinHint.intrinsicContentSize.width)
+        pinHint.frame = NSRect(x: pinButton.frame.minX - hintWidth, y: (nameStart.y - hintSize / 2).rounded(), width: hintWidth, height: hintSize)
         let nameEnd = pinHint.isHidden ? pinButton.frame.minX : pinHint.frame.minX
         nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: max(0, nameEnd - nameStart.x - 6), height: 16)
 

@@ -170,8 +170,9 @@ When the user opens a new tab, the system shall add it after the last tab, selec
 it, and start it in the selected tab's focused pane's directory.
 
 #### `TAB-03`
-When the user closes a tab, the system shall ask to confirm, then end its
-session.
+When the user closes a tab (⌘W, or Close Tab in the Tab menu), the system shall
+end its session, asking to confirm first only while an agent runs in it, and
+keep zellij's resurrection data so ⇧⌘T can reopen it (SHORTCUT-03).
 
 #### `TAB-04`
 When the user names a tab or gives it a subtitle on its session page
@@ -243,7 +244,9 @@ sidebar is pinned, hidden, or slid in over the terminal on a hover, and leave a
 hidden sidebar hidden.
 
 #### `SIDEBAR-05`
-While ⌘ is held, the system shall show each tab's shortcut on its row.
+While ⌘ is held, the system shall show each tab's shortcut on its row: `⌘1`
+through `⌘8` on the first eight, `⌘9` on the last, and none on the tabs between,
+which search reaches (SHORTCUT-01).
 
 #### `SIDEBAR-06`
 The system shall show a new tab row just below the last tab, following it as tabs
@@ -269,7 +272,7 @@ corner, the system shall show the traffic lights, and hide them again once it
 leaves.
 
 #### `SIDEBAR-10`
-While ⌘ is held and the sidebar shows, the system shall show `/` beside the pin
+While ⌘ is held and the sidebar shows, the system shall show `⌘/` beside the pin
 button, the key that with ⌘ pins or unpins it (SHORTCUT-05); while ⌘ is held and
 the sidebar is hidden, it shall show the pin's symbol and `⌘/` at the terminal
 card's top left, where the sidebar comes in.
@@ -278,19 +281,21 @@ card's top left, where the sidebar comes in.
 Keyboard shortcuts
 
 #### `SHORTCUT-01`
-When the user presses ⌘1 through ⌘9, the system shall select tabs 1 through 9;
-⇧⌘1 through ⇧⌘9 shall select tabs 10 through 18. Digits shall be matched by key
-code, so they work on layouts where Shift+1 types another character.
+When the user presses ⌘1 through ⌘8, the system shall select tabs 1 through 8;
+⌘9 shall select the last tab, as in a browser. Digits shall be matched by key
+code, so they work on any keyboard layout.
 
 #### `SHORTCUT-02`
-When the user presses ⌘↑ or ⌘↓, the system shall select the previous or next tab,
-wrapping at either end.
+When the user presses ⌘↑ or ⌘↓, ⇧⌘[ or ⇧⌘], or ⌃⇧Tab or ⌃Tab, the system shall
+select the previous or next tab, wrapping at either end.
 
 #### `SHORTCUT-03`
 When the user presses ⌘T, the system shall open a new tab. When the user presses
-⌘W, the system shall do nothing, neither closing the tab nor passing the key to
-it, so a tab ends only when its session does (TAB-08) or from Close Tab… in its
-menu (TAB-03).
+⌘W, the system shall close the selected tab (TAB-03). When the user presses ⇧⌘T,
+the system shall reopen the last tab ⌘W closed in that workspace, at the end,
+its session resurrected with its panes in their folders, up to ten back, and
+beep when there's none; the sessions of closed tabs shall be deleted when their
+workspace closes or the system quits.
 
 #### `SHORTCUT-04`
 When the user presses ⌘D or ⇧⌘D, the system shall split the focused pane right
@@ -304,9 +309,11 @@ When the user presses ⌘N, the system shall open a new workspace. ⇧⌘W shall
 left to the selected tab (SHORTCUT-09).
 
 #### `SHORTCUT-07`
-When the user presses ⌘I, ⌘J, or ⌘,, the system shall show the session, calendar,
-or settings page in the side panel, or close the panel when that page is already
-showing. ⌘. shall be left to the selected tab (SHORTCUT-09).
+When the user presses ⌘I or ⌘J, the system shall show the session or calendar
+page in the side panel, or close the panel when that page is already showing;
+⌘, shall show or put away settings (SETTINGS-04). Escape in the panel, with
+nothing in it open to fold or go back from, shall close it and return the
+keyboard to the terminal. ⌘. shall be left to the selected tab (SHORTCUT-09).
 
 #### `SHORTCUT-08`
 When the user presses ⌘Q, the system shall quit as HIBERNATE-01 says.
@@ -323,11 +330,23 @@ each launch at its sizes.
 
 #### `SHORTCUT-11`
 When the user presses ⌘P or F1, the system shall open search (SEARCH-01), or
-close it when it's open.
+close it when it's open; ⇧⌘P shall open it on menu commands alone (SEARCH-14).
 
 #### `SHORTCUT-12`
 When the user presses ⌘] or ⌘[, the system shall move the selected tab's focus to
-its next or previous pane, wrapping around.
+its next or previous pane, wrapping around; ⌥⌘ and an arrow shall move it to the
+pane in that direction.
+
+#### `SHORTCUT-13`
+When the user presses ⌘K, the system shall clear the focused pane and its
+scrollback, then send it Ctrl+L so its program draws itself again. When the user presses ⌘F, the system shall open the focused pane's
+scrollback in the user's editor (zellij's `edit-scrollback`) to search there,
+since zellij's own search draws its field in the bars Bridge hides (ZELLIJ-04).
+
+#### `SHORTCUT-14`
+When the user presses F2, the system shall rename the selected tab, opening its
+session page with the name field ready (TAB-04); ⇧F2 shall rename the
+workspace.
 
 ### `HIBERNATE`
 Quit, close, and restore
@@ -400,9 +419,10 @@ shall move the highlight, which starts on the first result, and Escape or a
 click outside the search shall close it and return the keyboard to the terminal.
 
 #### `SEARCH-05`
-When the user types in search, the system shall list, after the tabs and
-directories, the side panel's pages (session, calendar, and settings) whose name or terms hold
-every word typed, each with its symbol, a line on what it shows, and its shortcut;
+When the user types in search, the system shall list beneath the other results,
+set apart by a line and in view however far the list above scrolls, the side
+panel's pages (session, calendar, and settings) whose name or terms hold every
+word typed, each with its symbol, a line on what it shows, and its shortcut;
 Return or a click on one shall show that page (SHORTCUT-07).
 
 #### `SEARCH-06`
@@ -431,10 +451,19 @@ If zoxide isn't on the user's PATH, then once something is typed, search shall
 say so beneath its results and list no directories.
 
 #### `SEARCH-11`
-When the user types in search, the system shall list last every enabled item in
-Bridge's menu bar whose title or menu holds every word typed, each with its menu
+When the user types in search, the system shall list after the directories every
+enabled item in Bridge's menu bar whose title or menu holds every word typed, each with its menu
 and its shortcut, leaving out the items search itself lists as pages
 (SEARCH-05) and its own.
+
+#### `SEARCH-13`
+While nothing is typed, the system shall highlight the tab selected before the
+one showing in the front workspace, so ⌘P then Return goes back to it.
+
+#### `SEARCH-14`
+When the user opens search with ⇧⌘P, the system shall list only the menu items
+SEARCH-11 lists, every one while nothing is typed, and no tabs, directories, or
+pages.
 
 #### `SEARCH-12`
 When the user presses Return or clicks a menu item, the system shall close search
@@ -506,7 +535,7 @@ double-clicks that edge, the system shall return the panel to fitting each page
 The system shall put a pin button at the side panel's top right, filled and lit
 as the sidebar's is while pinned (SIDEBAR-07), that closes the panel; while ⌘ is
 held, the system shall show beside it the key that with ⌘ toggles the page
-showing (`I`, `J`, or `,`, SHORTCUT-07), as SIDEBAR-10 does for the sidebar.
+showing (`⌘I`, `⌘J`, or `⌘,`, SHORTCUT-07), as SIDEBAR-10 does for the sidebar.
 
 ### `CALENDAR`
 The calendar page
@@ -630,7 +659,9 @@ If `config.kdl` doesn't read cleanly, then the system shall keep the settings it
 had and show the error, with its line, on the settings page.
 
 #### `SETTINGS-04`
-The system shall show a settings page in the side panel listing each setting
+The system shall show settings in a card over the terminal, centered where
+search opens, with the terminal in view around it so a change shows as it's
+made, its filter taking the keyboard, closed by ⌘,, Escape, or its ×, listing each setting
 with a control that changes it (the list of fonts SETTINGS-11 offers, a
 stepper for the font size, a slider for the interface scale that stops at each
 tenth, a switch for ligatures while SETTINGS-10 shows it, a switch for the
@@ -721,6 +752,15 @@ the variables that describe the shell that answered, and with the tab's
 #### `ZELLIJ-06`
 If no zellij is found, then the system shall say so in the window, naming
 `just zellij` and `BRIDGE_ZELLIJ`.
+
+#### `ZELLIJ-07`
+The system shall start each new tab's session locked, so every key reaches the
+program in the pane and Ctrl+G unlocks zellij's own keys: at launch it shall
+write a keys preset to its state folder from zellij's default preset (`zellij
+setup --dump-keybinds default`), with each way back to Normal mode pointed at
+Locked, except Ctrl+G in Locked, and attach new sessions with `--default-mode
+locked --keybinds-preset <that file>`. If zellij can't dump its default preset,
+tabs shall start as the user's zellij config says.
 
 ### `BEACON`
 beacon on tabs
@@ -911,6 +951,7 @@ they're installed.
 
 #### `BUILD-08`
 The system shall show macOS's About panel from the app menu's About item, with
-the version, credits for zellij, SwiftTerm, and beacon, and a line naming its
+the version, an Acknowledgements section crediting zellij, SwiftTerm, zoxide,
+and beacon, each with what it does for Bridge, and a line naming its
 author, Chris Peterson, each name a link to its project's page, the author's to
 https://github.com/chris-peterson.

@@ -76,7 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         DispatchQueue.global(qos: .userInitiated).async {
             let env = LoginEnvironment.capture()
-            let zellij = Paths.zellijBinary(environment: env).map { Zellij(binary: $0, environment: env) }
+            var zellij = Paths.zellijBinary(environment: env).map { Zellij(binary: $0, environment: env) }
+            if let found = zellij { zellij?.keys = ZellijKeys.install(found) }
             let zoxide = Zoxide(environment: env)
             DispatchQueue.main.async { self.zoxide = zoxide }
             let live = zellij?.listSessions() ?? []
@@ -118,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// workspaces', then the hibernated ones' (SEARCH-01); once something is typed, zoxide's
     /// directories (SEARCH-06), the side panel's pages (SEARCH-05), and the menu bar's items
     /// (SEARCH-11) after them. ⌘P again closes it.
-    func searchTabs(from controller: WorkspaceWindowController) {
+    func searchTabs(from controller: WorkspaceWindowController, commandsOnly: Bool = false) {
         if controller.searchOpen { controller.closeSearch(); return }
         if eventsToken == nil {
             eventsToken = EventLog.shared.observe { [weak self] list in
@@ -132,7 +133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             candidates: searchCandidates(front: controller),
             events: recentEvents,
             commands: commands,
-            zoxide: zoxide
+            zoxide: zoxide,
+            commandsOnly: commandsOnly
         ) { [weak self, weak controller] hit, opening in
             guard let self, let controller else { return }
             self.open(hit, opening, from: controller)
@@ -254,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch action {
             case .newWorkspace: self?.newWorkspace()
             case .searchTabs: self?.searchTabs(from: controller)
+            case .searchCommands: self?.searchTabs(from: controller, commandsOnly: true)
             case .fontBigger: self?.adjustFont(by: 1)
             case .fontSmaller: self?.adjustFont(by: -1)
             case .fontReset: self?.adjustFont(by: nil)
@@ -624,13 +627,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Menus
 
-    /// The About panel's credits: what Bridge is built on, then who made it, each a link (BUILD-08).
+    /// The About panel's credits: an Acknowledgements section naming what Bridge is built on and
+    /// what each does for it, then who made it, each name a link (BUILD-08).
     private static let credits: [[(text: String, url: String?)]] = [
-        [
-            ("Terminal sessions by ", nil), ("zellij", "https://github.com/zellij-org/zellij"),
-            (", drawn by ", nil), ("SwiftTerm", "https://github.com/migueldeicaza/SwiftTerm"),
-            ("; tab status by ", nil), ("beacon", "https://github.com/chris-peterson/beacon"), (".", nil),
-        ],
+        [("Acknowledgements", nil)],
+        [("zellij", "https://github.com/zellij-org/zellij"), (": terminal sessions", nil)],
+        [("SwiftTerm", "https://github.com/migueldeicaza/SwiftTerm"), (": the terminal's drawing", nil)],
+        [("zoxide", "https://github.com/ajeetdsouza/zoxide"), (": directories in search", nil)],
+        [("beacon", "https://github.com/chris-peterson/beacon"), (": tab status", nil)],
+        [("", nil)],
         [("By ", nil), ("Chris Peterson", "https://github.com/chris-peterson")],
     ]
 
@@ -650,6 +655,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if index > 0 { text.append(NSAttributedString(string: "\n", attributes: base)) }
             for part in line {
                 var attributes = base
+                if index == 0 {
+                    attributes[.font] = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+                    attributes[.foregroundColor] = NSColor.labelColor
+                }
                 if let url = part.url.flatMap(URL.init(string:)) {
                     attributes[.link] = url
                     attributes[.toolTip] = url.absoluteString
@@ -743,15 +752,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         if menu === workspaceMenu {
             menu.addItem(ActionMenuItem(title: "New Workspace", keyEquivalent: "n") { [weak self] in self?.newWorkspace() })
-            menu.addItem(ActionMenuItem(title: "Rename Workspace…") { [weak self] in self?.current?.renameWorkspace() })
+            let rename = ActionMenuItem(title: "Rename Workspace…", keyEquivalent: String(Character(UnicodeScalar(NSF2FunctionKey)!))) { [weak self] in
+                self?.current?.renameWorkspace()
+            }
+            rename.keyEquivalentModifierMask = [.shift]
+            menu.addItem(rename)
             menu.addItem(.separator())
             addWorkspaceItems(to: menu)
             return
         }
         guard menu === tabMenu, let controller = current else { return }
+        let f2 = String(Character(UnicodeScalar(NSF2FunctionKey)!))
         menu.addItem(ActionMenuItem(title: "New Tab", keyEquivalent: "t") { controller.newTab() })
-        menu.addItem(ActionMenuItem(title: "Close Tab…") { controller.confirmClose() })
-        menu.addItem(ActionMenuItem(title: "Rename Tab…") { controller.rename() })
+        menu.addItem(ActionMenuItem(title: "Close Tab", keyEquivalent: "w") { controller.closeTab() })
+        let reopen = ActionMenuItem(title: "Reopen Closed Tab", keyEquivalent: "t") { controller.reopenTab() }
+        reopen.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(reopen)
+        let renameTab = ActionMenuItem(title: "Rename Tab", keyEquivalent: f2) { controller.rename() }
+        renameTab.keyEquivalentModifierMask = []
+        menu.addItem(renameTab)
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem(title: "Clear", keyEquivalent: "k") { controller.clearScrollback() })
+        menu.addItem(ActionMenuItem(title: "Find in Scrollback", keyEquivalent: "f") { controller.findInScrollback() })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(title: "Split Right", keyEquivalent: "d") { controller.split(.right) })
         let splitDown = ActionMenuItem(title: "Split Down", keyEquivalent: "d") { controller.split(.down) }
@@ -759,6 +781,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(splitDown)
         menu.addItem(ActionMenuItem(title: "Previous Pane", keyEquivalent: "[") { controller.focusPane(next: false) })
         menu.addItem(ActionMenuItem(title: "Next Pane", keyEquivalent: "]") { controller.focusPane(next: true) })
+        let arrows: [(String, Zellij.Direction, Int)] = [
+            ("Pane Above", .up, NSUpArrowFunctionKey), ("Pane Below", .down, NSDownArrowFunctionKey),
+            ("Pane Left", .left, NSLeftArrowFunctionKey), ("Pane Right", .right, NSRightArrowFunctionKey),
+        ]
+        for (title, direction, key) in arrows {
+            let item = ActionMenuItem(title: title, keyEquivalent: String(Character(UnicodeScalar(key)!))) { controller.moveFocus(direction) }
+            item.keyEquivalentModifierMask = [.command, .option]
+            menu.addItem(item)
+        }
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(title: "Previous Tab", keyEquivalent: String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))) {
             controller.perform(.previous)
@@ -767,11 +798,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             controller.perform(.next)
         })
         menu.addItem(.separator())
+        let count = controller.store.tabs.count
         for (index, tab) in controller.store.tabs.enumerated() {
             let item = ActionMenuItem(title: label(for: tab)) { controller.perform(.select(index)) }
-            if index < Shortcuts.reachableTabs {
-                item.keyEquivalent = "\((index % 9) + 1)"
-                item.keyEquivalentModifierMask = index < 9 ? [.command] : [.command, .shift]
+            if let hint = Shortcuts.hint(forIndex: index, count: count) {
+                item.keyEquivalent = String(hint.dropFirst())
+                item.keyEquivalentModifierMask = [.command]
             }
             item.state = index == controller.store.selectedIndex ? .on : .off
             menu.addItem(item)

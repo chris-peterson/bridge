@@ -94,7 +94,7 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         state = .running
         terminal.startProcess(
             executable: zellij.binary,
-            args: Zellij.attachArguments(session: sessionName),
+            args: Zellij.attachArguments(session: sessionName, keys: zellij.keys),
             environment: zellij.clientEnvironment(tabID: id),
             execName: "zellij",
             currentDirectory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path

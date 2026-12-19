@@ -103,19 +103,22 @@ by an environment variable. Workspaces give the same separation with one Dock
 icon, one badge, and one place to quit from, and a workspace can be closed and
 reopened without its sessions stopping.
 
-## ⌘W closes nothing
+## ⌘W closes a tab, and ⇧⌘T brings it back
 
-**Decided:** ⌘W is claimed and does nothing. A tab ends when its session does
-(`exit` in its last pane) or from Close Tab… in its menu.
+**Decided:** ⌘W closes the selected tab, asking first only while an agent runs
+in it. The session ends with `kill-session`, which keeps zellij's resurrection
+data, and ⇧⌘T reopens it with its panes in their folders, up to ten back per
+workspace. The closed sessions are deleted when their workspace closes or Bridge
+quits.
 
-A tab is a running session, often an agent mid-task, not a document. ⌘W is
-pressed out of habit from browsers and editors, and even behind a confirmation
-it puts ending a session one keystroke and a Return away. Ending a session with
-`exit` is deliberate and already closes the tab. ⌘W is claimed rather than
-passed to the terminal, so it can't type a stray `w` into zellij either.
+⌘W used to do nothing, since a tab is a running session and ⌘W is pressed out of
+habit. A dead ⌘W turned out to be the most jarring key in the app, and the
+habit is the browser's: close freely, because ⇧⌘T undoes it. Resurrection makes
+that undo real for a shell; an agent's process doesn't come back, which is why
+closing a tab running one still asks.
 
-**Reopen when** tabs hold something cheap to lose, or a confirmation proves
-enough on its own.
+**Reopen when** closed tabs are wanted across a relaunch, which would mean
+keeping them in `state.kdl`.
 
 ## Font size from the keyboard is for now
 
@@ -233,8 +236,8 @@ beside the palette.
 ## Search finds directories through zoxide, and everything else Bridge offers
 
 **Decided:** ⌘P searches more than tabs. Once something is typed, it lists
-zoxide's directories after the tabs, then the side panel's pages, then the menu
-bar's items. Return on a directory opens a new tab there; ⌘T and ⌘N on any
+zoxide's directories after the tabs, then the menu bar's items, with the side
+panel's pages pinned beneath a line at the bottom. Return on a directory opens a new tab there; ⌘T and ⌘N on any
 result with a directory open a new tab or workspace in it. Bridge asks zoxide on
 each keystroke (`zoxide query --list`), runs `zoxide add` when it opens one, and
 keeps no list of directories of its own.
@@ -249,8 +252,12 @@ zoxide already held almost every directory they knew, and merging them would
 have meant one matcher and one ranking of Bridge's own, competing with a tool
 the user already trusts. One palette for everything follows the search-first
 tenet: a directory open in a listed tab shows as that tab, so Return goes to it
-rather than opening a duplicate, and pages and menu items come last, for
-completeness. The menu bar is read as search opens, so a new menu item is
+rather than opening a duplicate, and menu items come last among the scrolling
+results, for completeness. Pages are pinned below them because they're few and
+exact: listed after ten fuzzy directory matches, `set` left Settings below the
+fold and `cal` left Calendar there too, so the page that was asked for by name
+took scrolling to reach. Pinned, it's always in view, and ↑ from the first
+result reaches it. The menu bar is read as search opens, so a new menu item is
 searchable without a list to keep in step.
 
 **Reopen when** zoxide misses directories people want (a fresh clone never
@@ -554,3 +561,56 @@ contract (`contract_version_1`) rather than release.
 **Reopen when** zellij moves to a new IPC contract, since the PATH `zellij` and
 the bundled one could then stop talking. Anchor would then need to drive the
 server's own binary: the zellij process the pane descends from.
+
+## Bridge owns ⌘, the program in the tab owns Ctrl
+
+**Decided:** every tab's zellij session starts locked, from a keys preset Bridge
+writes at launch from zellij's own default: each mode returns to Locked rather
+than Normal, and Ctrl+G is the way in. Bridge's ⌘ keys cover what zellij's modes
+were needed for day to day: new tabs, splits, moving between panes (⌘[ ⌘] and
+⌥⌘ arrows), clearing (⌘K), and the scrollback (⌘F).
+
+zellij's default keys catch Ctrl+P, Ctrl+T, Ctrl+N, Ctrl+S, Ctrl+O, Ctrl+H,
+Ctrl+B, Ctrl+G, and Ctrl+Q before the shell or Claude Code sees them, which
+fought the programs Bridge exists to run: the shell and Claude Code each bind
+several of them. The unlock-first preset was weighed and passed over: it
+keeps Alt bindings live while locked, and with Option sent as Meta those take
+Alt+F and Alt+P from the shell and Claude Code. Dumping the default preset at
+launch keeps the preset in step with the bundled zellij rather than a copy that
+drifts.
+
+⌘F opens the scrollback in the user's editor (`edit-scrollback`) rather than
+zellij's search mode, whose field is drawn in the bars Bridge hides.
+
+**Reopen when** zellij's keys are wanted without Ctrl+G often enough to cost
+more than the collisions did, or zellij's search can draw without its bars.
+
+## The ⌘ keys follow the Mac's
+
+**Decided:** ⌘9 is the last tab and ⇧⌘1–9 are gone; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab move
+between tabs beside ⌘↑ ⌘↓; F2 renames the tab and ⇧F2 the workspace; ⇧⌘P opens
+search on menu commands alone; and ⌘P with nothing typed highlights the tab you
+were in before, so ⌘P Return goes back.
+
+Past eight tabs, search is faster than a two-modifier chord, and a key that
+shifted which tabs the digits reach would be state to keep in mind. The other
+keys are what browsers, Terminal, iTerm2, Finder, and VS Code already taught.
+Moving tabs from the keyboard was left out: dragging covers it and it hasn't
+been wanted.
+
+**Reopen when** someone keeps more than eight tabs and reaches for the ones past
+eight often.
+
+## Settings is a card, not a panel page
+
+**Decided:** ⌘, shows settings in a card over the terminal, like search, rather
+than as a side panel page. Escape, ⌘,, or its × puts it away.
+
+Settings is visited, not kept open beside the work the way the session page and
+calendar are. A modal sheet or a flip to the window's back would hide the
+terminal, and font, size, and ligature changes are judged by watching it change;
+the card leaves it in view around the edges, where a prompt's text sits. The card
+isn't movable: a drag before every adjustment costs more than the few columns
+it covers.
+
+**Reopen when** a setting's effect shows where the card sits.
