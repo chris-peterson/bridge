@@ -122,6 +122,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private(set) var sidebarWidth: CGFloat = 248
     private var revealed = false
     private var commandHeld = false
+    /// The tab number typed so far with ⌘, while it waits for another digit (SHORTCUT-01).
+    private var typedNumber: Int?
+    private var numberTimer: Timer?
     private var revealTimer: Timer?
     private var hideTimer: Timer?
     private var keyMonitor: Any?
@@ -539,7 +542,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                 subtitle: tab.subtitle,
                 color: tab.beacon?.primary.color,
                 selected: index == selected,
-                hint: Shortcuts.hint(forIndex: index, count: store.tabs.count),
+                hint: Shortcuts.hint(forIndex: index),
                 commandHeld: commandHeld,
                 extraSessions: max(0, (tab.beacon?.sessionCount ?? 1) - 1)
             ))
@@ -591,12 +594,26 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             paneCursor = (paneCursor + 1) % others.count
             targets.append(others[paneCursor])
         }
+        probe(targets, with: zellij)
+    }
+
+    /// Asks zellij about every tab's focused pane now, the selected one first, calling
+    /// `updated` after each answer: search reads directories as it opens, and a tab whose
+    /// directory changed since the last tick would otherwise be missed (SEARCH-06).
+    func refreshPanes(updated: @escaping @MainActor () -> Void) {
+        guard let zellij else { return }
+        let others = store.tabs.filter { $0 !== store.selected }
+        probe((store.selected.map { [$0] } ?? []) + others, with: zellij, updated: updated)
+    }
+
+    private func probe(_ targets: [TabSession], with zellij: Zellij, updated: (@MainActor () -> Void)? = nil) {
         for tab in targets where tab.state != .ended {
             let session = tab.sessionName
             paneQueue.async {
                 let info = zellij.focusedPane(session: session)
                 DispatchQueue.main.async {
                     if let info { tab.pane = info }
+                    updated?()
                 }
             }
         }
@@ -988,7 +1005,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private func peek() {
         guard let tab = store.selected else { return }
         let index = store.selectedIndex
-        jumpWidth = jumpOverlay.show(tab.title, key: Shortcuts.hint(forIndex: index, count: store.tabs.count))
+        jumpWidth = jumpOverlay.show(tab.title, key: Shortcuts.hint(forIndex: index))
         jumpOverlay.frame = jumpFrame(width: jumpWidth)
         jumpShown += 1
         let shown = jumpShown
@@ -1017,6 +1034,29 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: Keyboard
 
+    /// Types a digit of a tab's number: selects at once, or waits `TabNumber.wait` for the
+    /// next digit when the number so far begins a longer one (SHORTCUT-01).
+    func typeNumber(_ digit: Int) {
+        numberTimer?.invalidate()
+        numberTimer = nil
+        let (numbers, typed) = TabNumber.type(digit, after: typedNumber, count: store.tabs.count)
+        typedNumber = typed
+        for number in numbers { perform(.select(number - 1)) }
+        guard typed != nil else { return }
+        numberTimer = Timer.scheduledTimer(withTimeInterval: TabNumber.wait, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finishNumber() }
+        }
+    }
+
+    /// Selects the tab number waiting for another digit, if one is.
+    private func finishNumber() {
+        numberTimer?.invalidate()
+        numberTimer = nil
+        guard let typed = typedNumber else { return }
+        typedNumber = nil
+        perform(.select(typed - 1))
+    }
+
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
             // Local monitors run on the main thread, inside the app's event dispatch.
@@ -1039,7 +1079,19 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                 updateCalendarCorner()
                 panel?.setCommandHeld(held)
             }
+            // Letting go of ⌘ ends a tab number without waiting out the rest.
+            if !held { finishNumber() }
             return false
+        }
+        // A tab number waiting for its next digit takes ⌘0 too, which is otherwise the font's;
+        // any other key ends the number first.
+        if typedNumber != nil {
+            if event.modifierFlags.intersection([.command, .shift, .option, .control]) == [.command],
+               let digit = Shortcuts.digit(keyCode: event.keyCode) {
+                typeNumber(digit)
+                return true
+            }
+            finishNumber()
         }
         if !searchOpen, let tab = store.selected, tab.state == .detached, event.keyCode == 36 || event.keyCode == 76,
            event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
@@ -1064,10 +1116,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             guard store.tabs.indices.contains(index) else { NSSound.beep(); return }
             store.select(index)
             peek()
-        case .last:
-            guard !store.isEmpty else { return }
-            store.select(store.tabs.count - 1)
-            peek()
+        case .number(let digit):
+            typeNumber(digit)
         case .next:
             store.selectNext()
             peek()
@@ -1431,6 +1481,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func updateSearch(events: [BridgeEvent]) {
         guard searchOpen else { return }
         search?.updateEvents(events)
+    }
+
+    /// The tabs as they now stand, their directories read again, keeping what's typed.
+    func updateSearch(candidates: [TabSearchCandidate]) {
+        guard searchOpen else { return }
+        search?.updateCandidates(candidates)
     }
 
     func closeSearch() {

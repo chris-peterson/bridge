@@ -139,6 +139,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self, let controller else { return }
             self.open(hit, opening, from: controller)
         }
+        // Directories are polled every few seconds, so one just changed with `cd` or `z` would
+        // be missed: read them all again now, and search again as each answers (SEARCH-06).
+        guard !commandsOnly else { return }
+        for window in windows {
+            window.refreshPanes { [weak self, weak controller] in
+                guard let self, let controller, controller.searchOpen else { return }
+                controller.updateSearch(candidates: self.searchCandidates(front: controller))
+            }
+        }
     }
 
     /// What choosing a search result does: Return goes to a tab, opens a new tab in a
@@ -149,7 +158,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if case .directory(let path) = hit { zoxide?.add(path) }
         switch (hit, opening) {
         case (.tab(let result), .go): go(to: result)
-        case (.directory(let path), .go): controller.newTab(in: path)
+        // A tab already there, its directory learned after the results were drawn, is gone
+        // to rather than opened a second time (SEARCH-07).
+        case (.directory(let path), .go):
+            if let tab = searchCandidates(front: controller).first(where: { !$0.hibernated && $0.folder.map(TabSearch.normalized) == TabSearch.normalized(path) }) {
+                go(to: TabSearchResult(candidate: tab, event: nil))
+            } else {
+                controller.newTab(in: path)
+            }
         case (.page(let page), .go): controller.showPanel(page)
         // After search has handed the keyboard back, so the item acts on the tab.
         case (.command(let command), .go): DispatchQueue.main.async { command.run() }
@@ -798,11 +814,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             controller.perform(.next)
         })
         menu.addItem(.separator())
-        let count = controller.store.tabs.count
         for (index, tab) in controller.store.tabs.enumerated() {
             let item = ActionMenuItem(title: label(for: tab)) { controller.perform(.select(index)) }
-            if let hint = Shortcuts.hint(forIndex: index, count: count) {
-                item.keyEquivalent = String(hint.dropFirst())
+            // A menu item takes one key, so the two-digit numbers are left to the keyboard.
+            if index < 9 {
+                item.keyEquivalent = String(index + 1)
                 item.keyEquivalentModifierMask = [.command]
             }
             item.state = index == controller.store.selectedIndex ? .on : .off

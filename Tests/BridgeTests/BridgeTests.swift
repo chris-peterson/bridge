@@ -3,10 +3,13 @@ import XCTest
 @testable import Bridge
 
 final class ShortcutTests: XCTestCase {
-    func testCommandDigitsSelectTheFirstEightAndNineTheLast() {
-        XCTAssertEqual(Shortcuts.action(keyCode: 18, modifiers: [.command]), .select(0))
-        XCTAssertEqual(Shortcuts.action(keyCode: 28, modifiers: [.command]), .select(7))
-        XCTAssertEqual(Shortcuts.action(keyCode: 25, modifiers: [.command]), .last)
+    func testCommandDigitsTypeATabNumber() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 18, modifiers: [.command]), .number(1))
+        XCTAssertEqual(Shortcuts.action(keyCode: 28, modifiers: [.command]), .number(8))
+        XCTAssertEqual(Shortcuts.action(keyCode: 25, modifiers: [.command]), .number(9))
+        // ⌘0 stays the font's; a waiting tab number takes it as a digit.
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.key0, modifiers: [.command]), .fontReset)
+        XCTAssertEqual(Shortcuts.digit(keyCode: Shortcuts.key0), 0)
         // ⇧⌘ digits are Bridge's no longer.
         XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.command, .shift]))
     }
@@ -86,13 +89,35 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Shortcuts.action(keyCode: 34, modifiers: [.command]), .toggleSession)
     }
 
-    func testHintsNumberEightAndPutNineOnTheLast() {
-        XCTAssertEqual(Shortcuts.hint(forIndex: 0, count: 3), "⌘1")
-        XCTAssertEqual(Shortcuts.hint(forIndex: 2, count: 3), "⌘9")
-        XCTAssertEqual(Shortcuts.hint(forIndex: 7, count: 12), "⌘8")
-        XCTAssertNil(Shortcuts.hint(forIndex: 8, count: 12))
-        XCTAssertEqual(Shortcuts.hint(forIndex: 11, count: 12), "⌘9")
-        XCTAssertEqual(Shortcuts.hint(forIndex: 0, count: 1), "⌘9")
+    func testHintsAreTheTabsNumbers() {
+        XCTAssertEqual(Shortcuts.hint(forIndex: 0), "⌘1")
+        XCTAssertEqual(Shortcuts.hint(forIndex: 8), "⌘9")
+        XCTAssertEqual(Shortcuts.hint(forIndex: 11), "⌘12")
+    }
+
+    func testDigitsSelectAtOnceUpToNineTabs() {
+        XCTAssertEqual(TabNumber.type(1, after: nil, count: 2).select, [1])
+        XCTAssertEqual(TabNumber.type(9, after: nil, count: 9).select, [9])
+        XCTAssertNil(TabNumber.type(1, after: nil, count: 9).typed)
+    }
+
+    func testPastNineADigitThatBeginsATabNumberWaits() {
+        // Twelve tabs: 1 begins 10–12, so it waits; 2 begins none, so it selects.
+        XCTAssertEqual(TabNumber.type(1, after: nil, count: 12).select, [])
+        XCTAssertEqual(TabNumber.type(1, after: nil, count: 12).typed, 1)
+        XCTAssertEqual(TabNumber.type(2, after: nil, count: 12).select, [2])
+        XCTAssertEqual(TabNumber.type(0, after: 1, count: 12).select, [10])
+        XCTAssertEqual(TabNumber.type(2, after: 1, count: 12).select, [12])
+        XCTAssertNil(TabNumber.type(2, after: 1, count: 12).typed)
+    }
+
+    func testADigitNoTabNumberContinuesStartsAfresh() {
+        // ⌘1 ⌘5 with twelve tabs: no tab 15, so tab 1, then tab 5.
+        XCTAssertEqual(TabNumber.type(5, after: 1, count: 12).select, [1, 5])
+        // ⌘1 ⌘1 with twenty-five tabs: 11, which waits no further.
+        XCTAssertEqual(TabNumber.type(1, after: 1, count: 25).select, [11])
+        // ⌘1 ⌘2 with 120 tabs: 12 begins 120, so it waits again.
+        XCTAssertEqual(TabNumber.type(2, after: 1, count: 120).typed, 12)
     }
 }
 

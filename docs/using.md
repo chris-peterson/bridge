@@ -57,8 +57,8 @@ Full Screen** button drops in below the menu bar.
 
 | Keys | Does |
 |:---|:---|
-| ⌘1 … ⌘8 | Tabs 1–8 |
-| ⌘9 | The last tab |
+| ⌘1 … ⌘9 | Tabs 1–9 |
+| ⌘1 ⌘0, ⌘1 ⌘2, … | Tabs past nine: the second digit within half a second, ⌘ held |
 | ⌘↑ / ⌘↓, ⇧⌘[ / ⇧⌘], ⌃⇧Tab / ⌃Tab | Previous / next tab, wrapping at the ends |
 | ⌘T | New tab, at the end, in the current tab's folder |
 | ⌘W | Close the tab |

@@ -244,9 +244,8 @@ sidebar is pinned, hidden, or slid in over the terminal on a hover, and leave a
 hidden sidebar hidden.
 
 #### `SIDEBAR-05`
-While ⌘ is held, the system shall show each tab's shortcut on its row: `⌘1`
-through `⌘8` on the first eight, `⌘9` on the last, and none on the tabs between,
-which search reaches (SHORTCUT-01).
+While ⌘ is held, the system shall show each tab's shortcut on its row: `⌘` and
+the tab's number, two digits past nine (SHORTCUT-01).
 
 #### `SIDEBAR-06`
 The system shall show a new tab row just below the last tab, following it as tabs
@@ -281,9 +280,14 @@ card's top left, where the sidebar comes in.
 Keyboard shortcuts
 
 #### `SHORTCUT-01`
-When the user presses ⌘1 through ⌘8, the system shall select tabs 1 through 8;
-⌘9 shall select the last tab, as in a browser. Digits shall be matched by key
-code, so they work on any keyboard layout.
+When the user types a tab's number with ⌘ held, the system shall select that tab.
+With nine tabs or fewer, each digit shall select at once. With more, a digit that
+begins a longer tab number (1 with ten tabs) shall wait half a second for the
+next digit, ⌘0 included, so ⌘1 ⌘0 selects tab 10; it shall select the number
+typed when the wait ends, ⌘ is let go, or another key is pressed. A digit that
+continues no tab's number shall leave the number typed as it stands and start a
+new one. Digits shall be matched by key code, so they work on any keyboard
+layout.
 
 #### `SHORTCUT-02`
 When the user presses ⌘↑ or ⌘↓, ⇧⌘[ or ⇧⌘], or ⌃⇧Tab or ⌃Tab, the system shall
@@ -429,11 +433,13 @@ Return or a click on one shall show that page (SHORTCUT-07).
 When the user types in search, the system shall list, after the tabs, up to ten
 of the directories `zoxide query --list` returns for the words typed, in
 zoxide's order, each with its name and its path abbreviated to `~`, leaving out
-any directory a listed tab's focused pane is in.
+any directory a listed tab's focused pane is in, each tab's directory read
+again as search opens rather than as last polled.
 
 #### `SEARCH-07`
 When the user presses Return or clicks a directory, the system shall open a new
-tab in it after the front workspace's last tab and select it.
+tab in it after the front workspace's last tab and select it, unless an open
+tab's focused pane is already in it, which it shall go to instead.
 
 #### `SEARCH-08`
 When the user presses ⌘T on a tab or directory result, the system shall open a

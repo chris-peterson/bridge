@@ -3,7 +3,7 @@ import AppKit
 /// Lets a script drive and photograph Bridge Dev, for checking layout without Screen Recording
 /// rights or Accessibility. Only Bridge Dev listens. Post the distributed notification
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
-/// front: snapshot, newTab, select:<n>, next, previous, togglePin, reveal, hide,
+/// front: snapshot, newTab, select:<n>, number:<digit> (⌘ and the digit), next, previous, togglePin, reveal, hide,
 /// command, idle, splitRight, splitDown, nextPane, previousPane, ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// settings, session, search (⌘P), search:<query>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
@@ -94,6 +94,9 @@ final class DebugHook: NSObject {
         default:
             if action.hasPrefix("select:"), let index = Int(action.dropFirst(7)) {
                 controller.perform(.select(index))
+            } else if action.hasPrefix("number:"), let digit = Int(action.dropFirst(7)) {
+                // As ⌘ and the digit would, waiting for another past nine tabs.
+                controller.typeNumber(digit)
             } else if action.hasPrefix("js:") {
                 controller.debugPanel(evaluate: String(action.dropFirst(3)))
             } else if action.hasPrefix("event:"), let index = Int(action.dropFirst(6)) {

@@ -2,9 +2,10 @@ import AppKit
 
 enum TabAction: Equatable {
     case select(Int)
+    /// ⌘ and a digit of a tab's number, which may wait for the next (SHORTCUT-01).
+    case number(Int)
     case next
     case previous
-    case last
     case newTab
     /// ⌘W closes the tab and ⇧⌘T reopens the last one closed (SHORTCUT-03).
     case closeTab
@@ -64,9 +65,9 @@ enum Shortcuts {
     static func action(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> TabAction? {
         let mods = modifiers.intersection([.command, .shift, .option, .control])
         if let digit = digitKeyCodes[keyCode] {
-            // ⌘9 is the last tab, as in a browser; past eight, search reaches the rest.
+            // Each tab is its own number; past nine, a second digit picks a two-digit one.
             guard mods == [.command] else { return nil }
-            return digit == 9 ? .last : .select(digit - 1)
+            return .number(digit)
         }
         switch (keyCode, mods) {
         // ⌘↑ ⌘↓ follow the sidebar's order; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab are what other Mac apps use.
@@ -105,11 +106,35 @@ enum Shortcuts {
         }
     }
 
-    /// The hint a tab at `index` of `count` shows: ⌘1–⌘8, and ⌘9 on the last; the tabs between
-    /// have none, since search reaches them.
-    static func hint(forIndex index: Int, count: Int) -> String? {
-        if index == count - 1 { return "⌘9" }
-        if index < 8 { return "⌘\(index + 1)" }
-        return nil
+    /// The digit a key types, 0 included: ⌘0 is a tab's second digit only while one waits.
+    static func digit(keyCode: UInt16) -> Int? {
+        keyCode == key0 ? 0 : digitKeyCodes[keyCode]
+    }
+
+    /// The hint the tab at `index` shows: its number, two digits past nine.
+    static func hint(forIndex index: Int) -> String {
+        "⌘\(index + 1)"
+    }
+}
+
+/// A tab's number typed with ⌘ a digit at a time (SHORTCUT-01). Up to nine tabs every digit
+/// selects at once. Past nine, a digit that begins a tab's longer number, as 1 does with ten
+/// tabs, waits `wait` for the next before selecting, so ⌘1 ⌘0 reaches tab 10.
+enum TabNumber {
+    static let wait: TimeInterval = 0.5
+
+    /// What typing `digit` after the number `typed` does with `count` tabs: the tab numbers to
+    /// select, in order, and the number left waiting for another digit.
+    static func type(_ digit: Int, after typed: Int?, count: Int) -> (select: [Int], typed: Int?) {
+        if let typed {
+            let number = typed * 10 + digit
+            if number <= count { return number * 10 <= count ? ([], number) : ([number], nil) }
+            // No tab has that number: what was typed stands alone, and this digit starts afresh.
+            let fresh = type(digit, after: nil, count: count)
+            return ([typed] + fresh.select, fresh.typed)
+        }
+        guard digit > 0 else { return ([], nil) }
+        if count > 9, digit * 10 <= count { return ([], digit) }
+        return ([digit], nil)
     }
 }

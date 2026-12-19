@@ -157,6 +157,14 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// The tabs again, with their directories read afresh as search opened (SEARCH-06),
+    /// searched again keeping what's typed.
+    func updateCandidates(_ candidates: [TabSearchCandidate]) {
+        guard candidates != self.candidates else { return }
+        self.candidates = candidates
+        update()
+    }
+
     /// Events that arrived while the search is open: searched again, keeping what's typed.
     func updateEvents(_ events: [BridgeEvent]) {
         guard events != self.events else { return }

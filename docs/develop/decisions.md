@@ -587,13 +587,20 @@ more than the collisions did, or zellij's search can draw without its bars.
 
 ## The ⌘ keys follow the Mac's
 
-**Decided:** ⌘9 is the last tab and ⇧⌘1–9 are gone; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab move
+**Decided:** ⌘ and a tab's number select it, two digits past nine (⌘1 ⌘0 for tab
+10), and ⇧⌘1–9 are gone; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab move
 between tabs beside ⌘↑ ⌘↓; F2 renames the tab and ⇧F2 the workspace; ⇧⌘P opens
 search on menu commands alone; and ⌘P with nothing typed highlights the tab you
 were in before, so ⌘P Return goes back.
 
-Past eight tabs, search is faster than a two-modifier chord, and a key that
-shifted which tabs the digits reach would be state to keep in mind. The other
+Each tab's number is the one the sidebar shows, so no key shifts which tabs the
+digits reach. Past nine, a digit that begins a two-digit number waits half a
+second for the next; with nine or fewer nothing waits, and ⌘2 with twelve tabs
+doesn't either, since no tab 20 exists. Lifting ⌘ ends the wait. ⌘9 as the last
+tab, as browsers have it, was tried first: it left tabs 9 to the last without a
+number, and with two tabs labeled them ⌘1 and ⌘9. Selecting the first digit's
+tab at once and moving on when a second came was weighed and passed over: the
+tab flashes by on the way. The other
 keys are what browsers, Terminal, iTerm2, Finder, and VS Code already taught.
 Moving tabs from the keyboard was left out: dragging covers it and it hasn't
 been wanted.
