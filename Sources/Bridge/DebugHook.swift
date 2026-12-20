@@ -3,7 +3,7 @@ import AppKit
 /// Lets a script drive and photograph Bridge Dev, for checking layout without Screen Recording
 /// rights or Accessibility. Only Bridge Dev listens. Post the distributed notification
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
-/// front: snapshot, newTab, select:<n>, number:<digit> (⌘ and the digit), next, previous, togglePin, reveal, hide,
+/// front: snapshot, newTab, select:<n>, number:<digit> (⌘ and the digit), cmdKey:<digit> and cmdUp (⌘ and the digit as key events, and letting go of ⌘), next, previous, togglePin, reveal, hide,
 /// command, idle, splitRight, splitDown, nextPane, previousPane, ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// settings, session, search (⌘P), search:<query>, overview (⌘`), overview:<query>, overviewKey:<up|down|left|right|return>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
@@ -82,6 +82,7 @@ final class DebugHook: NSObject {
         case "performClose": controller.window?.performClose(nil)
         case "closeWorkspace": app.close(controller, discard: false)
         case "discardWorkspace": app.close(controller, discard: true)
+        case "cmdUp": releaseCommand(controller.window)
         case "escape": controller.store.selected?.terminal.send([0x1b])
         case "zoom": controller.window?.zoom(nil)
         case "fullScreen": controller.window?.toggleFullScreen(nil)
@@ -95,6 +96,9 @@ final class DebugHook: NSObject {
         default:
             if action.hasPrefix("select:"), let index = Int(action.dropFirst(7)) {
                 controller.perform(.select(index))
+            } else if action.hasPrefix("cmdKey:"), let digit = Int(action.dropFirst(7)) {
+                // ⌘ and the digit as the keyboard would send them, through the key monitor.
+                postKeys(digit, to: controller.window)
             } else if action.hasPrefix("number:"), let digit = Int(action.dropFirst(7)) {
                 // As ⌘ and the digit would, waiting for another past nine tabs.
                 controller.typeNumber(digit)
@@ -124,6 +128,29 @@ final class DebugHook: NSObject {
                 controller.store.selected?.terminal.send([letter & 0x1f])
             }
         }
+    }
+
+    /// Posts ⌘ down and the digit's key, leaving ⌘ held until `cmdUp`. Posted to the app's own
+    /// queue, so the key monitor sees them as it sees the keyboard's, with no Accessibility grant.
+    private func postKeys(_ digit: Int, to window: NSWindow?) {
+        guard let window, let code = digit == 0 ? Shortcuts.key0 : Shortcuts.digitKeyCodes.first(where: { $0.value == digit })?.key else { return }
+        let time = ProcessInfo.processInfo.systemUptime
+        func key(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags, _ code: UInt16, _ text: String) -> NSEvent? {
+            NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: time, windowNumber: window.windowNumber,
+                             context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)
+        }
+        let text = "\(digit)"
+        for event in [key(.flagsChanged, .command, 55, ""), key(.keyDown, .command, code, text), key(.keyUp, .command, code, text)] {
+            if let event { NSApp.postEvent(event, atStart: false) }
+        }
+    }
+
+    /// Lets go of ⌘, as `cmdUp` asks.
+    private func releaseCommand(_ window: NSWindow?) {
+        guard let window, let event = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                                                       isARepeat: false, keyCode: 55) else { return }
+        NSApp.postEvent(event, atStart: false)
     }
 
     /// Captures Bridge's own window, which needs no Screen Recording grant. A view or layer

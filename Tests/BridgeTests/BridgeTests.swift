@@ -107,6 +107,13 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(TabNumber.type(1, after: nil, count: 9).typed)
     }
 
+    func testOnlyATabNumberIsANumber() {
+        // The overview stays open for a tab's number and closes for every other shortcut.
+        XCTAssertTrue(TabAction.number(1).isNumber)
+        XCTAssertFalse(TabAction.select(0).isNumber)
+        XCTAssertFalse(TabAction.overview.isNumber)
+    }
+
     func testPastNineADigitThatBeginsATabNumberWaits() {
         // Twelve tabs: 1 begins 10–12, so it waits; 2 begins none, so it selects.
         XCTAssertEqual(TabNumber.type(1, after: nil, count: 12).select, [])

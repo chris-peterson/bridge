@@ -237,6 +237,14 @@ final class OverviewView: NSView, NSTextFieldDelegate {
         if scroll { tiles[index].scrollToVisible(tiles[index].bounds.insetBy(dx: 0, dy: -20)) }
     }
 
+    /// Highlights the front workspace's tab at `index`, as a tab number waiting for its next
+    /// digit points at it (OVERVIEW-05); a tab the filter hides leaves the highlight be.
+    func highlightFront(index: Int) {
+        guard let front = order.first,
+              let shownIndex = shown.firstIndex(where: { $0.candidate.workspaceID == front && $0.candidate.index == index }) else { return }
+        setHighlight(shownIndex)
+    }
+
     private func move(_ direction: Zellij.Direction) {
         setHighlight(OverviewLayout.move(highlighted, direction, sections: sections.map(\.count), columns: fit.columns))
     }

@@ -512,6 +512,12 @@ click on a picture shall go to that tab as SEARCH-04 does; Escape, ⌘`, or a
 click outside the pictures shall close the overview and return the keyboard to
 the terminal.
 
+#### `OVERVIEW-05`
+While the overview is open, when the user types a front workspace tab's number
+with ⌘ held, the system shall go to that tab as SHORTCUT-01 does, closing the
+overview once the number is typed; while the number waits for its next digit,
+the overview shall stay open with its highlight on the tab typed so far.
+
 ### `SESSION`
 The session page
 

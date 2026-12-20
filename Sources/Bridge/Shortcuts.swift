@@ -31,6 +31,8 @@ enum TabAction: Equatable {
     case fontBigger
     case fontSmaller
     case fontReset
+
+    var isNumber: Bool { if case .number = self { true } else { false } }
 }
 
 /// Tab shortcuts, matched by key code so ⇧⌘1 still reads as "1" on layouts where

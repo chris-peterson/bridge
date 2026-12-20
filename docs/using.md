@@ -93,6 +93,8 @@ picture of its terminal with its panes, grouped by workspace with the window
 you're in first. The tab you're in is highlighted; the arrows move across the
 pictures (Tab and ⇧Tab too), and Return or a click goes to the tab, bringing its
 window forward. Type to narrow the pictures to the tabs search would find.
+The ⌘ number under a picture goes to that tab as it does anywhere; past nine
+tabs, ⌘1 holds the overview open on tab 1 for half a second in case ⌘0 follows.
 Escape, ⌘` again, or a click outside the pictures puts it away. It takes ⌘` from
 macOS's next-window key: the overview reaches every workspace's tabs instead.
 

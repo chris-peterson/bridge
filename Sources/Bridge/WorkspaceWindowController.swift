@@ -1039,7 +1039,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         let (numbers, typed) = TabNumber.type(digit, after: typedNumber, count: store.tabs.count)
         typedNumber = typed
         for number in numbers { perform(.select(number - 1)) }
-        guard typed != nil else { return }
+        guard let typed else { return }
+        // The overview stays up while a number waits, its highlight on the tab typed so far.
+        overview?.highlightFront(index: typed - 1)
         numberTimer = Timer.scheduledTimer(withTimeInterval: TabNumber.wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.finishNumber() }
         }
@@ -1098,8 +1100,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         guard let action = Shortcuts.action(keyCode: event.keyCode, modifiers: event.modifierFlags) else {
             return false
         }
-        // Any other shortcut puts the overview away first, then does what it does here.
-        if overviewOpen, action != .overview { closeOverview() }
+        // Any other shortcut puts the overview away first, then does what it does here; a tab's
+        // number puts it away once the number is typed (OVERVIEW-05).
+        if overviewOpen, action != .overview, !action.isNumber { closeOverview() }
         // While search is open, ⌘T and ⌘N open the highlighted result's directory (SEARCH-08).
         if searchOpen, let search, action == .newTab || action == .newWorkspace {
             search.chooseHighlighted(action == .newTab ? .newTab : .newWorkspace)
@@ -1113,6 +1116,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         switch action {
         case .select(let index):
             guard store.tabs.indices.contains(index) else { NSSound.beep(); return }
+            closeOverview()
             store.select(index)
             peek()
         case .number(let digit):
