@@ -18,7 +18,7 @@ struct AppState: Equatable {
     struct Workspace: Equatable {
         var id: String
         var name: String
-        /// True once the user named it; until then Bridge names it after its tabs' projects.
+        /// True once the user named it; until then Bridge numbers it (WORKSPACE-14).
         var named = false
         /// False once its window closed with Hibernate: its sessions run on, detached, and the
         /// Workspace menu reopens it.

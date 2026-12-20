@@ -649,3 +649,20 @@ reparented without resizing the zellij clients behind them.
 **Reopen when** ⌘` is wanted back for cycling windows, or the overview should
 include hibernated workspaces, which would mean keeping a last picture of each
 tab.
+
+## A workspace is numbered until you name it
+
+**Decided:** a workspace the user hasn't named is `Workspace <n>`: `Workspace 1`
+while it's the only one, and ⌘N's new one the lowest number free. Bridge no
+longer names a workspace after the beacon project most of its tabs are on.
+
+Most of the time there's one workspace, and its name isn't shown at all; the
+name matters only once a second window opens, to tell the two apart. Naming
+after the project changed the name under the user as tabs' sessions came and
+went, gave the first workspace a project name and the second a number, and
+numbered a repeated project (`bridge 2`) in a way that read like a workspace
+count. A number that stays put, plus the rename the user can always give, is
+less to keep track of.
+
+**Reopen when** windows with unnamed workspaces are routinely hard to tell
+apart and renaming them is the step people skip.

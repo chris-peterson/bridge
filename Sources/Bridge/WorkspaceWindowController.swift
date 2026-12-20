@@ -223,11 +223,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         )
     }
 
-    /// The project each tab's beacon session is on, nil for a tab without one.
-    var tabProjects: [String?] {
-        store.tabs.map { tab in tab.beacon.map(\.primary.project).flatMap { $0.isEmpty ? nil : $0 } }
-    }
-
     /// Shows the workspace's name in the sidebar's header, above the tabs, or over the card
     /// while the sidebar is hidden (WORKSPACE-04).
     func setNameShown(_ shown: Bool) {
@@ -810,7 +805,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         guard let window else { return }
         let alert = NSAlert()
         alert.messageText = "Rename Workspace"
-        alert.informativeText = "Leave it empty to name it after its tabs' projects again."
+        alert.informativeText = "Leave it empty to number it again."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.stringValue = named ? name : ""
         field.placeholderString = name

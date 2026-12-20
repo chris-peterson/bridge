@@ -449,21 +449,30 @@ final class KDLTests: XCTestCase {
 }
 
 final class WorkspaceNamingTests: XCTestCase {
-    func testNamesAfterTheMostCommonProject() {
-        XCTAssertEqual(WorkspaceNaming.automaticName(projects: ["bridge", "anchor", "bridge"], selectedIndex: 1), "bridge")
+    func testALoneWorkspaceIsWorkspaceOne() {
+        XCTAssertEqual(WorkspaceNaming.numbered([("Workspace 3", false)]), ["Workspace 1"])
+        XCTAssertEqual(WorkspaceNaming.numbered([("bridge", false)]), ["Workspace 1"])
+        XCTAssertEqual(WorkspaceNaming.numbered([("Clients", true)]), ["Clients"])
     }
 
-    func testTieGoesToTheSelectedTab() {
-        XCTAssertEqual(WorkspaceNaming.automaticName(projects: ["bridge", "anchor"], selectedIndex: 1), "anchor")
-        XCTAssertEqual(WorkspaceNaming.automaticName(projects: ["bridge", "anchor", nil], selectedIndex: 2), "bridge")
+    func testASecondWorkspaceKeepsTheFirstsNumber() {
+        XCTAssertEqual(WorkspaceNaming.numbered([("Workspace 1", false), ("Workspace 2", false)]), ["Workspace 1", "Workspace 2"])
+        XCTAssertEqual(WorkspaceNaming.numbered([("Workspace 3", false), ("Workspace 1", false)]), ["Workspace 3", "Workspace 1"])
     }
 
-    func testNoProjectNoName() {
-        XCTAssertNil(WorkspaceNaming.automaticName(projects: [nil, ""], selectedIndex: 0))
+    func testANonNumberedNameTakesTheLowestFreeNumber() {
+        // A project name from an older Bridge, or the user's name cleared.
+        XCTAssertEqual(
+            WorkspaceNaming.numbered([("bridge", false), ("Workspace 1", false), ("anchor", false)]),
+            ["Workspace 2", "Workspace 1", "Workspace 3"]
+        )
     }
 
-    func testNumbersARepeatedName() {
-        XCTAssertEqual(WorkspaceNaming.distinct(["bridge", "bridge", "anchor"], taken: ["anchor"]), ["bridge", "bridge 2", "anchor 2"])
+    func testTheUsersNamesStayAndHoldTheirNumber() {
+        XCTAssertEqual(
+            WorkspaceNaming.numbered([("Workspace 1", true), ("Workspace 1", false), ("Clients", true)]),
+            ["Workspace 1", "Workspace 2", "Clients"]
+        )
     }
 
     func testRecognizesTheDefaultName() {

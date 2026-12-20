@@ -160,10 +160,9 @@ within the window you're in.
 
 While more than one workspace window is open, or once you've named it, each
 sidebar shows its workspace's name beside the traffic lights, above the tabs. Until you name a workspace, Bridge
-names it after the project most of its tabs are on, as beacon reports it, so a
-new window picks up a name once its first Claude Code session starts.
+numbers it: a lone workspace is Workspace 1, and ⌘N opens Workspace 2 beside it.
 Double-click the name, or use **Workspace › Rename Workspace…**, to rename it;
-renaming it to nothing hands the name back to Bridge.
+renaming it to nothing numbers it again.
 
 Closing a workspace's window hibernates it without asking: its sessions keep
 running, and the Workspace menu and the Dock menu list it under Hibernated;

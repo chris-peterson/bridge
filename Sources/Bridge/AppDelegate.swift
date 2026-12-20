@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private(set) var windows: [WorkspaceWindowController] = []
     /// Workspaces closed with Hibernate, most recently closed last.
     private(set) var hibernated: [AppState.Workspace] = []
+    /// Off while launch restores the workspaces (WORKSPACE-14).
+    private var numbering = true
     /// Tabs read from the state file, waiting for zellij before they attach.
     private var pending: [String: AppState.Workspace] = [:]
     private var style: TerminalStyle!
@@ -60,11 +62,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Channel.current == .dev { debugHook = DebugHook(app: self) }
         watchMeetings()
 
-        // Windows first, so Bridge looks open while the login shell is read.
+        // Windows first, so Bridge looks open while the login shell is read. Numbering waits
+        // until every workspace is back, so a lone first window isn't renumbered on the way.
+        numbering = false
         for entry in saved?.workspaces ?? [] {
             if entry.isOpen { openWindow(for: entry) } else { hibernated.append(entry) }
         }
         if windows.isEmpty { openWindow(for: hibernated.popLast() ?? newWorkspaceEntry()) }
+        numbering = true
+        workspacesChanged()
         NSApp.activate(ignoringOtherApps: true)
 
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -347,28 +353,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func workspacesChanged() {
-        nameWorkspaces()
+        if numbering { nameWorkspaces() }
         windows.forEach { $0.setNameShown(nameShown(for: $0)) }
         scheduleSave()
     }
 
-    /// Names each open workspace the user hasn't named after its tabs' projects (WORKSPACE-14).
-    /// One with no project yet keeps the name it has.
+    /// Numbers each workspace the user hasn't named, open or hibernated (WORKSPACE-14).
     private func nameWorkspaces() {
-        var taken = Set(hibernated.map(\.name))
-        var automatic: [(WorkspaceWindowController, String)] = []
-        for controller in windows {
-            if !controller.named,
-               let wanted = WorkspaceNaming.automaticName(projects: controller.tabProjects, selectedIndex: controller.store.selectedIndex) {
-                automatic.append((controller, wanted))
-            } else {
-                taken.insert(controller.name)
-            }
-        }
-        let names = WorkspaceNaming.distinct(automatic.map(\.1), taken: taken)
-        for ((controller, _), name) in zip(automatic, names) where controller.name != name {
-            controller.name = name
-        }
+        let all = windows.map { (name: $0.name, named: $0.named) } + hibernated.map { (name: $0.name, named: $0.named) }
+        let names = WorkspaceNaming.numbered(all)
+        for (controller, name) in zip(windows, names) where controller.name != name { controller.name = name }
+        for (index, name) in zip(hibernated.indices, names.dropFirst(windows.count)) { hibernated[index].name = name }
     }
 
     /// True when the tabs are at most one, with no agent running in it (no Claude Code, Codex,
@@ -444,7 +439,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastMatches = matches
         var newlyBlocked = false
         for controller in windows where controller.apply(beacon: matches).newlyBlocked { newlyBlocked = true }
-        nameWorkspaces()
         applyBadge()
         if newlyBlocked && !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
         // Tabs come and go under the events panel's sessions; tell it now and then.

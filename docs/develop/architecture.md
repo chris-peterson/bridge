@@ -28,7 +28,7 @@ flowchart TD
 
 | Piece | Code | What it does |
 |:---|:---|:---|
-| App | `AppDelegate.swift`, `main.swift`, `WorkspaceNaming.swift` | Owns the workspaces: opens a window per open one, names the ones the user hasn't, keeps the hibernated ones, asks Hibernate or Discard, builds the menus, the Dock menu, and the badge. One copy runs at a time |
+| App | `AppDelegate.swift`, `main.swift`, `WorkspaceNaming.swift` | Owns the workspaces: opens a window per open one, numbers the ones the user hasn't named, keeps the hibernated ones, asks Hibernate or Discard, builds the menus, the Dock menu, and the badge. One copy runs at a time |
 | Workspace window | `WorkspaceWindowController.swift`, `Toast.swift`, `DevFrame.swift`, `FullScreenExit.swift`, `CalendarCorner.swift` | One workspace: lays out the sidebar, the terminal card, and the side panel, and sizes the panel; handles the keys; creates, closes, and splits tabs; offers Exit Full Screen at the top edge and the calendar button at the terminal's top right |
 | Sidebar | `SidebarView.swift`, `TabCardView.swift` | The stacked tabs, the rail while hidden, drag to reorder, the pin |
 | Tab | `TabSession.swift`, `TabStore.swift` | One tab: its terminal view and the zellij client running in it, and its state (running, detached, ended) |

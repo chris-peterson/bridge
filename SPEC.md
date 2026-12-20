@@ -130,11 +130,11 @@ The system shall offer, in the Dock menu, the open workspaces (or, with only
 one, its tabs), the hibernated workspaces, New Tab, and New Workspace.
 
 #### `WORKSPACE-14`
-While the user hasn't named an open workspace, the system shall name it after the
-beacon project most of its tabs are on, the selected tab's on a tie, numbering a
-name another workspace already has (`bridge 2`); while none of its tabs has a
-project, it shall keep the name it has. Renaming it to an empty name shall
-return it to this naming.
+While the user hasn't named a workspace, the system shall name it `Workspace <n>`:
+`Workspace 1` while it is the only workspace, open or hibernated, and otherwise
+the number it has unless another workspace holds it, then the lowest number no
+other workspace uses. Renaming it to an empty name shall return it to this
+naming.
 
 #### `WORKSPACE-15`
 When zellij exits in a workspace's last tab because its session ended, the
