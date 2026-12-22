@@ -209,13 +209,10 @@ struct Zellij {
     }
 }
 
-/// What a tab with no beacon session shows: its focused pane's directory and command.
+/// What a tab with no beacon session shows: its focused pane's directory, whatever runs in it.
 struct PaneInfo: Equatable {
     var cwd: String?
     var title: String
-    var command: String?
-
-    static let shells: Set<String> = ["zsh", "-zsh", "bash", "-bash", "fish", "-fish", "sh", "nu", "login"]
 
     /// The directory's name, the way a terminal tab usually reads.
     var headline: String? {
@@ -224,11 +221,8 @@ struct PaneInfo: Equatable {
         return (cwd as NSString).lastPathComponent
     }
 
-    /// A running program, or else the whole path.
+    /// The whole path, or nothing where it would repeat the headline.
     var detail: String {
-        if let command, !command.isEmpty, !Self.shells.contains((command as NSString).lastPathComponent) {
-            return command
-        }
         guard let cwd else { return "" }
         let path = (cwd as NSString).abbreviatingWithTildeInPath
         return path == headline ? "" : path
@@ -263,11 +257,9 @@ extension Zellij {
         guard let pane else { return nil }
         let state = pane["command_state"] as? [String: Any]
         let reported = (state?["cwd"] as? [String: Any])?["path"] as? String
-        let command = (pane["pane_command"] as? String) ?? (pane["terminal_command"] as? String)
         return PaneInfo(
             cwd: reported ?? (pane["pane_cwd"] as? String),
-            title: (pane["title"] as? String) ?? "",
-            command: command
+            title: (pane["title"] as? String) ?? ""
         )
     }
 }

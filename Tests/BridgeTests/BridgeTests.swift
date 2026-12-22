@@ -230,7 +230,7 @@ final class ZellijTests: XCTestCase {
               "command_state": {"cwd": {"path": "/tmp/a2"}}},
              {"id": 2, "is_plugin": false, "is_focused": true, "title": "b", "pane_cwd": "/tmp/b", "pane_command": "vim"}]
             """
-        XCTAssertEqual(Zellij.focusedPane(json: json, preferring: 2), PaneInfo(cwd: "/tmp/b", title: "b", command: "vim"))
+        XCTAssertEqual(Zellij.focusedPane(json: json, preferring: 2), PaneInfo(cwd: "/tmp/b", title: "b"))
         XCTAssertEqual(Zellij.focusedPane(json: json, preferring: nil)?.cwd, "/tmp/a2")
         XCTAssertEqual(Zellij.clientPaneID("CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n1  terminal_2  vim\n"), 2)
         XCTAssertNil(Zellij.clientPaneID("CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n"))
@@ -238,12 +238,21 @@ final class ZellijTests: XCTestCase {
 
     func testPaneInfoReadsLikeATerminalTab() {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        XCTAssertEqual(PaneInfo(cwd: home, title: "", command: nil).headline, "~")
-        XCTAssertEqual(PaneInfo(cwd: home, title: "", command: nil).detail, "")
-        let project = PaneInfo(cwd: home + "/src/bridge", title: "", command: "zsh")
+        XCTAssertEqual(PaneInfo(cwd: home, title: "").headline, "~")
+        XCTAssertEqual(PaneInfo(cwd: home, title: "").detail, "")
+        let project = PaneInfo(cwd: home + "/src/bridge", title: "")
         XCTAssertEqual(project.headline, "bridge")
         XCTAssertEqual(project.detail, "~/src/bridge")
-        XCTAssertEqual(PaneInfo(cwd: "/tmp", title: "", command: "htop").detail, "htop")
+    }
+
+    func testAPaneRunningAProgramShowsItsDirectory() {
+        let json = """
+            [{"id": 1, "is_plugin": false, "is_focused": true, "title": "ping localhost", "pane_cwd": "/tmp/a",
+              "pane_command": "ping localhost", "terminal_command": "ping localhost"}]
+            """
+        let pane = Zellij.focusedPane(json: json, preferring: nil)
+        XCTAssertEqual(pane?.headline, "a")
+        XCTAssertEqual(pane?.detail, "/tmp/a")
     }
 
     func testNewSessionsStartLockedWithBridgesKeys() {
