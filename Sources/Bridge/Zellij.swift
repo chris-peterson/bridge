@@ -37,7 +37,7 @@ struct Zellij {
     /// pins what a client that is killed does (Bridge quitting is one), whatever the user's
     /// config says: the session lives on. A new session starts with zellij's bars hidden:
     /// the sidebar already names the tab. Bridge offers no way to show them again: in zellij
-    /// 0.47 a tab with split panes, resized while its bars are hidden, puts them back in the
+    /// 0.46 a tab with split panes, resized while its bars are hidden, puts them back in the
     /// wrong place. zellij's hints are off as well, the mode's keys it would show in a corner
     /// and the help text that follows the pointer, since they drew the eye from the terminal.
     /// Pane frames are off too: a frame's title is whatever the pane's program sets, a shell's

@@ -9,24 +9,24 @@ for working on it.
 
 ## Build
 
-Needs Xcode (Swift 6), Rust, `just`, and a zellij checkout; Bridge bundles the
-zellij it builds from that checkout.
+Needs Xcode (Swift 6) and `just`. Bridge bundles zellij's latest official
+release, which the build downloads.
 
 ```bash
-just install    # builds zellij from $ZELLIJ_SRC (default ~/src/github/zellij-org/zellij), bundles, copies to ~/Applications
+just install    # downloads zellij, builds Bridge, bundles, copies to ~/Applications
 just open
 ```
 
-The first zellij build takes about ten minutes; later builds reuse
-`.build/zellij-target`, and the checkout's own `target/` is never touched. To
-bundle a zellij you already have instead, set `BRIDGE_ZELLIJ=/path/to/zellij`.
+Each build checks for a newer zellij release and downloads it into
+`.build/zellij` only when there is one; offline, it bundles the copy already
+there. To bundle another zellij instead, set `BRIDGE_ZELLIJ=/path/to/zellij`.
 
 ## Develop
 
 ```bash
 just test       # unit tests
 just dev        # build and open Bridge Dev beside the installed Bridge
-just run        # run from source against .build's zellij (also Bridge Dev)
+just run        # run from source against the same zellij (also Bridge Dev)
 just bundle     # build/Bridge.app, what `just install` installs
 just log        # tail Bridge's log; `just log "Bridge Dev"` for Dev's
 just docs       # preview the docs site

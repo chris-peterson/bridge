@@ -11,13 +11,13 @@ switching to it.
 
 ## Quickstart
 
-Bridge is built from source. You need Xcode (Swift 6), Rust, `just`, and a
-checkout of zellij; Bridge bundles the zellij it builds from that checkout.
+Bridge is built from source. You need Xcode (Swift 6) and `just`; the build
+downloads zellij's latest official release and bundles it.
 
 ```bash
 git clone https://github.com/chris-peterson/bridge
 cd bridge
-just install    # builds zellij (about ten minutes the first time), then Bridge
+just install    # downloads zellij, then builds Bridge
 just open
 ```
 
@@ -46,5 +46,5 @@ its tab takes the project's name and its color.
 >
 > **zellij's bars stay hidden.** Bridge starts every session with zellij's tab
 > and status bars hidden. zellij's own Shift+Z in pane mode brings them back,
-> but in zellij 0.47 bars shown after a tab with split panes was resized land in
+> but in zellij 0.46 bars shown after a tab with split panes was resized land in
 > the wrong place, and only a new tab clears it.

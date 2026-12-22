@@ -570,7 +570,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func setZellij(_ zellij: Zellij?) {
         self.zellij = zellij
         if zellij == nil {
-            placeholder.stringValue = "zellij not found: build it with `just zellij`, or set BRIDGE_ZELLIJ"
+            placeholder.stringValue = "zellij not found: reinstall Bridge with `just install`, or set BRIDGE_ZELLIJ"
             placeholder.textColor = BeaconColor.blocked.hue
         }
         placeholder.isHidden = zellij != nil && store.selected != nil

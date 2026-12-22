@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds build/Bridge.app: the Swift app, zellij built from the checkout at $ZELLIJ_SRC
+# Builds build/Bridge.app: the Swift app, zellij's latest official release
 # (or the binary at $BRIDGE_ZELLIJ), the icon, and the fonts in fonts/. Ad-hoc signed, so it runs and pins in the Dock.
 #
 # --dev builds build/Bridge Dev.app instead: a separate app (bundle id, state folder, session
@@ -25,10 +25,7 @@ version="${version#v}"
 app="build/$name.app"
 zellij="${BRIDGE_ZELLIJ:-}"
 
-if [[ -z "$zellij" ]]; then
-  "$root/scripts/build-zellij.sh"
-  zellij="$root/.build/zellij-target/release/zellij"
-fi
+[[ -n "$zellij" ]] || zellij="$(scripts/fetch-zellij.sh)"
 [[ -x "$zellij" ]] || { echo "no zellij at $zellij" >&2; exit 1; }
 
 swift build -c release --product Bridge

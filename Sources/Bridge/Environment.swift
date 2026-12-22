@@ -63,8 +63,8 @@ enum Paths {
         return data.appendingPathComponent("state", isDirectory: true)
     }
 
-    /// The zellij Bridge drives: `$BRIDGE_ZELLIJ`, the copy bundled in the app (built from the
-    /// zellij checkout), then the user's PATH.
+    /// The zellij Bridge drives: `$BRIDGE_ZELLIJ`, the copy bundled in the app (zellij's
+    /// latest release when it was built), then the user's PATH.
     static func zellijBinary(environment env: [String: String]) -> String? {
         let fm = FileManager.default
         if let override = env["BRIDGE_ZELLIJ"], fm.isExecutableFile(atPath: override) {

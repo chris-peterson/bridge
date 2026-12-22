@@ -33,7 +33,7 @@ flowchart TD
 | Sidebar | `SidebarView.swift`, `TabCardView.swift` | The stacked tabs, the rail while hidden, drag to reorder, the pin |
 | Tab | `TabSession.swift`, `TabStore.swift` | One tab: its terminal view and the zellij client running in it, and its state (running, detached, ended) |
 | Terminal | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | Runs the zellij client behind a pseudo-terminal and draws it. Nothing outside `TabSession` touches it |
-| zellij | `Zellij.swift`, `ZellijKeys.swift`, `scripts/build-zellij.sh` | The CLI Bridge drives: attach, list, kill, delete, split, focus, clear, the scrollback, and the pane probe; and the locked keys preset written at launch. The binary is built from your checkout and bundled |
+| zellij | `Zellij.swift`, `ZellijKeys.swift`, `scripts/fetch-zellij.sh` | The CLI Bridge drives: attach, list, kill, delete, split, focus, clear, the scrollback, and the pane probe; and the locked keys preset written at launch. The binary is zellij's latest official release, downloaded and bundled |
 | Links | `PathLink.swift` | Finds the file a ⌘-clicked path names, from the focused pane's directory, and opens it in the editor `config.kdl` names |
 | beacon | `Beacon.swift`, `ProcessInspector.swift` | Watches beacon's state folder and works out which tab each Claude Code session runs in |
 | Events | `Events.swift` | Reads events and the hooks that replied from agent records, the events spec's registry, and each session's beacon name |

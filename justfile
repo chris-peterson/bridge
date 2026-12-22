@@ -7,15 +7,15 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list --unsorted
 
-# Build Bridge.app into build/ (zellij included, built from $ZELLIJ_SRC)
+# Build Bridge.app into build/ (zellij's latest release included)
 [group('build')]
 bundle:
     scripts/bundle.sh
 
-# Build zellij from the checkout at $ZELLIJ_SRC
+# Download zellij's latest release, if it isn't here already
 [group('build')]
 zellij:
-    scripts/build-zellij.sh
+    scripts/fetch-zellij.sh
 
 # Install Bridge.app into ~/Applications, where the Dock can keep it
 [group('install')]
@@ -41,11 +41,11 @@ dev:
 test:
     swift test 2>&1 | grep -E "error|failed|Executed [0-9]+ tests" | tail -n 20
 
-# Run from source against the zellij in .build (no bundle)
+# Run from source against zellij's latest release (no bundle)
 [group('dev')]
 run:
     swift build
-    BRIDGE_ZELLIJ="$PWD/.build/zellij-target/release/zellij" "$(swift build --show-bin-path)/Bridge"
+    zellij="$(scripts/fetch-zellij.sh)"; BRIDGE_ZELLIJ="$zellij" "$(swift build --show-bin-path)/Bridge"
 
 # Drive Bridge Dev's front window through its debug hook: `just debug snapshot`, `just debug search:review` (actions in DebugHook.swift)
 [group('dev')]

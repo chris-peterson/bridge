@@ -90,18 +90,26 @@ off, not an option Bridge can pass, and Bridge leaves that file to its owner.
 **Reopen when** a common editor can't take `path:line:column`, or one that runs
 in the terminal is wanted, which would need a pane to run in.
 
-## zellij built from your checkout, with its bars hidden
+## zellij's latest release, with its bars hidden
 
-**Decided:** bundle a zellij built from the user's zellij checkout by
-`scripts/build-zellij.sh`, and start every session with zellij's tab and status
+**Decided:** bundle zellij's latest official release, downloaded by
+`scripts/fetch-zellij.sh`, and start every session with zellij's tab and status
 bars hidden, offering no control to show them.
 
-Building from the checkout pins the exact zellij Bridge drives (0.47 today) and
-leaves the checkout's own build untouched. The sidebar already names each tab,
-so zellij's bars repeat it. Bridge offers no bar toggle because zellij 0.47
-misplaces the bars of a tab with split panes when they're shown after the tab
-was resized while hidden: both bars land at the bottom of the left column, and
-nothing short of a new tab recovers it.
+Bridge first built zellij from a local checkout, which pinned the exact commit
+it drove but left keeping that commit current to the user, and asked for Rust
+and a ten-minute build. Each build now takes whatever release is latest, so
+there is no version in this repo to bump. The cost is that zellij can change
+under Bridge between two builds; `BRIDGE_ZELLIJ` bundles another binary if a
+release breaks something. The download is checked against the checksum published
+with the release, which catches a damaged file rather than a compromised
+release.
+
+The sidebar already names each tab, so zellij's bars repeat it. Bridge offers no
+bar toggle because zellij 0.46 misplaces the bars of a tab with split panes when
+they're shown after the tab was resized while hidden: both bars land at the
+bottom, and nothing short of a new tab recovers it. zellij's main branch has a
+fix (zellij-org/zellij#6077), not yet in a release.
 
 Pane frames are off as well. A frame's title is whatever the pane's program
 sets, which for a shell is `user@host:~`, repeated over every pane of a split;
@@ -112,12 +120,8 @@ zellij's hints are off too: the mode's keys it showed in a corner while a mode
 was on, and the help text that followed the pointer over panes. Both drew the
 eye away from the terminal far more often than anyone needed them.
 
-zellij's own lint warnings are allowed in that build (`build.rustflags`
-`-A warnings`). They're upstream's to fix, in a checkout Bridge never edits, and
-cargo replays them on every bundle, even one with nothing to rebuild, so they
-buried Bridge's own output. Bridge's Swift build stays free of warnings.
-
-**Reopen when** a zellij release fixes the bar placement.
+**Reopen when** a zellij release fixes the bar placement, or one breaks Bridge
+often enough that a pinned version is less work.
 
 ## A workspace is a window
 
@@ -580,8 +584,8 @@ tab the user isn't looking at still reaches them.
 
 Checked in a Bridge tab (2026-12-15): anchor selects its zellij host, the pane
 opens floating in the tab with focus, and the command's exit status comes back.
-The pane runs the `zellij` on the user's PATH (0.46.1 here) against the server
-Bridge bundles (0.47.0). That works because zellij's IPC is versioned by
+The pane ran the `zellij` on the user's PATH (0.46.1) against the server Bridge
+bundled then (a 0.47.0 development build). That works because zellij's IPC is versioned by
 contract (`contract_version_1`) rather than release.
 
 **Reopen when** zellij moves to a new IPC contract, since the PATH `zellij` and

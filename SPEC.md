@@ -791,10 +791,12 @@ itself when it isn't on the PATH.
 The bundled zellij
 
 #### `ZELLIJ-01`
-The system shall bundle a zellij built from the user's checkout by
-`scripts/build-zellij.sh` into `.build/zellij-target`, never building inside the
-checkout, and with zellij's own lint warnings allowed, so the build prints only
-Bridge's.
+The system shall bundle zellij's latest official release for the Mac's
+architecture, prereleases left out, downloaded by `scripts/fetch-zellij.sh` into
+`.build/zellij` when it isn't the copy already there, and refused when it
+doesn't match the release's published checksum. If GitHub can't be reached, then
+the build shall use the copy already there, and fail when there is none. Where
+`$BRIDGE_ZELLIJ` is set, the build shall bundle that binary instead.
 
 #### `ZELLIJ-02`
 The system shall run `$BRIDGE_ZELLIJ` when it names an executable, else the
@@ -809,7 +811,7 @@ help text under the pointer), and split panes are divided by a line with no
 title.
 
 #### `ZELLIJ-04`
-The system shall offer no control that shows zellij's bars, since zellij 0.47
+The system shall offer no control that shows zellij's bars, since zellij 0.46
 misplaces bars shown after a tab with split panes was resized.
 
 #### `ZELLIJ-05`
@@ -819,7 +821,7 @@ the variables that describe the shell that answered, and with the tab's
 
 #### `ZELLIJ-06`
 If no zellij is found, then the system shall say so in the window, naming
-`just zellij` and `BRIDGE_ZELLIJ`.
+`just install` and `BRIDGE_ZELLIJ`.
 
 #### `ZELLIJ-07`
 The system shall start each new tab's session locked, so every key reaches the
