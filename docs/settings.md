@@ -1,12 +1,22 @@
 # Settings
 
+Bridge prefers convention over configuration, so its settings are the few things
+that come down to personal preference.
+
 ⌘, (or Settings… in the app menu, or `settings` in ⌘P) shows Bridge's settings
 in a card over the terminal, with each setting's source, so a change shows in
 the terminal around it as you make it. The card opens with its filter ready to
 type in; Escape, ⌘,, or its × puts it away.
 
+<bridge-demo scene="settings">
+The whole settings card. The line under each setting is the one in config.kdl that
+set it.
+</bridge-demo>
+
 Change a setting right on the page: pick a font, step the font size, slide the
 interface scale, flip the calendar on, or name your editor. Each change is written into `config.kdl` and applied at once.
+
+## The config file
 
 Settings live in `config.kdl`, written in [KDL](https://kdl.dev) like zellij's
 own config. A change from the page rewrites only that setting's line and leaves
@@ -21,7 +31,11 @@ font "JetBrainsMono-Regular" ligatures=true size=15
 interface scale=1.2
 ```
 
-Bridge applies a hand edit as soon as you save the file.
+Bridge applies a hand edit as soon as you save the file. If the file doesn't read
+cleanly, Bridge keeps the settings it had, the settings page shows which line is
+wrong, and its controls wait until the file is fixed.
+
+## Font
 
 ```text
 font "<PostScript font name>" size=<points>
@@ -52,6 +66,8 @@ character on its own:
 font "JetBrainsMono-Regular" ligatures=false
 ```
 
+## Interface scale
+
 ```text
 interface scale=<ratio>
 ```
@@ -62,12 +78,16 @@ size, `1.5` half again as big, from 0.5 to 2. Without it, 1.2, a little larger
 than the terminal. The settings page's slider stops at every 10%. There's one
 font size, so ⌘= and ⌘- move the interface with the terminal.
 
+## Calendar
+
 ```text
 calendar true
 ```
 
 Turns on the [calendar](using.md?id=the-calendar) (⌘J). It's off without this
 line, and Bridge never asks macOS for calendar access while it is.
+
+## Editor
 
 ```text
 editor "<command>"
@@ -78,10 +98,6 @@ adds the file as its last argument, with the line when there is one
 (`src/main.swift:12`), which `code --goto`, `cursor --goto`, `zed`, and `subl`
 all understand. Without it, or left blank, VS Code. An editor that runs in the
 terminal, such as Vim, won't work here: the command has no terminal to draw in.
-
-If the file doesn't read cleanly, Bridge keeps the settings it had, the
-settings page shows which line is wrong, and its controls wait until the file is
-fixed.
 
 ## The files Bridge keeps
 

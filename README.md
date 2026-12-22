@@ -2,10 +2,10 @@
 
 **[Read the docs](https://chris-peterson.github.io/bridge/)**
 
-A macOS terminal for [zellij](https://github.com/zellij-org/zellij) sessions, with
-stacked tabs down the left that [beacon](https://github.com/chris-peterson/beacon)
-paints with each AI coding session's state. Using it is in the docs; this page is
-for working on it.
+A modern macOS terminal and session manager for AI-assisted development. Each tab is
+a [zellij](https://github.com/zellij-org/zellij) session, stacked down the left and
+painted by [beacon](https://github.com/chris-peterson/beacon) with its AI coding
+session's state. Using it is in the docs; this page is for working on it.
 
 ## Build
 

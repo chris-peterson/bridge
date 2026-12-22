@@ -6,21 +6,28 @@ produce are in [the spec](/SPEC.md).
 
 ## UX tenets
 
-**Decided:** two tenets settle a UI question before taste does.
+**Decided:** these tenets settle a UI question before taste does. The
+[tour](../tour.md) shows each one to users.
 
-- **Fewest keystrokes.** A view that opens is ready to type in: the keyboard
+- **Minimize distractions.** Color belongs to a session's state, so the loudest
+  thing on screen is the session that wants you. Nothing covers the terminal
+  unasked, and a control that isn't needed stays out of sight.
+- **Minimize keystrokes.** A view that opens is ready to type in: the keyboard
   lands where the next keystroke goes, such as a page's filter or the terminal,
-  so nobody has to click into it first. A hint names its shortcut, so the next
-  time takes a key rather than the pointer.
-- **Keys show while ⌘ is held.** Holding the modifier shows each control's key
-  beside it, in every state the control has: the sidebar's pin shows `/` while
-  the sidebar is pinned and its own pill while it's hidden, the calendar's
-  button comes into its corner with `⌘J`, and an open page's pin shows its key.
-  Holding ⌘ is how the keyboard is learned, so a control that hides when
-  unpinned still answers it.
-- **Search first.** A list someone has to scan gets a filter at its top, and
-  that filter takes the keyboard when the list opens. Searching beats scrolling
-  once a list grows past a screen, and a filter costs nothing while it's short.
+  so nobody has to click into it first. A list someone has to scan gets a filter
+  at its top, and that filter takes the keyboard when the list opens. Searching
+  beats scrolling once a list grows past a screen, and a filter costs nothing
+  while it's short.
+- **Minimize reliance on the mouse.** A hint names its shortcut, so the next time
+  takes a key rather than the pointer. Holding ⌘ shows each control's key beside
+  it, in every state the control has: the sidebar's pin shows `⌘/` while the
+  sidebar is pinned and its own pill while it's hidden, the calendar's button
+  comes into its corner with `⌘J`, and an open page's pin shows its key. Holding ⌘
+  is how the keyboard is learned, so a control that hides when unpinned still
+  answers it.
+- **Intuitive behaviors.** A key does what the Mac and the browser already taught
+  ("The ⌘ keys follow the Mac's", below), and an action that looks final leaves a
+  way back: ⇧⌘T reopens a closed tab, and quitting leaves agents running.
 
 These come before the look of a thing: when a layout fights one of them, the
 layout gives way.
@@ -28,7 +35,9 @@ layout gives way.
 **Reopen when** a view has nothing to type into or search, and forcing a field
 on it would cost more than it saves.
 
-## One zellij session per tab
+## Terminal and zellij
+
+### One zellij session per tab
 
 **Decided:** each tab is a zellij client attached to its own session.
 
@@ -39,7 +48,7 @@ alternative, one zellij session with Bridge's tabs mapped to zellij's tabs,
 would tie every tab to one server's lifetime and make reordering, closing, and
 discarding tabs a matter of steering zellij's own tab bar.
 
-## SwiftTerm draws the terminal, for now
+### SwiftTerm draws the terminal, for now
 
 **Decided:** keep [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) as the
 terminal emulator, and keep it behind `TabSession` so it can be swapped.
@@ -64,53 +73,7 @@ version of it, not a rewrite.
 **Reopen when** libghostty's embedding API is declared stable, or SwiftTerm's
 rendering becomes the limit (heavy output, graphics in a pane, font fidelity).
 
-## ⌘-click opens files in your editor
-
-**Decided:** Bridge finds the file a ⌘-clicked path names, and opens it with the
-command `config.kdl`'s `editor` names, VS Code's `code --goto` by default.
-SwiftTerm still finds the paths and the URLs, and still opens the URLs.
-
-Left to itself, SwiftTerm looks for a relative path in Bridge's own folder, `/`,
-since a pane's directory never reaches it through zellij. Every path a diff or a
-compiler printed was "Link blocked", and so was every slash command, which has a
-path's shape. Bridge asks zellij for the focused pane's directory, then looks up
-to the repository's root, where git's paths start. What names nothing is not a
-link: no underline, no alert.
-
-A command rather than an application's name, because only a command can be told a
-line, and `path:line:column` as its last argument, because `code --goto`,
-`cursor --goto`, `zed`, and `subl` all read it. An editor that wants another
-shape takes a script of the user's own. VS Code also has `vscode://file` URLs,
-but asks about each one; a file's default application would run a script.
-
-zellij underlines paths too, under the pointer without ⌘, slash commands
-included, from its bundled `link` plugin. Only zellij's config file can turn that
-off, not an option Bridge can pass, and Bridge leaves that file to its owner.
-
-**Reopen when** a common editor can't take `path:line:column`, or one that runs
-in the terminal is wanted, which would need a pane to run in.
-
-## A dropped file is its path, pasted into the pane under the pointer
-
-**Decided:** dropping a file on a tab pastes its full path, escaped with
-backslashes, into the pane it lands on, and that pane takes the focus.
-
-Bridge can only send a pane's program text, so the path can't carry a hyperlink
-of its own; ⌘-click finds it as it finds any other path. SwiftTerm ends a path
-at a backslash, so Bridge reads escaped words off the row itself. A click works
-anywhere on one, but SwiftTerm's underline stops at the first backslash.
-Quoting the path instead was passed over: SwiftTerm still cuts some quoted
-paths short, and Terminal.app and iTerm2 use backslashes.
-
-zellij pastes by pane id, but its `focus-pane-id` moves only the focus of the
-command that runs it, not that of the client showing the tab. So Bridge sends
-the client a click on the pane when it isn't focused. zellij keeps the press
-from the program there but passes on the release, as it does for a real click.
-
-**Reopen when** zellij can move an attached client's focus to a pane by its id,
-or SwiftTerm lets Bridge say what a link covers.
-
-## zellij's latest release, with its bars hidden
+### zellij's latest release, with its bars hidden
 
 **Decided:** bundle zellij's latest official release, downloaded by
 `scripts/fetch-zellij.sh`, and start every session with zellij's tab and status
@@ -143,7 +106,55 @@ eye away from the terminal far more often than anyone needed them.
 **Reopen when** a zellij release fixes the bar placement, or one breaks Bridge
 often enough that a pinned version is less work.
 
-## A workspace is a window
+### ⌘-click opens files in your editor
+
+**Decided:** Bridge finds the file a ⌘-clicked path names, and opens it with the
+command `config.kdl`'s `editor` names, VS Code's `code --goto` by default.
+SwiftTerm still finds the paths and the URLs, and still opens the URLs.
+
+Left to itself, SwiftTerm looks for a relative path in Bridge's own folder, `/`,
+since a pane's directory never reaches it through zellij. Every path a diff or a
+compiler printed was "Link blocked", and so was every slash command, which has a
+path's shape. Bridge asks zellij for the focused pane's directory, then looks up
+to the repository's root, where git's paths start. What names nothing is not a
+link: no underline, no alert.
+
+A command rather than an application's name, because only a command can be told a
+line, and `path:line:column` as its last argument, because `code --goto`,
+`cursor --goto`, `zed`, and `subl` all read it. An editor that wants another
+shape takes a script of the user's own. VS Code also has `vscode://file` URLs,
+but asks about each one; a file's default application would run a script.
+
+zellij underlines paths too, under the pointer without ⌘, slash commands
+included, from its bundled `link` plugin. Only zellij's config file can turn that
+off, not an option Bridge can pass, and Bridge leaves that file to its owner.
+
+**Reopen when** a common editor can't take `path:line:column`, or one that runs
+in the terminal is wanted, which would need a pane to run in.
+
+### A dropped file is its path, pasted into the pane under the pointer
+
+**Decided:** dropping a file on a tab pastes its full path, escaped with
+backslashes, into the pane it lands on, and that pane takes the focus.
+
+Bridge can only send a pane's program text, so the path can't carry a hyperlink
+of its own; ⌘-click finds it as it finds any other path. SwiftTerm ends a path
+at a backslash, so Bridge reads escaped words off the row itself. A click works
+anywhere on one, but SwiftTerm's underline stops at the first backslash.
+Quoting the path instead was passed over: SwiftTerm still cuts some quoted
+paths short, and Terminal.app and iTerm2 use backslashes.
+
+zellij pastes by pane id, but its `focus-pane-id` moves only the focus of the
+command that runs it, not that of the client showing the tab. So Bridge sends
+the client a click on the pane when it isn't focused. zellij keeps the press
+from the program there but passes on the release, as it does for a real click.
+
+**Reopen when** zellij can move an attached client's focus to a pane by its id,
+or SwiftTerm lets Bridge say what a link covers.
+
+## Tabs, workspaces, and windows
+
+### A workspace is a window
 
 **Decided:** workspaces, one window each, in one running app, as VS Code keeps a
 window per folder.
@@ -153,7 +164,24 @@ by an environment variable. Workspaces give the same separation with one Dock
 icon, one badge, and one place to quit from, and a workspace can be closed and
 reopened without its sessions stopping.
 
-## ⌘W closes a tab, and ⇧⌘T brings it back
+### A workspace is numbered until you name it
+
+**Decided:** a workspace the user hasn't named is `Workspace <n>`: `Workspace 1`
+while it's the only one, and ⌘N's new one the lowest number free. Bridge no
+longer names a workspace after the beacon project most of its tabs are on.
+
+Most of the time there's one workspace, and its name isn't shown at all; the
+name matters only once a second window opens, to tell the two apart. Naming
+after the project changed the name under the user as tabs' sessions came and
+went, gave the first workspace a project name and the second a number, and
+numbered a repeated project (`bridge 2`) in a way that read like a workspace
+count. A number that stays put, plus the rename the user can always give, is
+less to keep track of.
+
+**Reopen when** windows with unnamed workspaces are routinely hard to tell
+apart and renaming them is the step people skip.
+
+### ⌘W closes a tab, and ⇧⌘T brings it back
 
 **Decided:** ⌘W closes the selected tab, asking first only while an agent runs
 in it. The session ends with `kill-session`, which keeps zellij's resurrection
@@ -179,105 +207,101 @@ folder.
 **Reopen when** closed tabs are wanted across a relaunch, which would mean
 keeping them in `state.kdl`.
 
-## Font size from the keyboard is for now
+### Closing and quitting leave sessions running, without asking
 
-**Decided:** ⌘=, ⌘-, and ⌘0 change every tab's font size for the running app,
-and leave `config.kdl` alone.
+**Decided:** ⌘Q and closing a workspace's window detach from its sessions without a
+question. Only a lone shell (one tab, no agent in it) is ended, so a throwaway
+window leaves nothing behind. There's no ⇧⌘W; a session ends when its tab is closed or
+its last pane exits.
 
-`config.kdl` is the settings' one source, and Bridge writes it only when the
-settings page changes a setting. Sizing up for a screen share or a projector is
-a thing of the moment, so ⌘= doesn't write it back, and the next launch starts
-at the file's size. ⌘= moves the sidebar's tabs and the side panel with it,
-since sizing up the terminal alone left the rest of the window small.
+Both used to ask Hibernate or Discard. The answer was nearly always Hibernate, so
+the question cost a keystroke every time and put a destructive choice one key
+away from the default. Leaving a session running is cheap (a detached zellij
+session) and undoable (reopen it, or close its tabs), while ending one isn't, so
+the safe choice is the one taken without asking. Once it was no longer a choice,
+"hibernate" stopped earning its name: a workspace is open or closed.
 
-**Reopen when** people keep the size they pick, and want it remembered.
+**Reopen when** closed workspaces pile up unused, and a way to clear them
+out in one go earns its place.
 
-## One font size, and the interface as a share of it
+### The window's place outlives its workspace
 
-**Decided:** `font size=` is the only size in `config.kdl`. Everything outside
-the terminal panes (the sidebar's tabs and the side panel) is sized by
-`interface scale=`, a share of that font from 0.5 to 2, defaulting to 1.2.
+**Decided:** `state.kdl` keeps the front window's last frame and full screen at
+the top level, apart from any workspace, and a fresh start writes only that
+rather than deleting the file. A new window with no frame of its own opens
+there when no other window is open.
 
-It replaced `tabs size=`, a second size in points. With ⌘= already moving the
-tabs and the panel along with the terminal, two sizes made it hard to tell which
-one was in charge, and `tabs size=` never reached the panel at all. A share keeps
-the window in proportion at every font size, so one setting covers it. It first
-stopped at 1, reading the interface as chrome next to the terminal; it now goes to
-2, since a small terminal font on a large or distant screen left the tabs and the
-panel too small to read. The settings page sets it with a slider that stops at
-each tenth, since a stepper took fifteen presses to cross the range. At those
-sizes the side panel would crowd the terminal out, so it takes at most half the
-window, even when that wraps a session id.
+The frame was only kept per workspace, so `exit` in the last tab and quitting a
+lone shell, which both discard the workspace, lost it too. Every next launch
+opened a default window, however the last one had been sized or which screen it
+was on. A workspace's frame is the one out of full screen, so a window that was
+full screen goes back to full screen and leaves it at the size it had before.
 
-**Reopen when** the sidebar and the panel want sizing apart.
+**Reopen when** a second window opening on top of the first, rather than
+filling its screen, turns out to be wanted.
 
-## JetBrains Mono and Fira Code ship in the app
+### Full screen has its own way out
 
-**Decided:** Bridge bundles JetBrains Mono and Fira Code, the faces a terminal
-draws with and their licenses, in `fonts/`, registered for Bridge alone through
-`ATSApplicationFontsPath`. JetBrains Mono is the default.
+**Decided:** in full screen, the pointer at the window's top edge drops in a
+large Exit Full Screen button below the menu bar.
 
-They're the two coding fonts people most often reach for, and picking one from
-the font menu shouldn't first mean installing it. Registering them for the
-process keeps Bridge from adding fonts to the rest of the Mac. Both are under the
-SIL Open Font License, which allows bundling with the license alongside. Others
-(Cascadia Code, IBM Plex Mono, Source Code Pro, Iosevka, Hack, Monaspace) were
-left out until someone asks for one; each adds about half a megabyte.
+macOS shows the window's buttons in full screen only with its own menu-bar
+reveal, and Bridge hides them along with the sidebar, so leaving full screen
+took aiming at a target that often wasn't there. A wide button under the menu
+bar is hard to miss, and it comes only when the pointer goes where the window's
+buttons would be.
 
-**Reopen when** someone wants another bundled, or the bundled ones installed
-system-wide.
+**Reopen when** macOS's own reveal is reliable enough to drop it.
 
-## JetBrains Mono is the default font
+## Keyboard and search
 
-**Decided:** without a font line, Bridge draws with JetBrains Mono, with its
-ligatures on. PT Mono, the default before, is one choice on the settings page.
+### Bridge owns ⌘, the program in the tab owns Ctrl
 
-JetBrains Mono comes with Bridge, so every install looks the same. It was drawn
-for reading code: a tall lowercase that holds up at the smaller sizes split panes
-push toward, and 0/O and l/1/I that don't blur. It has a true italic, where PT
-Mono has none and macOS slants the upright face, and agents and shell themes set
-a lot in italic. PT Mono's case was that it's wider and calmer; that's a reason
-to choose it, not to start with it. Ligatures stay on because that's how the font
-is drawn; the switch (SETTINGS-10) is one click for anyone who wants `!=` as two
-characters.
+**Decided:** every tab's zellij session starts locked, from a keys preset Bridge
+writes at launch from zellij's own default: each mode returns to Locked rather
+than Normal, and Ctrl+G is the way in. Bridge's ⌘ keys cover what zellij's modes
+were needed for day to day: new tabs, splits, moving between panes (⌘[ ⌘] and
+⌥⌘ arrows), clearing (⌘K), and the scrollback (⌘F).
 
-**Reopen when** people keep switching away from it, or a bundled font draws code
-better.
+zellij's default keys catch Ctrl+P, Ctrl+T, Ctrl+N, Ctrl+S, Ctrl+O, Ctrl+H,
+Ctrl+B, Ctrl+G, and Ctrl+Q before the shell or Claude Code sees them, which
+fought the programs Bridge exists to run: the shell and Claude Code each bind
+several of them. The unlock-first preset was weighed and passed over: it
+keeps Alt bindings live while locked, and with Option sent as Meta those take
+Alt+F and Alt+P from the shell and Claude Code. Dumping the default preset at
+launch keeps the preset in step with the bundled zellij rather than a copy that
+drifts.
 
-## A short font list, each with a reason
+⌘F opens the scrollback in the user's editor (`edit-scrollback`) rather than
+zellij's search mode, whose field is drawn in the bars Bridge hides.
 
-**Decided:** the settings page offers the fonts in `TerminalFonts.catalog`, each
-with why it's there, its maker and year, where it comes from, and whether it
-has ligatures, rather than a menu of every monospaced face on the Mac. Fonts
-outside the catalog still work from `config.kdl`.
+**Reopen when** zellij's keys are wanted without Ctrl+G often enough to cost
+more than the collisions did, or zellij's search can draw without its bars.
 
-The full menu listed every face of every family (Courier New Bold Italic,
-Andale Mono), most of which nobody picks for a terminal, and said nothing about
-the few worth trying. A short list with a sentence each makes the choice in one
-look. The catalog's installed-only fonts show once someone installs them, so it
-grows with the Mac rather than with Bridge.
+### The ⌘ keys follow the Mac's
 
-**Reopen when** people keep choosing a font that isn't on the list.
+**Decided:** ⌘ and a tab's number select it, two digits past nine (⌘1 ⌘0 for tab
+10), and ⇧⌘1–9 are gone; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab move
+between tabs beside ⌘↑ ⌘↓; F2 renames the tab and ⇧F2 the workspace; ⇧⌘P opens
+search on menu commands alone; and ⌘P with nothing typed highlights the tab you
+were in before, so ⌘P Return goes back.
 
-## The settings page writes config.kdl, a line at a time
+Each tab's number is the one the sidebar shows, so no key shifts which tabs the
+digits reach. Past nine, a digit that begins a two-digit number waits half a
+second for the next; with nine or fewer nothing waits, and ⌘2 with twelve tabs
+doesn't either, since no tab 20 exists. Lifting ⌘ ends the wait. ⌘9 as the last
+tab, as browsers have it, was tried first: it left tabs 9 to the last without a
+number, and with two tabs labeled them ⌘1 and ⌘9. Selecting the first digit's
+tab at once and moving on when a second came was weighed and passed over: the
+tab flashes by on the way. The other
+keys are what browsers, Terminal, iTerm2, Finder, and VS Code already taught.
+Moving tabs from the keyboard was left out: dragging covers it and it hasn't
+been wanted.
 
-**Decided:** each setting on the settings page has a control, and a change
-rewrites only that setting's top-level line in `config.kdl`: replaced, a
-commented-out line for it uncommented, or added in alphabetical order. A value set
-back to its default stays written. The file Bridge first writes holds every
-setting at its default, without comments, sorted by node and by property.
+**Reopen when** someone keeps more than eight tabs and reaches for the ones past
+eight often.
 
-Turning on the calendar shouldn't mean finding a file and learning its syntax.
-`config.kdl` stays the one source, so a hand edit and the page never disagree,
-and editing by line rather than re-serializing the parsed file keeps the user's
-comments, order, and anything Bridge doesn't know about. The first file was once
-a commented template; a file that states each value shows what Bridge uses at a
-glance, and sorting it gives every setting one place to look, so a page change no
-longer drops a line that's back at its default.
-
-**Reopen when** settings nest in blocks, which a line edit can't place.
-
-## Tab search is a palette
+### Tab search is a palette
 
 **Decided:** ⌘P opens tab search as a palette over the terminal, across every
 workspace, rather than a filter at the top of the sidebar.
@@ -292,7 +316,7 @@ belong to a session that has since moved on to other work.
 **Reopen when** a sidebar filter is wanted for one workspace's tabs; it can sit
 beside the palette.
 
-## Search finds directories through zoxide, and everything else Bridge offers
+### Search finds directories through zoxide, and everything else Bridge offers
 
 **Decided:** ⌘P searches more than tabs. Once something is typed, it lists
 zoxide's directories after the tabs, then the menu bar's items, with the side
@@ -323,7 +347,105 @@ searchable without a list to keep in step.
 visited is the likely one, which a scan of the source folders would add), or
 the menu items crowd out what's searched for more often.
 
-## The session page reads rig from the process
+### ⌘` shows every tab at once
+
+**Decided:** ⌘\` covers the window with a live picture of every tab in every open
+workspace, grouped by workspace, with a filter at the top that takes the
+keyboard. It replaces macOS's own ⌘\`, which moved to the app's next window.
+
+Search (⌘P) finds a tab by what you remember of it; the overview finds it by
+what it looks like, which is how a tab is often remembered: the one with the
+split, the one with the long build log. Mission Control shows windows, and a
+Bridge window shows one tab of many, so it can't do this. ⌘\` was taken because
+it's the key the Mac already teaches for "my other windows", and the overview
+reaches every workspace's tabs, a superset of cycling the windows. The filter
+follows the minimize-keystrokes tenet and ranks as search does, so typing narrows
+the pictures to the tabs ⌘P would list. Closed workspaces are left out: they
+have no client drawing, so there's nothing to picture, and search lists them.
+
+Each picture is drawn by SwiftTerm's `TerminalRenderView` from the tab's
+`terminalContentSnapshot`, the terminal's font scaled by how much smaller the
+picture is. A render of the terminal view itself misses its rows (the debug
+hook's snapshot has to capture the window for the same reason), and a window
+capture can't see a tab that isn't showing. Moving each tab's own terminal view
+into the grid, scaled, was passed over: the views would need to be shrunk or
+reparented without resizing the zellij clients behind them.
+
+**Reopen when** ⌘\` is wanted back for cycling windows, or the overview should
+include closed workspaces, which would mean keeping a last picture of each
+tab.
+
+## Sidebar and side panel
+
+### The sidebar pins from its top right
+
+**Decided:** a pin at the sidebar's top right, level with the traffic lights,
+pins and unpins it, in place of a sidebar button in the footer.
+
+The footer's sidebar button sat with the page buttons, though it changed the
+window rather than the side panel. A pin reads as what it does, keep this open,
+and the top right of the tabs is free in both states.
+
+**Reopen when** the header needs that corner for something else.
+
+### The sidebar has no footer; the calendar waits in the terminal's corner
+
+**Decided:** the sidebar's footer, with its calendar and settings buttons, is
+gone. Settings is ⌘, and the app menu's Settings…; the calendar is ⌘J and a
+button that comes into the terminal's top right corner when the pointer does,
+or when a meeting is starting, and stays away while the calendar is open.
+
+Settings is opened rarely and already has two ways in, so a button for it cost
+the tabs a row every day. The calendar earns a button, but one that shows all
+the time is chrome over the work; hidden in the corner beside where its panel
+opens, it is a hover away, and still shows itself when a meeting needs you
+(CALENDAR-09). Once the calendar is open, the panel's own pin puts it away, so
+the button would only be a second way to the same place.
+
+**Reopen when** a second page wants a corner button, or the hover is missed
+often enough that the button should stay.
+
+### The side panel is a web view
+
+**Decided:** the events and settings pages render in a WKWebView, which reports
+clicks back to the app as messages.
+
+An event's page is a document: a path drawn from session to event to listeners,
+highlighted JSON, wrapped prose, links. That is a page of HTML and CSS, and many
+times the code in AppKit. The cost is that a window capture leaves web content
+out, so the debug hook photographs the panel separately (`panelSnapshot`).
+
+### The side panel fits its page until dragged
+
+**Decided:** the calendar page opens as wide as its widest meeting, within the
+panel's limits; dragging the panel's left edge sets a width that every page then
+keeps, across launches, and a double-click on that edge goes back to fitting.
+
+The calendar's titles were cut short at the session page's width, and the width
+that suits one day's meetings is the wrong one for another, so it measures its
+rows. It measures when the meetings arrive rather than as the clock redraws
+them, and keeps room for Join late on every row, so the panel doesn't twitch as
+a meeting counts down. A width the user chose is a choice, so it beats the fit.
+
+**Reopen when** pages want widths of their own after a drag.
+
+### A tab is edited on its session page
+
+**Decided:** a double-click on a tab opens its session page with the name field
+ready to type in, and the page holds the tab's name and subtitle as fields. Tabs
+have no context menu, and the sidebar has no session button.
+
+Renaming was a sheet with one field, and the session page already showed the
+tab's name beside everything else about it. Putting the name there, with a
+subtitle beside it, gives one place to look and to change a tab, reached by the
+same double-click. The context menu's other items each had a better home: the
+session name has a copy button on the page, reordering is a drag, and closing is
+the tab's own close button. With the double-click and ⌘I reaching the page, its
+button in the footer was a third way to the same place.
+
+**Reopen when** a tab needs an action that has no home on its session page.
+
+### The session page reads rig from the process
 
 **Decided:** the session page shows what rig loaded into each agent by reading
 the variables rig launches it with (`RIG_CURRENT`, `RIG_PICKS`, `RIG_LIVE`) from
@@ -335,40 +457,22 @@ session runs, rig doesn't have to know Bridge exists, and nothing new gets
 written anywhere. A switch relaunches the agent, so the environment always
 describes the agent running now.
 
-## Closing and quitting leave sessions running, without asking
+### Events live on the session page
 
-**Decided:** ⌘Q and closing a workspace's window detach from its sessions without a
-question. Only a lone shell (one tab, no agent in it) is ended, so a throwaway
-window leaves nothing behind. There's no ⇧⌘W; a session ends when its tab is closed or
-its last pane exits.
+**Decided:** a tab's events are listed at the bottom of its session page, as
+Recent events, and there's no events page, button, or ⌘. of their own.
 
-Both used to ask Hibernate or Discard. The answer was nearly always Hibernate, so
-the question cost a keystroke every time and put a destructive choice one key
-away from the default. Leaving a session running is cheap (a detached zellij
-session) and undoable (reopen it, or close its tabs), while ending one isn't, so
-the safe choice is the one taken without asking. Once it was no longer a choice,
-"hibernate" stopped earning its name: a workspace is open or closed.
+The events page listed every session's events, with a filter, beside a session
+page that said which agents a tab runs. The question either answered was nearly
+always about the tab in front: what did its agent just do. One page answers it
+without a second button and key, and a tab's own events are few enough to need
+no filter. Finding a tab by an event any session announced is search's job
+(⌘P), which already searches event keys, bodies, and replies.
 
-**Reopen when** closed workspaces pile up unused, and a way to clear them
-out in one go earns its place.
+**Reopen when** someone wants every session's events in one list again, such as
+to watch a plugin's announcements across tabs.
 
-## The window's place outlives its workspace
-
-**Decided:** `state.kdl` keeps the front window's last frame and full screen at
-the top level, apart from any workspace, and a fresh start writes only that
-rather than deleting the file. A new window with no frame of its own opens
-there when no other window is open.
-
-The frame was only kept per workspace, so `exit` in the last tab and quitting a
-lone shell, which both discard the workspace, lost it too. Every next launch
-opened a default window, however the last one had been sized or which screen it
-was on. A workspace's frame is the one out of full screen, so a window that was
-full screen goes back to full screen and leaves it at the size it had before.
-
-**Reopen when** a second window opening on top of the first, rather than
-filling its screen, turns out to be wanted.
-
-## The calendar reads macOS's copy, and is off until turned on
+### The calendar reads macOS's copy, and is off until turned on
 
 **Decided:** the calendar page reads the calendar store macOS keeps for the
 Calendar app, through EventKit, and stays off until `config.kdl` holds
@@ -424,21 +528,41 @@ reads as a session that needs you.
 without the Calendar app holding the account, or OSC 7501 gains a link or a kind
 for reminders, at which point zellij's inbox can carry meetings.
 
-## Bridge Dev is marked across the window
+## Fonts and settings
 
-**Decided:** every Bridge Dev window wears its icon's orange: a border, a
-striped band along the terminal's top edge with a DEV label, a sidebar and
-gutters washed with it, and `DEV · ` before the title.
+### Settings is a card, not a panel page
 
-The Dock icon alone left a Dev window looking like the Bridge you work in once
-it was in front, and a Dev window is where things get discarded. The orange is
-the icon's DEV band, and it's also beacon's color for a working session. That is
-acceptable because Dev's marks are the window's frame and stripes, never a dot
-on a tab, which is the only place beacon's color appears.
+**Decided:** ⌘, shows settings in a card over the terminal, like search, rather
+than as a side panel page. Escape, ⌘,, or its × puts it away.
 
-**Reopen when** the shared orange is mistaken for a session's state.
+Settings is visited, not kept open beside the work the way the session page and
+calendar are. A modal sheet or a flip to the window's back would hide the
+terminal, and font, size, and ligature changes are judged by watching it change;
+the card leaves it in view around the edges, where a prompt's text sits. The card
+isn't movable: a drag before every adjustment costs more than the few columns
+it covers.
 
-## Settings and state in KDL
+**Reopen when** a setting's effect shows where the card sits.
+
+### The settings page writes config.kdl, a line at a time
+
+**Decided:** each setting on the settings page has a control, and a change
+rewrites only that setting's top-level line in `config.kdl`: replaced, a
+commented-out line for it uncommented, or added in alphabetical order. A value set
+back to its default stays written. The file Bridge first writes holds every
+setting at its default, without comments, sorted by node and by property.
+
+Turning on the calendar shouldn't mean finding a file and learning its syntax.
+`config.kdl` stays the one source, so a hand edit and the page never disagree,
+and editing by line rather than re-serializing the parsed file keeps the user's
+comments, order, and anything Bridge doesn't know about. The first file was once
+a commented template; a file that states each value shows what Bridge uses at a
+glance, and sorting it gives every setting one place to look, so a page change no
+longer drops a line that's back at its default.
+
+**Reopen when** settings nest in blocks, which a line edit can't place.
+
+### Settings and state in KDL
 
 **Decided:** `state.kdl` and `config.kdl`, written in KDL v1, read by Bridge's
 own small reader, which also accepts KDL v2's `#true`, `#false`, and `#null`.
@@ -447,114 +571,89 @@ zellij's config is KDL v1, so the files a Bridge user edits look like the files
 they already edit. A hand-written reader keeps the dependency count at one. JSON
 was the alternative, and is still what Bridge reads from other tools.
 
-## Release and dev are two apps
+### JetBrains Mono and Fira Code ship in the app
 
-**Decided:** `scripts/bundle.sh --dev` builds "Bridge Dev", a separate app with
-its own bundle id, icon, state folder, and session prefix, and only it answers
-the debug hook.
+**Decided:** Bridge bundles JetBrains Mono and Fira Code, the faces a terminal
+draws with and their licenses, in `fonts/`, registered for Bridge alone through
+`ATSApplicationFontsPath`. JetBrains Mono is the default.
 
-This replaced an environment variable that gave a test copy its own profile.
-That variable had to be remembered on every launch, and a copy launched without
-it could restore, adopt, or discard the user's real tabs. A separate app makes
-the safe thing the default.
+They're the two coding fonts people most often reach for, and picking one from
+the font menu shouldn't first mean installing it. Registering them for the
+process keeps Bridge from adding fonts to the rest of the Mac. Both are under the
+SIL Open Font License, which allows bundling with the license alongside. Others
+(Cascadia Code, IBM Plex Mono, Source Code Pro, Iosevka, Hack, Monaspace) were
+left out until someone asks for one; each adds about half a megabyte.
 
-## Events live on the session page
+**Reopen when** someone wants another bundled, or the bundled ones installed
+system-wide.
 
-**Decided:** a tab's events are listed at the bottom of its session page, as
-Recent events, and there's no events page, button, or ⌘. of their own.
+### JetBrains Mono is the default font
 
-The events page listed every session's events, with a filter, beside a session
-page that said which agents a tab runs. The question either answered was nearly
-always about the tab in front: what did its agent just do. One page answers it
-without a second button and key, and a tab's own events are few enough to need
-no filter. Finding a tab by an event any session announced is search's job
-(⌘P), which already searches event keys, bodies, and replies.
+**Decided:** without a font line, Bridge draws with JetBrains Mono, with its
+ligatures on. PT Mono, the default before, is one choice on the settings page.
 
-**Reopen when** someone wants every session's events in one list again, such as
-to watch a plugin's announcements across tabs.
+JetBrains Mono comes with Bridge, so every install looks the same. It was drawn
+for reading code: a tall lowercase that holds up at the smaller sizes split panes
+push toward, and 0/O and l/1/I that don't blur. It has a true italic, where PT
+Mono has none and macOS slants the upright face, and agents and shell themes set
+a lot in italic. PT Mono's case was that it's wider and calmer; that's a reason
+to choose it, not to start with it. Ligatures stay on because that's how the font
+is drawn; the switch (SETTINGS-10) is one click for anyone who wants `!=` as two
+characters.
 
-## A tab is edited on its session page
+**Reopen when** people keep switching away from it, or a bundled font draws code
+better.
 
-**Decided:** a double-click on a tab opens its session page with the name field
-ready to type in, and the page holds the tab's name and subtitle as fields. Tabs
-have no context menu, and the sidebar has no session button.
+### A short font list, each with a reason
 
-Renaming was a sheet with one field, and the session page already showed the
-tab's name beside everything else about it. Putting the name there, with a
-subtitle beside it, gives one place to look and to change a tab, reached by the
-same double-click. The context menu's other items each had a better home: the
-session name has a copy button on the page, reordering is a drag, and closing is
-the tab's own close button. With the double-click and ⌘I reaching the page, its
-button in the footer was a third way to the same place.
+**Decided:** the settings page offers the fonts in `TerminalFonts.catalog`, each
+with why it's there, its maker and year, where it comes from, and whether it
+has ligatures, rather than a menu of every monospaced face on the Mac. Fonts
+outside the catalog still work from `config.kdl`.
 
-**Reopen when** a tab needs an action that has no home on its session page.
+The full menu listed every face of every family (Courier New Bold Italic,
+Andale Mono), most of which nobody picks for a terminal, and said nothing about
+the few worth trying. A short list with a sentence each makes the choice in one
+look. The catalog's installed-only fonts show once someone installs them, so it
+grows with the Mac rather than with Bridge.
 
-## The sidebar pins from its top right
+**Reopen when** people keep choosing a font that isn't on the list.
 
-**Decided:** a pin at the sidebar's top right, level with the traffic lights,
-pins and unpins it, in place of a sidebar button in the footer.
+### One font size, and the interface as a share of it
 
-The footer's sidebar button sat with the page buttons, though it changed the
-window rather than the side panel. A pin reads as what it does, keep this open,
-and the top right of the tabs is free in both states.
+**Decided:** `font size=` is the only size in `config.kdl`. Everything outside
+the terminal panes (the sidebar's tabs and the side panel) is sized by
+`interface scale=`, a share of that font from 0.5 to 2, defaulting to 1.2.
 
-**Reopen when** the header needs that corner for something else.
+It replaced `tabs size=`, a second size in points. With ⌘= already moving the
+tabs and the panel along with the terminal, two sizes made it hard to tell which
+one was in charge, and `tabs size=` never reached the panel at all. A share keeps
+the window in proportion at every font size, so one setting covers it. It first
+stopped at 1, reading the interface as chrome next to the terminal; it now goes to
+2, since a small terminal font on a large or distant screen left the tabs and the
+panel too small to read. The settings page sets it with a slider that stops at
+each tenth, since a stepper took fifteen presses to cross the range. At those
+sizes the side panel would crowd the terminal out, so it takes at most half the
+window, even when that wraps a session id.
 
-## The sidebar has no footer; the calendar waits in the terminal's corner
+**Reopen when** the sidebar and the panel want sizing apart.
 
-**Decided:** the sidebar's footer, with its calendar and settings buttons, is
-gone. Settings is ⌘, and the app menu's Settings…; the calendar is ⌘J and a
-button that comes into the terminal's top right corner when the pointer does,
-or when a meeting is starting, and stays away while the calendar is open.
+### Font size from the keyboard is for now
 
-Settings is opened rarely and already has two ways in, so a button for it cost
-the tabs a row every day. The calendar earns a button, but one that shows all
-the time is chrome over the work; hidden in the corner beside where its panel
-opens, it is a hover away, and still shows itself when a meeting needs you
-(CALENDAR-09). Once the calendar is open, the panel's own pin puts it away, so
-the button would only be a second way to the same place.
+**Decided:** ⌘=, ⌘-, and ⌘0 change every tab's font size for the running app,
+and leave `config.kdl` alone.
 
-**Reopen when** a second page wants a corner button, or the hover is missed
-often enough that the button should stay.
+`config.kdl` is the settings' one source, and Bridge writes it only when the
+settings page changes a setting. Sizing up for a screen share or a projector is
+a thing of the moment, so ⌘= doesn't write it back, and the next launch starts
+at the file's size. ⌘= moves the sidebar's tabs and the side panel with it,
+since sizing up the terminal alone left the rest of the window small.
 
-## The side panel fits its page until dragged
+**Reopen when** people keep the size they pick, and want it remembered.
 
-**Decided:** the calendar page opens as wide as its widest meeting, within the
-panel's limits; dragging the panel's left edge sets a width that every page then
-keeps, across launches, and a double-click on that edge goes back to fitting.
+## Working with beacon and rig
 
-The calendar's titles were cut short at the session page's width, and the width
-that suits one day's meetings is the wrong one for another, so it measures its
-rows. It measures when the meetings arrive rather than as the clock redraws
-them, and keeps room for Join late on every row, so the panel doesn't twitch as
-a meeting counts down. A width the user chose is a choice, so it beats the fit.
-
-**Reopen when** pages want widths of their own after a drag.
-
-## Full screen has its own way out
-
-**Decided:** in full screen, the pointer at the window's top edge drops in a
-large Exit Full Screen button below the menu bar.
-
-macOS shows the window's buttons in full screen only with its own menu-bar
-reveal, and Bridge hides them along with the sidebar, so leaving full screen
-took aiming at a target that often wasn't there. A wide button under the menu
-bar is hard to miss, and it comes only when the pointer goes where the window's
-buttons would be.
-
-**Reopen when** macOS's own reveal is reliable enough to drop it.
-
-## The side panel is a web view
-
-**Decided:** the events and settings pages render in a WKWebView, which reports
-clicks back to the app as messages.
-
-An event's page is a document: a path drawn from session to event to listeners,
-highlighted JSON, wrapped prose, links. That is a page of HTML and CSS, and many
-times the code in AppKit. The cost is that a window capture leaves web content
-out, so the debug hook photographs the panel separately (`panelSnapshot`).
-
-## Bridge reads beacon and never writes to it
+### Bridge reads beacon and never writes to it
 
 **Decided:** Bridge treats beacon's state folder as read-only and finds each
 session's tab from the session's own process environment.
@@ -564,7 +663,7 @@ is one of several things that show beacon's state. Reading the environment of
 the `claude` process on a recorded terminal ties a session to its tab without
 beacon recording anything for Bridge.
 
-## Events come from rig, not from transcript folders
+### Events come from rig, not from transcript folders
 
 **Decided** (not yet built): rig relays every event to one file as the tool call
 that announced it finishes, labeled with the tool that ran it, and Bridge reads
@@ -596,7 +695,7 @@ color as rig's `theme.yml` defines it: Claude `#d97757`, Codex `#8b93ff`, Grok
 pinned copy's, and what each tool's post-tool hook receives. rig's practice is
 to try a Codex or Grok hook live before relying on it.
 
-## Required plugins
+### Required plugins
 
 **Decided:** Bridge is built to work with rig, beacon, lookout, and anchor.
 Other bridge.ai plugins (sextant, mate, …) are adopted explicitly, as Bridge
@@ -622,107 +721,29 @@ contract (`contract_version_1`) rather than release.
 the bundled one could then stop talking. Anchor would then need to drive the
 server's own binary: the zellij process the pane descends from.
 
-## Bridge owns ⌘, the program in the tab owns Ctrl
+## Building Bridge
 
-**Decided:** every tab's zellij session starts locked, from a keys preset Bridge
-writes at launch from zellij's own default: each mode returns to Locked rather
-than Normal, and Ctrl+G is the way in. Bridge's ⌘ keys cover what zellij's modes
-were needed for day to day: new tabs, splits, moving between panes (⌘[ ⌘] and
-⌥⌘ arrows), clearing (⌘K), and the scrollback (⌘F).
+### Release and dev are two apps
 
-zellij's default keys catch Ctrl+P, Ctrl+T, Ctrl+N, Ctrl+S, Ctrl+O, Ctrl+H,
-Ctrl+B, Ctrl+G, and Ctrl+Q before the shell or Claude Code sees them, which
-fought the programs Bridge exists to run: the shell and Claude Code each bind
-several of them. The unlock-first preset was weighed and passed over: it
-keeps Alt bindings live while locked, and with Option sent as Meta those take
-Alt+F and Alt+P from the shell and Claude Code. Dumping the default preset at
-launch keeps the preset in step with the bundled zellij rather than a copy that
-drifts.
+**Decided:** `scripts/bundle.sh --dev` builds "Bridge Dev", a separate app with
+its own bundle id, icon, state folder, and session prefix, and only it answers
+the debug hook.
 
-⌘F opens the scrollback in the user's editor (`edit-scrollback`) rather than
-zellij's search mode, whose field is drawn in the bars Bridge hides.
+This replaced an environment variable that gave a test copy its own profile.
+That variable had to be remembered on every launch, and a copy launched without
+it could restore, adopt, or discard the user's real tabs. A separate app makes
+the safe thing the default.
 
-**Reopen when** zellij's keys are wanted without Ctrl+G often enough to cost
-more than the collisions did, or zellij's search can draw without its bars.
+### Bridge Dev is marked across the window
 
-## The ⌘ keys follow the Mac's
+**Decided:** every Bridge Dev window wears its icon's orange: a border, a
+striped band along the terminal's top edge with a DEV label, a sidebar and
+gutters washed with it, and `DEV · ` before the title.
 
-**Decided:** ⌘ and a tab's number select it, two digits past nine (⌘1 ⌘0 for tab
-10), and ⇧⌘1–9 are gone; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab move
-between tabs beside ⌘↑ ⌘↓; F2 renames the tab and ⇧F2 the workspace; ⇧⌘P opens
-search on menu commands alone; and ⌘P with nothing typed highlights the tab you
-were in before, so ⌘P Return goes back.
+The Dock icon alone left a Dev window looking like the Bridge you work in once
+it was in front, and a Dev window is where things get discarded. The orange is
+the icon's DEV band, and it's also beacon's color for a working session. That is
+acceptable because Dev's marks are the window's frame and stripes, never a dot
+on a tab, which is the only place beacon's color appears.
 
-Each tab's number is the one the sidebar shows, so no key shifts which tabs the
-digits reach. Past nine, a digit that begins a two-digit number waits half a
-second for the next; with nine or fewer nothing waits, and ⌘2 with twelve tabs
-doesn't either, since no tab 20 exists. Lifting ⌘ ends the wait. ⌘9 as the last
-tab, as browsers have it, was tried first: it left tabs 9 to the last without a
-number, and with two tabs labeled them ⌘1 and ⌘9. Selecting the first digit's
-tab at once and moving on when a second came was weighed and passed over: the
-tab flashes by on the way. The other
-keys are what browsers, Terminal, iTerm2, Finder, and VS Code already taught.
-Moving tabs from the keyboard was left out: dragging covers it and it hasn't
-been wanted.
-
-**Reopen when** someone keeps more than eight tabs and reaches for the ones past
-eight often.
-
-## Settings is a card, not a panel page
-
-**Decided:** ⌘, shows settings in a card over the terminal, like search, rather
-than as a side panel page. Escape, ⌘,, or its × puts it away.
-
-Settings is visited, not kept open beside the work the way the session page and
-calendar are. A modal sheet or a flip to the window's back would hide the
-terminal, and font, size, and ligature changes are judged by watching it change;
-the card leaves it in view around the edges, where a prompt's text sits. The card
-isn't movable: a drag before every adjustment costs more than the few columns
-it covers.
-
-**Reopen when** a setting's effect shows where the card sits.
-
-## ⌘` shows every tab at once
-
-**Decided:** ⌘` covers the window with a live picture of every tab in every open
-workspace, grouped by workspace, with a filter at the top that takes the
-keyboard. It replaces macOS's own ⌘`, which moved to the app's next window.
-
-Search (⌘P) finds a tab by what you remember of it; the overview finds it by
-what it looks like, which is how a tab is often remembered: the one with the
-split, the one with the long build log. Mission Control shows windows, and a
-Bridge window shows one tab of many, so it can't do this. ⌘` was taken because
-it's the key the Mac already teaches for "my other windows", and the overview
-reaches every workspace's tabs, a superset of cycling the windows. The filter
-follows the search-first tenet and ranks as search does, so typing narrows the
-pictures to the tabs ⌘P would list. Closed workspaces are left out: they
-have no client drawing, so there's nothing to picture, and search lists them.
-
-Each picture is drawn by SwiftTerm's `TerminalRenderView` from the tab's
-`terminalContentSnapshot`, the terminal's font scaled by how much smaller the
-picture is. A render of the terminal view itself misses its rows (the debug
-hook's snapshot has to capture the window for the same reason), and a window
-capture can't see a tab that isn't showing. Moving each tab's own terminal view
-into the grid, scaled, was passed over: the views would need to be shrunk or
-reparented without resizing the zellij clients behind them.
-
-**Reopen when** ⌘` is wanted back for cycling windows, or the overview should
-include closed workspaces, which would mean keeping a last picture of each
-tab.
-
-## A workspace is numbered until you name it
-
-**Decided:** a workspace the user hasn't named is `Workspace <n>`: `Workspace 1`
-while it's the only one, and ⌘N's new one the lowest number free. Bridge no
-longer names a workspace after the beacon project most of its tabs are on.
-
-Most of the time there's one workspace, and its name isn't shown at all; the
-name matters only once a second window opens, to tell the two apart. Naming
-after the project changed the name under the user as tabs' sessions came and
-went, gave the first workspace a project name and the second a number, and
-numbered a repeated project (`bridge 2`) in a way that read like a workspace
-count. A number that stays put, plus the rename the user can always give, is
-less to keep track of.
-
-**Reopen when** windows with unnamed workspaces are routinely hard to tell
-apart and renaming them is the step people skip.
+**Reopen when** the shared orange is mistaken for a session's state.

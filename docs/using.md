@@ -1,5 +1,8 @@
 # Using Bridge
 
+Everything Bridge does, for looking things up. To see it in motion first, take the
+[tour](tour.md).
+
 ## Tabs
 
 Each tab is its own zellij session. A new tab (⌘T) opens at the end of the
@@ -27,7 +30,7 @@ project and task; without, the focused pane's title and folder.
   in the same folder.
 - **Open a file** a program printed by ⌘-clicking its path, such as the title of
   a diff in revdiff. It opens in VS Code, or the
-  [editor you set](settings.md), at the line for a path like `src/main.swift:12`. The path needs a slash in it: a bare `main.swift` isn't
+  [editor you set](settings.md?id=editor), at the line for a path like `src/main.swift:12`. The path needs a slash in it: a bare `main.swift` isn't
   a link. ⌘-clicking a URL opens your browser.
 - **Drop a file or folder** from Finder on a pane to put its full path there,
   escaped for the shell. The pane takes the focus, so you can keep typing.
@@ -53,14 +56,20 @@ close, minimize, and zoom buttons come back on their own.
   top of the terminal beside the sidebar (`⌘1 beacon`), for a moment; a hidden
   sidebar stays hidden.
 
-The buttons at the bottom of the sidebar open the
-[calendar](using.md?id=the-calendar) once it's turned on, and
-[settings](settings.md).
+The sidebar has no other buttons. ⌘, opens [settings](settings.md). Once it's
+turned on, the [calendar](using.md?id=the-calendar) opens with ⌘J or from the
+terminal's top right corner.
 
 In full screen, push the pointer to the top of the screen and a large **Exit
 Full Screen** button drops in below the menu bar.
 
 ## Keys
+
+Hold ⌘ and each control shows its own key. A key that isn't listed here goes to
+the tab. Escape closes the overview, search, settings, and the side panel when
+one has the keyboard.
+
+### Tabs and workspaces
 
 | Keys | Does |
 |:---|:---|
@@ -71,38 +80,50 @@ Full Screen** button drops in below the menu bar.
 | ⌘W | Close the tab |
 | ⇧⌘T | Reopen the last tab closed, with its window if that closed too |
 | F2 / ⇧F2 | Rename the tab / the workspace |
+| ⌘N | New workspace, in a new window |
+
+### Panes
+
+| Keys | Does |
+|:---|:---|
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
 | ⌘[ / ⌘] | Previous / next pane |
 | ⌥⌘ arrows | The pane in that direction |
 | ⌘K | Clear the focused pane and its scrollback |
 | ⌘F | Open the focused pane's scrollback in your editor, to search it |
-| ⌘/ | Pin or hide the sidebar |
+
+### Finding and showing
+
+| Keys | Does |
+|:---|:---|
 | ⌘P or F1 | Search tabs, directories, pages, and commands |
 | ⇧⌘P | Search commands |
+| ⌘\` | Overview: every open tab at once |
 | ⌘I | Show or hide the session page |
 | ⌘J | Show or hide the calendar |
+| ⌘/ | Pin or hide the sidebar |
 | ⌘, | Show or hide settings |
-| ⌘= / ⌘- / ⌘0 | Bigger / smaller / back to config.kdl's sizes: the terminal, the sidebar's tabs, and the side panel |
-| ⌘N | New workspace, in a new window |
-| ⌘` | Overview: every open tab at once |
-| ⌘Q | Quit, leaving every session running |
 
-Every other key goes to the tab. Escape closes the overview, search, settings, and the side
-panel when one has the keyboard.
+### Size and quitting
+
+| Keys | Does |
+|:---|:---|
+| ⌘= / ⌘- / ⌘0 | Bigger / smaller / back to config.kdl's sizes: the terminal, the sidebar's tabs, and the side panel |
+| ⌘Q | Quit, leaving every session running |
 
 The size you pick with ⌘= and ⌘- lasts until ⌘0 or quitting; `config.kdl`
 keeps the sizes Bridge starts at.
 
 ## The overview
 
-⌘` covers the window with every tab of every open workspace at once, each a live
+⌘\` covers the window with every tab of every open workspace at once, each a live
 picture of its terminal with its panes, grouped by workspace with the window
 you're in first. The tab you're in is highlighted; the arrows move across the
 pictures (Tab and ⇧Tab too), and Return or a click goes to the tab, bringing its
 window forward. Type to narrow the pictures to the tabs search would find.
 The ⌘ number under a picture goes to that tab as it does anywhere; past nine
 tabs, ⌘1 holds the overview open on tab 1 for half a second in case ⌘0 follows.
-Escape, ⌘` again, or a click outside the pictures puts it away. It takes ⌘` from
+Escape, ⌘\` again, or a click outside the pictures puts it away. It takes ⌘\` from
 macOS's next-window key: the overview reaches every workspace's tabs instead.
 
 ## Searching tabs
@@ -154,7 +175,7 @@ Bridge bounces its Dock icon if it's in the background, and the calendar button
 shows a blue dot until you open the page.
 
 The calendar is off until `config.kdl` holds `calendar true`
-([settings](settings.md)). The first time the page opens, macOS asks whether
+([settings](settings.md?id=calendar)). The first time the page opens, macOS asks whether
 Bridge can access your calendars; reading them takes **Full Access**, which
 macOS also extends to whatever runs in Bridge's tabs. To get an Exchange or
 Microsoft 365 calendar here, add the account under System Settings › Internet

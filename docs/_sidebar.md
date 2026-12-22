@@ -1,5 +1,6 @@
 - [Home](/README.md)
 - **Use**
+  - [Tour](/tour.md)
   - [Using Bridge](/using.md)
   - [beacon and events](/beacon-and-events.md)
   - [Settings](/settings.md)

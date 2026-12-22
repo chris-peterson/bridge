@@ -721,6 +721,29 @@
     }
     /* masthead:block host-corner */
   </style>
+  <!-- masthead:block bridge-style -->
+  <style>
+    /* docsify stops 16px short of a heading it scrolls to, and the rail counts a heading as reached
+       within 9px, so a clicked row left the row before it highlighted. */
+    :root { --scroll-padding-top: 8px; }
+    /* A folded row keeps its width, which the rail is sized from, and gives up its height. */
+    .page-toc a.folded { height: 0; padding-block: 0; visibility: hidden; }
+    .page-toc a.within { color: var(--page-toc-link-color--active); border-left-color: var(--page-toc-link-color--active); font-weight: 500; }
+    /* A heading that is a name in code (the spec's ids) reads as a heading, not a highlighted chip. */
+    .markdown-section :is(h2, h3, h4) code { padding: 0; background: none; color: inherit; }
+    /* Tables read from the top of the row, and never break inside a word; one that is too wide scrolls. */
+    .markdown-section td { vertical-align: top; }
+    .markdown-section td, .markdown-section td :is(a, code) { overflow-wrap: normal; word-break: normal; }
+    /* On a phone, a table with lists in its cells stacks each row instead of squeezing two columns. */
+    @media (max-width: 768px) {
+      .markdown-section td code { white-space: normal; }
+      .markdown-section table:has(td br) thead:has(th:not(:empty)) { display: none; }
+      .markdown-section table:has(td br) :is(tbody, tr, td) { display: block; }
+      .markdown-section table:has(td br) td:first-child { border-bottom: 0; padding-bottom: 0; }
+      .markdown-section table:has(td br) td + td { border-top: 0; }
+    }
+  </style>
+
   <!-- masthead:block theme-script -->
   <script>
     // Theme: honor saved preference, then system preference, then dark
@@ -1191,6 +1214,45 @@
       ]
     };
   </script>
+
+  <!-- masthead:block bridge-toc-fold -->
+  <!-- A long page's contents rail, cut down. Requirement ids (h4) are never listed, since a column of
+       them says nothing; and past MAX_ROWS, a section's entries show only while you're in that section. -->
+  <script>
+    window.$docsify.plugins.push(function tocFold(hook) {
+      var MAX_ROWS = 20;
+      function fold() {
+        var rail = document.querySelector('.page-toc');
+        if (!rail || rail.dataset.folding) return;
+        rail.dataset.folding = 'true';
+        var section = null, entry = null;
+        var rows = Array.from(rail.querySelectorAll('a')).map(function (link) {
+          var id = decodeURIComponent(link.getAttribute('href').split('?id=')[1]);
+          var level = Number(document.getElementById(id).tagName.charAt(1));
+          if (level === 2) section = entry = link;
+          if (level === 3) entry = link;
+          return { link: link, level: level, section: section, entry: entry };
+        });
+        var long = rows.filter(function (row) { return row.level < 4; }).length > MAX_ROWS;
+        function update() {
+          var active = rows.find(function (row) { return row.link.classList.contains('active'); }) || rows[0];
+          rows.forEach(function (row) {
+            var hidden = row.level > 3 || (long && row.level === 3 && row.section !== active.section);
+            row.link.classList.toggle('folded', hidden);
+            row.link.classList.toggle('within', row.link === active.entry && row !== active);
+          });
+        }
+        new MutationObserver(update).observe(rail, { subtree: true, attributeFilter: ['class'] });
+        update();
+      }
+      hook.doneEach(fold);
+      hook.mounted(function () { document.addEventListener('masthead:content-changed', fold); });
+    });
+  </script>
+
+  <!-- masthead:block bridge-demos -->
+  <!-- The animated Bridge windows and the settings count: <bridge-demo> and <bridge-settings-count> -->
+  <script src="demo/bridge-demo.js"></script>
 
   <!-- masthead:block scripts -->
   <!-- Docsify core -->

@@ -1,5 +1,8 @@
 # beacon and events
 
+Bridge learns what your agents are doing from two places: beacon, which colors
+their tabs, and the events their plugins announce, which you can read back later.
+
 ## beacon on your tabs
 
 [beacon](https://github.com/chris-peterson/beacon) is a Claude Code plugin that

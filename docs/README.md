@@ -1,13 +1,40 @@
-# <img src="favicon.svg" alt="Bridge" width="64" height="64" style="vertical-align: middle"> Bridge
+# <img src="favicon.svg" alt="" width="64" height="64" style="vertical-align: middle"> Bridge
 
-Bridge is a Mac app for working with several AI coding sessions at once. Each tab
-is a [zellij](https://github.com/zellij-org/zellij) session, so a tab keeps
-running when you close Bridge, and its panes, layouts, and scrollback are all
-zellij's. Tabs stack down the left like the Dock, and
-[beacon](https://github.com/chris-peterson/beacon) paints each one with the
-state of the Claude Code session inside it: gray while it's idle, orange while
-it works, red when it's waiting on you. You see which session wants you without
-switching to it.
+**A modern terminal and session manager for AI-assisted development.** Bridge is a
+Mac terminal built for running several coding agents at once. Think iTerm, minus the
+overwhelming settings. Every session gets a tab down the left, and the tab shows
+whether its agent is working, finished, or waiting on you.
+
+<bridge-demo scene="attention">
+Answering a blocked agent and getting back to your own work, without leaving the
+keyboard.
+</bridge-demo>
+
+Underneath, each tab is a [zellij](https://github.com/zellij-org/zellij) session,
+so it keeps running when Bridge is closed. The colors come from
+[beacon](https://github.com/chris-peterson/beacon), a Claude Code plugin.
+
+## What it's designed for
+
+1. **[Minimize distractions](tour.md?id=minimize-distractions).** Color means a
+   session's state and nothing else. No popups over your work, no toolbars.
+2. **[Minimize keystrokes](tour.md?id=minimize-keystrokes).** Whatever opens is
+   ready to type in, with the likeliest choice already picked.
+3. **[Minimize reliance on the mouse](tour.md?id=minimize-reliance-on-the-mouse).**
+   Getting around takes only the keyboard. Hold ⌘ to see the keys.
+4. **[Intuitive behaviors](tour.md?id=intuitive-behaviors).** The shortcuts are the
+   ones your browser and your Mac already taught you, and quitting doesn't stop your agents.
+
+The [tour](tour.md) shows each one in motion.
+
+## Settings
+
+<bridge-settings-count>
+iTerm2's settings next to Bridge's.
+</bridge-settings-count>
+
+Bridge prefers convention over configuration. You set only what's a matter of
+personal preference, such as the [font and text size](settings.md?id=font).
 
 ## Quickstart
 
@@ -29,6 +56,7 @@ its tab takes the project's name and its color.
 
 ## Where to go next
 
+- [Tour](tour.md): how Bridge behaves, animated.
 - [Using Bridge](using.md): tabs, workspaces, the keyboard, and what happens when
   you quit.
 - [beacon and events](beacon-and-events.md): how tabs get their colors, and the

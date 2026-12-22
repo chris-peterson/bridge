@@ -9,7 +9,7 @@ family with its license. `scripts/bundle.sh` copies the folder into
 fonts for Bridge alone, so nothing else on the Mac sees them. Why these two, and
 why only these, is in [the decision](decisions.md?id=jetbrains-mono-and-fira-code-ship-in-the-app).
 
-| Family | Version | Faces | Size in the app | License |
+| Family | Version | Faces | Size | License |
 |:---|:---|:---|---:|:---|
 | [JetBrains Mono](#jetbrains-mono) | 2.304 | Regular, Bold, Italic, Bold Italic | 1,082 KB | SIL OFL 1.1 |
 | [Fira Code](#fira-code) | 6.2 | Regular, Bold | 595 KB | SIL OFL 1.1 |
