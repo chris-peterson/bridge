@@ -218,6 +218,19 @@ of the selected tab and one other tab in turn, every three seconds.
 When the user drags in a tab's terminal, the system shall leave the window where
 it is, so the drag selects text.
 
+#### `TAB-14`
+When the user ⌘-clicks a path in a tab's terminal, the system shall open the
+file in the editor (SETTINGS-12), at the line and column when the path ends in
+`:line` or `:line:column`. The system shall look for a relative path in the focused pane's
+directory, then in each directory above it up to the root of its git repository.
+Where the editor's command can't be found, or the path is a directory, the system
+shall open it with its default application.
+
+#### `TAB-15`
+If a path in a tab's terminal names nothing that exists (e.g. a slash command),
+then the system shall leave it without its ⌘ underline and pointing hand, and
+a ⌘-click on it shall do nothing.
+
 ### `SIDEBAR`
 The stacked-tab sidebar
 
@@ -713,7 +726,7 @@ made, its filter taking the keyboard, closed by ⌘,, Escape, or its ×, listing
 with a control that changes it (the list of fonts SETTINGS-11 offers, a
 stepper for the font size, a slider for the interface scale that stops at each
 tenth, a switch for ligatures while SETTINGS-10 shows it, a switch for the
-calendar), and the line in `config.kdl`
+calendar, a field for the editor's command), and the line in `config.kdl`
 that set it (or Default), with an Edit config.kdl button and the file's path.
 While `config.kdl` doesn't read cleanly (SETTINGS-03), the controls shall be
 disabled.
@@ -766,6 +779,13 @@ terminal would draw them, ligatures on or off as SETTINGS-10 sets them. A font `
 also be listed, so it stays chosen. The settings page shall show only the font in
 use until the user asks to change it, then the list; choosing a font, or Escape,
 shall fold the list again.
+
+#### `SETTINGS-12`
+The system shall open ⌘-clicked files (TAB-14) with `editor "<command>"`, run
+with the login shell's environment and the file as its last argument, written
+`path:line:column` as far as they are known. Without one, or with a blank one,
+the command is `code --goto`, VS Code's, which the system shall find in VS Code
+itself when it isn't on the PATH.
 
 ### `ZELLIJ`
 The bundled zellij

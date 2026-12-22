@@ -583,7 +583,7 @@ final class StateFileTests: XCTestCase {
 
     func testSettingsReadTheFontLine() throws {
         XCTAssertEqual(try BridgeConfig.parse(BridgeConfig.template),
-                       BridgeConfig(fontName: "JetBrainsMono-Regular", fontSize: 15, ligatures: true, calendar: false, interfaceScale: 1.2))
+                       BridgeConfig(fontName: "JetBrainsMono-Regular", fontSize: 15, ligatures: true, calendar: false, interfaceScale: 1.2, editor: "code --goto"))
         let config = try BridgeConfig.parse("font \"SFMono-Regular\" size=13")
         XCTAssertEqual(config, BridgeConfig(fontName: "SFMono-Regular", fontSize: 13))
     }
@@ -956,6 +956,104 @@ final class TerminalViewTests: XCTestCase {
     }
 }
 
+final class PathLinkTests: XCTestCase {
+    private var root = ""
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("links-\(UUID().uuidString)").path
+        for folder in [".git", "docs", "src/deep"] {
+            try FileManager.default.createDirectory(atPath: "\(root)/\(folder)", withIntermediateDirectories: true)
+        }
+        for file in ["docs/a.md", "src/b.swift", "src/deep/c.swift"] {
+            try Data().write(to: URL(fileURLWithPath: "\(root)/\(file)"))
+        }
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(atPath: root) }
+
+    private func resolve(_ link: String, in folder: String = "") -> String? {
+        PathLink.resolve(link, from: root + folder).map { $0.location.replacingOccurrences(of: root, with: "") }
+    }
+
+    func testAPathIsFoundFromThePanesFolderAndItsRepositorysRoot() {
+        XCTAssertEqual(resolve("docs/a.md"), "/docs/a.md")
+        XCTAssertEqual(resolve("deep/c.swift", in: "/src"), "/src/deep/c.swift")
+        XCTAssertEqual(resolve("docs/a.md", in: "/src/deep"), "/docs/a.md")
+        XCTAssertEqual(resolve("../b.swift", in: "/src/deep"), "/src/b.swift")
+        XCTAssertEqual(resolve("\(root)/docs/a.md", in: "/src"), "/docs/a.md")
+        XCTAssertNil(PathLink.resolve("docs/a.md", from: nil))
+    }
+
+    func testOutsideARepositoryOnlyThePanesFolderCounts() throws {
+        try FileManager.default.removeItem(atPath: root + "/.git")
+        XCTAssertNil(resolve("docs/a.md", in: "/src"))
+        XCTAssertEqual(resolve("docs/a.md"), "/docs/a.md")
+    }
+
+    func testTheLineAndColumnAreKept() {
+        XCTAssertEqual(resolve("src/b.swift:12"), "/src/b.swift:12")
+        XCTAssertEqual(resolve("src/b.swift:12:4"), "/src/b.swift:12:4")
+    }
+
+    func testWordsAfterThePathComeOff() {
+        XCTAssertEqual(resolve("src/b.swift and docs/a.md"), "/src/b.swift")
+        XCTAssertEqual(resolve("docs/a.md."), "/docs/a.md")
+    }
+
+    func testASlashCommandNamesNothing() {
+        for command in ["/commit", "/anchor:commit", "/docs", "/docs the folder", "/"] {
+            XCTAssertNil(resolve(command), command)
+        }
+    }
+
+    func testAPathShortenedFromTheLeftIsFound() {
+        XCTAssertEqual(resolve("/docs/a.md"), "/docs/a.md")
+    }
+
+    func testTheEditorIsVSCodeUntilConfigNamesAnother() throws {
+        XCTAssertEqual(try BridgeConfig.parse("").editorCommand, "code --goto")
+        XCTAssertEqual(try BridgeConfig.parse("editor \"\"").editorCommand, "code --goto")
+        XCTAssertEqual(try BridgeConfig.parse("editor \"zed\"").editorCommand, "zed")
+    }
+
+    @MainActor
+    func testTheEditorsCommandGetsTheLocationAsOneArgument() throws {
+        let file = root + "/it's $(here) a.txt"
+        try Data().write(to: URL(fileURLWithPath: file))
+        let out = root + "/out"
+        Editor.command = "printf '%s|' --goto >'\(out)'; printf '%s' >>'\(out)'"
+        defer { Editor.command = Editor.defaultCommand }
+        Editor.open(PathLink(path: file, line: 3), environment: [:]) { XCTFail("the command ran") }
+        let written = expectation(for: NSPredicate { _, _ in (try? String(contentsOfFile: out, encoding: .utf8)) == "--goto|\(file):3" }, evaluatedWith: nil)
+        wait(for: [written], timeout: 5)
+    }
+
+    @MainActor
+    func testAMissingEditorHandsTheFileBack() {
+        Editor.command = "no-such-editor"
+        defer { Editor.command = Editor.defaultCommand }
+        let handedBack = expectation(description: "handed back")
+        Editor.open(PathLink(path: root + "/docs/a.md"), environment: ["PATH": "/usr/bin:/bin"]) { handedBack.fulfill() }
+        wait(for: [handedBack], timeout: 5)
+    }
+
+    func testURLsAreNotPaths() {
+        for url in ["https://example.com/a", "mailto:a@b.c", "file:///tmp/a", "tel:5551234"] {
+            XCTAssertFalse(PathLink.isPath(url), url)
+        }
+    }
+
+    @MainActor
+    func testThePointerShowsAHandOnlyOverAPathThatExists() {
+        let terminal = BridgeTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        terminal.paneDirectory = { [root] in root }
+        XCTAssertFalse(terminal.pointerShowsHand(overLink: "/commit", isExplicit: false))
+        XCTAssertEqual(terminal.linkUnderlineColor, .clear)
+        XCTAssertTrue(terminal.pointerShowsHand(overLink: "docs/a.md", isExplicit: false))
+        XCTAssertNil(terminal.linkUnderlineColor)
+    }
+}
+
 final class ConfigEditTests: XCTestCase {
     func testReplacesTheLiveLineAndKeepsComments() {
         let text = "// mine\nfont \"Menlo-Regular\" size=13\ncalendar false\n"
@@ -964,10 +1062,10 @@ final class ConfigEditTests: XCTestCase {
 
     func testTheTemplateIsSortedWithoutComments() {
         let lines = BridgeConfig.template.split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines, ["calendar false", "font \"JetBrainsMono-Regular\" ligatures=true size=15", "interface scale=1.2"])
+        XCTAssertEqual(lines, ["calendar false", "editor \"code --goto\"", "font \"JetBrainsMono-Regular\" ligatures=true size=15", "interface scale=1.2"])
         XCTAssertEqual(lines, lines.sorted())
         let config = try? BridgeConfig.parse(BridgeConfig.template)
-        XCTAssertEqual(config?.line(for: "font"), lines[1])
+        XCTAssertEqual(config?.line(for: "font"), lines[2])
     }
 
     func testUncommentsACommentedLine() {
@@ -999,6 +1097,9 @@ final class ConfigEditTests: XCTestCase {
         store.set("interfaceScale", to: 1.2)
         store.set("fontName", to: "PTMono-Regular")
         store.set("fontName", to: "")
+        store.set("editor", to: "zed")
+        XCTAssertEqual(store.config.editorCommand, "zed")
+        store.set("editor", to: " ")
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), BridgeConfig.template)
     }
 

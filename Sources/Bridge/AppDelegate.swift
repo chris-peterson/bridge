@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastWindow = saved?.lastWindow
         style = settings.style
         applyTextSizes()
+        Editor.command = settings.config.editorCommand
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settings.watch()
         sessions = SessionDirectory(stateDir: Paths.beaconStateDir(environment: ProcessInfo.processInfo.environment))
@@ -864,6 +865,7 @@ extension AppDelegate: SidePanelHost {
 
     private func settingsChanged() {
         style = settings.style.resized(by: fontStep)
+        Editor.command = settings.config.editorCommand
         applyTextSizes()
         for controller in windows {
             controller.applyStyle(style)

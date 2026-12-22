@@ -103,6 +103,13 @@ input.tabtext {
 }
 input.tabtext::placeholder { color: var(--text3); }
 input.tabtext:focus { background: rgba(255,255,255,.08); box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
+input.command {
+  width: 190px; box-sizing: border-box; height: 26px; border-radius: 7px; border: 0; outline: 0;
+  background: rgba(255,255,255,.07); color: var(--text); padding: 0 9px;
+  font: 12px var(--mono); -webkit-user-select: text;
+}
+input.command:focus { box-shadow: 0 0 0 1px rgba(255,255,255,.2); }
+input.command:disabled { opacity: .4; }
 .day { color: var(--text3); font-size: 11.5px; padding: 12px 18px 4px; }
 .ev {
   display: block; width: calc(100% - 16px); margin: 0 8px; text-align: left;
@@ -642,7 +649,7 @@ function notches(c, v) {
   return html;
 }
 
-/// A setting's control: a switch, a menu of choices, a number stepped by its step (1 without
+/// A setting's control: a switch, a menu of choices, a line of text, a number stepped by its step (1 without
 /// one), or a number slid along notches a step apart.
 function control(c, shown, off) {
   const dis = off ? " disabled" : "";
@@ -651,6 +658,8 @@ function control(c, shown, off) {
     return `<button class="switch" role="switch" aria-checked="${c.value}" data-set="${key}"${dis}></button>`;
   if (c.kind === "choice")
     return `<select class="choice" data-set="${key}"${dis}>${c.options.map(o => `<option value="${esc(o.value)}"${o.value === c.value ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
+  if (c.kind === "text")
+    return `<input class="command" type="text" data-set="${key}" value="${esc(c.value)}" spellcheck="false" autocomplete="off"${dis}>`;
   if (c.kind === "stepper")
     return `<span class="stepper"><button data-set="${key}" data-step="-1" title="Smaller"${c.value <= c.min || off ? " disabled" : ""}>−</button><output>${esc(shown)}</output><button data-set="${key}" data-step="1" title="Larger"${c.value >= c.max || off ? " disabled" : ""}>+</button></span>`;
   // The fonts stay folded behind the one in use until the user asks to change it.
@@ -951,7 +960,11 @@ document.addEventListener("click", e => {
   if (t.matches("pre.well.clipped")) t.classList.add("open");
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && state.open) { e.preventDefault(); back(); }
+  const command = e.target.closest?.("input.command");
+  if (command && e.key === "Enter") { e.preventDefault(); command.blur(); }
+  // Escape puts back what the field held, and only then closes the page.
+  else if (command && e.key === "Escape" && command.value !== command.defaultValue) { e.preventDefault(); command.value = command.defaultValue; }
+  else if (e.key === "Escape" && state.open) { e.preventDefault(); back(); }
   else if (e.key === "Escape" && state.fontsOpen) {
     e.preventDefault();
     state.fontsOpen = false;
@@ -963,7 +976,7 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
-  if (t.matches("select[data-set]")) post({ type: "setSetting", key: t.dataset.set, value: t.value });
+  if (t.matches("select[data-set], input.command")) post({ type: "setSetting", key: t.dataset.set, value: t.value });
   // A slider writes where it comes to rest; while it moves, only the page follows it.
   if (t.matches("input[type=range][data-set]")) post({ type: "setSetting", key: t.dataset.set, value: Number(t.value) });
 });

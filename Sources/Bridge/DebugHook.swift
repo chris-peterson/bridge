@@ -9,6 +9,7 @@ import AppKit
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
 /// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
 /// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, exitButton and exitButtonHide (the Exit Full Screen button, WORKSPACE-18), renameTab (the session page's name field, as a double-click on a tab opens it), windowFrame (logged).
+/// cmdHover:<column>,<row> and cmdClick:<column>,<row> (the pointer over, or a click on, that cell of the terminal from 0,0, ⌘ held; cmdHover takes its own snapshot).
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
 @MainActor
 final class DebugHook: NSObject {
@@ -123,9 +124,39 @@ final class DebugHook: NSObject {
             } else if action.hasPrefix("frame:") {
                 let parts = action.dropFirst(6).split(separator: ",").compactMap { Double($0) }
                 if parts.count == 4 { controller.window?.setFrame(NSRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3]), display: true) }
+            } else if action.hasPrefix("cmdHover:") {
+                // SwiftTerm underlines a link only once it has seen ⌘ go down. Photographed at once:
+                // the next pointer refresh finds the real ⌘ up and drops the underline.
+                let terminal = controller.store.selected?.terminal
+                if let down = commandKey(down: true, in: controller.window) { terminal?.flagsChanged(with: down) }
+                commandPointer(action.dropFirst(9), [.mouseMoved], in: controller)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                    self?.snapshot(controller.window)
+                    if let up = self?.commandKey(down: false, in: controller.window) { terminal?.flagsChanged(with: up) }
+                }
+            } else if action.hasPrefix("cmdClick:") {
+                commandPointer(action.dropFirst(9), [.leftMouseDown, .leftMouseUp], in: controller)
             } else if action.hasPrefix("ctrl:"), let letter = action.dropFirst(5).first?.asciiValue {
                 // Types Ctrl+<letter> into the selected tab, as the keyboard would.
                 controller.store.selected?.terminal.send([letter & 0x1f])
+            }
+        }
+    }
+
+    /// Hands the selected terminal mouse events on a cell, as `cmdHover` and `cmdClick` ask.
+    private func commandPointer(_ cell: Substring, _ types: [NSEvent.EventType], in controller: WorkspaceWindowController) {
+        let parts = cell.split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 2, let window = controller.window, let terminal = controller.store.selected?.terminal else { return }
+        let size = terminal.caretFrame.size
+        let point = NSPoint(x: (parts[0] + 0.5) * size.width, y: terminal.bounds.height - (parts[1] + 0.5) * size.height)
+        for type in types {
+            guard let event = NSEvent.mouseEvent(with: type, location: terminal.convert(point, to: nil), modifierFlags: .command,
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: type == .mouseMoved ? 0 : 1, pressure: 0) else { continue }
+            switch type {
+            case .leftMouseDown: terminal.mouseDown(with: event)
+            case .leftMouseUp: terminal.mouseUp(with: event)
+            default: terminal.mouseMoved(with: event)
             }
         }
     }
@@ -147,10 +178,15 @@ final class DebugHook: NSObject {
 
     /// Lets go of ⌘, as `cmdUp` asks.
     private func releaseCommand(_ window: NSWindow?) {
-        guard let window, let event = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                       windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
-                                                       isARepeat: false, keyCode: 55) else { return }
+        guard let event = commandKey(down: false, in: window) else { return }
         NSApp.postEvent(event, atStart: false)
+    }
+
+    private func commandKey(down: Bool, in window: NSWindow?) -> NSEvent? {
+        guard let window else { return nil }
+        return NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: down ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                                isARepeat: false, keyCode: 55)
     }
 
     /// Captures Bridge's own window, which needs no Screen Recording grant. A view or layer

@@ -27,8 +27,8 @@ struct SettingsSnapshot: Encodable {
         var control: Control?
     }
 
-    /// A toggle, a choice among options (a menu, or a list of fonts with their details), or a
-    /// number between min and max, stepped by buttons or slid along notches.
+    /// A toggle, a choice among options (a menu, or a list of fonts with their details), a line
+    /// of text, or a number between min and max, stepped by buttons or slid along notches.
     struct Control: Encodable {
         var kind: String
         var key: String

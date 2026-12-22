@@ -50,6 +50,8 @@ final class SettingsStore {
                                      marks: Interface.marks)),
                 .init(label: "Calendar page (⌘J)", value: config.calendarOn ? "On" : "Off", source: config.calendar.map { "calendar \($0)" },
                       control: .init(kind: "toggle", key: "calendar", value: .bool(config.calendarOn))),
+                .init(label: "Editor (⌘-click)", value: config.editorCommand, source: config.line(for: "editor"),
+                      control: .init(kind: "text", key: "editor", value: .string(config.editorCommand))),
             ],
             error: problem
         )
@@ -99,6 +101,10 @@ final class SettingsStore {
         case "calendar":
             guard let on = value as? Bool else { return }
             next.calendar = on
+        case "editor":
+            guard let command = value as? String else { return }
+            next.editor = command
+            next.editor = next.editorCommand
         case "ligatures":
             guard let on = value as? Bool else { return }
             next.ligatures = on
@@ -106,7 +112,7 @@ final class SettingsStore {
             return
         }
         guard next != config else { return }
-        let node = ["calendar": "calendar", "interfaceScale": "interface"][key] ?? "font"
+        let node = ["calendar": "calendar", "editor": "editor", "interfaceScale": "interface"][key] ?? "font"
         let text = (try? String(contentsOf: url, encoding: .utf8)) ?? BridgeConfig.template
         let edited = ConfigEdit.set(node, to: next.line(for: node), in: text)
         do {
@@ -194,6 +200,8 @@ extension BridgeConfig {
             return interfaceScale.map { "interface scale=\(KDL.literal(.number($0)))" }
         case "calendar":
             return calendar.map { "calendar \($0)" }
+        case "editor":
+            return editor.map { "editor \(KDL.literal(.string($0)))" }
         default:
             return nil
         }

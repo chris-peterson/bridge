@@ -34,6 +34,7 @@ flowchart TD
 | Tab | `TabSession.swift`, `TabStore.swift` | One tab: its terminal view and the zellij client running in it, and its state (running, detached, ended) |
 | Terminal | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | Runs the zellij client behind a pseudo-terminal and draws it. Nothing outside `TabSession` touches it |
 | zellij | `Zellij.swift`, `ZellijKeys.swift`, `scripts/build-zellij.sh` | The CLI Bridge drives: attach, list, kill, delete, split, focus, clear, the scrollback, and the pane probe; and the locked keys preset written at launch. The binary is built from your checkout and bundled |
+| Links | `PathLink.swift` | Finds the file a ⌘-clicked path names, from the focused pane's directory, and opens it in the editor `config.kdl` names |
 | beacon | `Beacon.swift`, `ProcessInspector.swift` | Watches beacon's state folder and works out which tab each Claude Code session runs in |
 | Events | `Events.swift` | Reads events and the hooks that replied from agent records, the events spec's registry, and each session's beacon name |
 | Side panel | `SidePanel.swift`, `SidePanelPage.swift`, `TabInfo.swift` | The session (with its tab's recent events), event, calendar, and settings pages, in a web view, talking to the app through messages. The session page's agents and what rig loaded come from `TabInfo.swift` |

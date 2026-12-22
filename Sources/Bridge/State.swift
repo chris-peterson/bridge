@@ -189,14 +189,23 @@ struct BridgeConfig: Equatable {
     /// Everything outside the terminal panes, as a share of the terminal's font size
     /// (SETTINGS-09); nil for the default, 1.2.
     var interfaceScale: Double?
+    /// The command a ⌘-clicked file opens with (SETTINGS-12); nil for the default, VS Code's.
+    var editor: String?
 
     /// Off unless config.kdl turns it on, since reading the calendar takes macOS's calendar access.
     var calendarOn: Bool { calendar ?? false }
+
+    /// A blank command means the default, as clearing the settings page's field does.
+    var editorCommand: String {
+        let command = (editor ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return command.isEmpty ? Editor.defaultCommand : command
+    }
 
     /// The file Bridge writes when there is none: every setting at its default, without
     /// comments, nodes and their properties in alphabetical order.
     static let template = """
         calendar false
+        editor "code --goto"
         font "JetBrainsMono-Regular" ligatures=true size=15
         interface scale=1.2
 
@@ -212,6 +221,8 @@ struct BridgeConfig: Equatable {
                 config.ligatures = node["ligatures"]?.bool ?? config.ligatures
             case "interface":
                 config.interfaceScale = node["scale"]?.number ?? config.interfaceScale
+            case "editor":
+                config.editor = node.arguments.first?.string ?? config.editor
             case "calendar":
                 // A bare `calendar` turns it on, as `calendar true` does.
                 config.calendar = node.arguments.first?.bool ?? true

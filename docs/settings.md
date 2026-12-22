@@ -6,7 +6,7 @@ the terminal around it as you make it. The card opens with its filter ready to
 type in; Escape, ⌘,, or its × puts it away.
 
 Change a setting right on the page: pick a font, step the font size, slide the
-interface scale, or flip the calendar on. Each change is written into `config.kdl` and applied at once.
+interface scale, flip the calendar on, or name your editor. Each change is written into `config.kdl` and applied at once.
 
 Settings live in `config.kdl`, written in [KDL](https://kdl.dev) like zellij's
 own config. A change from the page rewrites only that setting's line and leaves
@@ -16,6 +16,7 @@ its default the first time:
 
 ```text
 calendar false
+editor "code --goto"
 font "JetBrainsMono-Regular" ligatures=true size=15
 interface scale=1.2
 ```
@@ -67,6 +68,16 @@ calendar true
 
 Turns on the [calendar](using.md?id=the-calendar) (⌘J). It's off without this
 line, and Bridge never asks macOS for calendar access while it is.
+
+```text
+editor "<command>"
+```
+
+The command that opens a file you [⌘-click](using.md?id=tabs) in a tab. Bridge
+adds the file as its last argument, with the line when there is one
+(`src/main.swift:12`), which `code --goto`, `cursor --goto`, `zed`, and `subl`
+all understand. Without it, or left blank, VS Code. An editor that runs in the
+terminal, such as Vim, won't work here: the command has no terminal to draw in.
 
 If the file doesn't read cleanly, Bridge keeps the settings it had, the
 settings page shows which line is wrong, and its controls wait until the file is

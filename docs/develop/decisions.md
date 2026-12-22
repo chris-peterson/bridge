@@ -64,6 +64,32 @@ version of it, not a rewrite.
 **Reopen when** libghostty's embedding API is declared stable, or SwiftTerm's
 rendering becomes the limit (heavy output, graphics in a pane, font fidelity).
 
+## ⌘-click opens files in your editor
+
+**Decided:** Bridge finds the file a ⌘-clicked path names, and opens it with the
+command `config.kdl`'s `editor` names, VS Code's `code --goto` by default.
+SwiftTerm still finds the paths and the URLs, and still opens the URLs.
+
+Left to itself, SwiftTerm looks for a relative path in Bridge's own folder, `/`,
+since a pane's directory never reaches it through zellij. Every path a diff or a
+compiler printed was "Link blocked", and so was every slash command, which has a
+path's shape. Bridge asks zellij for the focused pane's directory, then looks up
+to the repository's root, where git's paths start. What names nothing is not a
+link: no underline, no alert.
+
+A command rather than an application's name, because only a command can be told a
+line, and `path:line:column` as its last argument, because `code --goto`,
+`cursor --goto`, `zed`, and `subl` all read it. An editor that wants another
+shape takes a script of the user's own. VS Code also has `vscode://file` URLs,
+but asks about each one; a file's default application would run a script.
+
+zellij underlines paths too, under the pointer without ⌘, slash commands
+included, from its bundled `link` plugin. Only zellij's config file can turn that
+off, not an option Bridge can pass, and Bridge leaves that file to its owner.
+
+**Reopen when** a common editor can't take `path:line:column`, or one that runs
+in the terminal is wanted, which would need a pane to run in.
+
 ## zellij built from your checkout, with its bars hidden
 
 **Decided:** bundle a zellij built from the user's zellij checkout by

@@ -23,6 +23,10 @@ project and task; without, the focused pane's title and folder.
 - **Reorder** tabs by dragging them.
 - **Split** the focused pane with ⌘D (right) or ⇧⌘D (down). The new pane opens
   in the same folder.
+- **Open a file** a program printed by ⌘-clicking its path, such as the title of
+  a diff in revdiff. It opens in VS Code, or the
+  [editor you set](settings.md), at the line for a path like `src/main.swift:12`. The path needs a slash in it: a bare `main.swift` isn't
+  a link. ⌘-clicking a URL opens your browser.
 
 If you detach inside a tab (zellij's own detach), the tab shows "detached" and
 Return reattaches it. If you quit zellij inside a tab, the tab closes; in a

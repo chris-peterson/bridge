@@ -6,6 +6,29 @@ import SwiftTerm
 /// text would carry the window with it (TAB-13).
 final class BridgeTerminalView: LocalProcessTerminalView {
     override var mouseDownCanMoveWindow: Bool { false }
+
+    /// The focused pane's directory as last seen, for the pointer, which can't wait on zellij.
+    var paneDirectory: () -> String? = { nil }
+    /// Opens the file a ⌘-clicked path names, handing it back when its default application should.
+    var openPath: (_ link: String, _ openDefault: @escaping @MainActor (String) -> Void) -> Void = { _, _ in }
+
+    /// SwiftTerm underlines anything shaped like a path, slash commands included, and offers no
+    /// say in it, so the underline goes clear over one that names nothing (TAB-15).
+    override func pointerShowsHand(overLink link: String, isExplicit: Bool) -> Bool {
+        let isPath = !isExplicit && PathLink.isPath(link)
+        let shows = isPath ? PathLink.resolve(link, from: paneDirectory()) != nil
+            : super.pointerShowsHand(overLink: link, isExplicit: isExplicit)
+        let underline: NSColor? = isPath && !shows ? .clear : nil
+        if linkUnderlineColor != underline { linkUnderlineColor = underline }
+        return shows
+    }
+
+    /// SwiftTerm would look for a relative path in Bridge's own folder, since the pane's never
+    /// reaches it through zellij, and raise an alert for one it doesn't find.
+    override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
+        guard !request.isExplicit, PathLink.isPath(request.link) else { return request.openDefault() }
+        openPath(request.link) { request.openDefault($0) }
+    }
 }
 
 /// One sidebar tab: a terminal view running a zellij client attached to the tab's own session.
@@ -30,6 +53,7 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     var beacon: BeaconTabState? { didSet { if beacon != oldValue { changed() } } }
     private(set) var paneTitle = "" { didSet { if paneTitle != oldValue { changed() } } }
     var pane: PaneInfo? { didSet { if pane != oldValue { changed() } } }
+    private var zellij: Zellij?
     private(set) var state: State = .pending { didSet { if state != oldValue { changed() } } }
 
     var onChange: ((TabSession) -> Void)?
@@ -43,6 +67,8 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         super.init()
         style.apply(to: terminal)
         terminal.processDelegate = self
+        terminal.paneDirectory = { [weak self] in self?.pane?.cwd }
+        terminal.openPath = { [weak self] link, openDefault in self?.openPath(link, openDefault: openDefault) }
     }
 
     convenience init(entry: AppState.Tab, style: TerminalStyle) {
@@ -92,6 +118,7 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
 
     func start(with zellij: Zellij, in directory: String? = nil) {
         state = .running
+        self.zellij = zellij
         terminal.startProcess(
             executable: zellij.binary,
             args: Zellij.attachArguments(session: sessionName, keys: zellij.keys),
@@ -99,6 +126,29 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
             execName: "zellij",
             currentDirectory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path
         )
+    }
+
+    /// Opens a file in the user's editor, and a folder in its default application (TAB-14).
+    private func openPath(_ text: String, openDefault: @escaping @MainActor (String) -> Void) {
+        let environment = zellij?.environment ?? ProcessInfo.processInfo.environment
+        currentPaneDirectory { directory in
+            guard let link = PathLink.resolve(text, from: directory) else { return }
+            if link.isDirectory { return openDefault(link.path) }
+            Editor.open(link, environment: environment) { openDefault(link.path) }
+        }
+    }
+
+    /// Asks zellij, since the click may have just moved the focus to another pane.
+    private func currentPaneDirectory(_ done: @escaping @MainActor (String?) -> Void) {
+        guard let zellij, state == .running else { return done(pane?.cwd) }
+        let session = sessionName
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let info = zellij.focusedPane(session: session)
+            DispatchQueue.main.async {
+                if let info { self?.pane = info }
+                done(info?.cwd ?? self?.pane?.cwd)
+            }
+        }
     }
 
     func markDetached() {
