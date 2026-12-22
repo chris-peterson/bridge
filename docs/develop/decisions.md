@@ -90,6 +90,26 @@ off, not an option Bridge can pass, and Bridge leaves that file to its owner.
 **Reopen when** a common editor can't take `path:line:column`, or one that runs
 in the terminal is wanted, which would need a pane to run in.
 
+## A dropped file is its path, pasted into the pane under the pointer
+
+**Decided:** dropping a file on a tab pastes its full path, escaped with
+backslashes, into the pane it lands on, and that pane takes the focus.
+
+Bridge can only send a pane's program text, so the path can't carry a hyperlink
+of its own; ⌘-click finds it as it finds any other path. SwiftTerm ends a path
+at a backslash, so Bridge reads escaped words off the row itself. A click works
+anywhere on one, but SwiftTerm's underline stops at the first backslash.
+Quoting the path instead was passed over: SwiftTerm still cuts some quoted
+paths short, and Terminal.app and iTerm2 use backslashes.
+
+zellij pastes by pane id, but its `focus-pane-id` moves only the focus of the
+command that runs it, not that of the client showing the tab. So Bridge sends
+the client a click on the pane when it isn't focused. zellij keeps the press
+from the program there but passes on the release, as it does for a real click.
+
+**Reopen when** zellij can move an attached client's focus to a pane by its id,
+or SwiftTerm lets Bridge say what a link covers.
+
 ## zellij's latest release, with its bars hidden
 
 **Decided:** bundle zellij's latest official release, downloaded by

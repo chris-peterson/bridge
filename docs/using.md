@@ -27,6 +27,8 @@ project and task; without, the focused pane's title and folder.
   a diff in revdiff. It opens in VS Code, or the
   [editor you set](settings.md), at the line for a path like `src/main.swift:12`. The path needs a slash in it: a bare `main.swift` isn't
   a link. ⌘-clicking a URL opens your browser.
+- **Drop a file or folder** from Finder on a pane to put its full path there,
+  escaped for the shell. The pane takes the focus, so you can keep typing.
 
 If you detach inside a tab (zellij's own detach), the tab shows "detached" and
 Return reattaches it. If you quit zellij inside a tab, the tab closes; in a

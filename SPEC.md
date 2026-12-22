@@ -223,6 +223,7 @@ When the user ⌘-clicks a path in a tab's terminal, the system shall open the
 file in the editor (SETTINGS-12), at the line and column when the path ends in
 `:line` or `:line:column`. The system shall look for a relative path in the focused pane's
 directory, then in each directory above it up to the root of its git repository.
+The system shall read a path escaped for the shell (`My\ File.png`) as the file it names.
 Where the editor's command can't be found, or the path is a directory, the system
 shall open it with its default application.
 
@@ -230,6 +231,11 @@ shall open it with its default application.
 If a path in a tab's terminal names nothing that exists (e.g. a slash command),
 then the system shall leave it without its ⌘ underline and pointing hand, and
 a ⌘-click on it shall do nothing.
+
+#### `TAB-16`
+When the user drops files or folders on a tab's terminal, the system shall focus
+the pane under the pointer and paste each one's full path into it, escaped for
+the shell and followed by a space.
 
 ### `SIDEBAR`
 The stacked-tab sidebar

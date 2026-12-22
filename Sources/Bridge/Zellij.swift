@@ -262,4 +262,65 @@ extension Zellij {
             title: (pane["title"] as? String) ?? ""
         )
     }
+
+    /// The pane a file is dropped on (TAB-16), and a cell inside it to click.
+    struct DropTarget: Equatable {
+        let pane: Int
+        let isFocused: Bool
+        let column: Int
+        let row: Int
+
+        /// A left click on the cell, as a terminal reports it. zellij's `focus-pane-id` moves
+        /// only the focus of the command that runs it, not that of the client showing the tab.
+        var click: String { "\u{1b}[<0;\(column + 1);\(row + 1)M\u{1b}[<0;\(column + 1);\(row + 1)m" }
+    }
+
+    func dropTarget(session: String, column: Int, row: Int) -> DropTarget? {
+        let clients = run(["--session", session, "action", "list-clients"], timeout: 3)
+        let panes = run(["--session", session, "action", "list-panes", "--all", "--json"], timeout: 3)
+        return Self.dropTarget(json: panes.output, column: column, row: row, preferring: Self.clientPaneID(clients.output))
+    }
+
+    /// Pastes `text` into a pane, or into the focused one when that is nil.
+    func paste(_ text: String, session: String, pane: Int?) {
+        run(Self.pasteArguments(text, session: session, pane: pane))
+    }
+
+    static func pasteArguments(_ text: String, session: String, pane: Int?) -> [String] {
+        ["--session", session, "action", "paste"] + (pane.map { ["--pane-id", "terminal_\($0)"] } ?? []) + ["--", text]
+    }
+
+    /// The pane at a cell of the active tab, or the focused pane where the cell is in none.
+    /// Floating panes cover the others, and show only while one of them has the focus.
+    static func dropTarget(json: String, column: Int, row: Int, preferring id: Int?) -> DropTarget? {
+        guard let data = json.data(using: .utf8),
+              let panes = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+        func flag(_ pane: [String: Any], _ key: String) -> Bool { pane[key] as? Bool == true }
+        let terminals = panes.filter { !flag($0, "is_plugin") && !flag($0, "is_suppressed") }
+        // Each zellij tab has a focused pane of its own, so the client's comes first.
+        guard let focused = terminals.first(where: { id != nil && $0["id"] as? Int == id })
+                ?? terminals.first(where: { flag($0, "is_focused") }),
+              let focusedID = focused["id"] as? Int else { return nil }
+        func holds(_ pane: [String: Any]) -> Bool {
+            guard let x = pane["pane_x"] as? Int, let y = pane["pane_y"] as? Int,
+                  let columns = pane["pane_columns"] as? Int, let rows = pane["pane_rows"] as? Int else { return false }
+            return (x..<x + max(0, columns)).contains(column) && (y..<y + max(0, rows)).contains(row)
+        }
+        let onFocused = DropTarget(pane: focusedID, isFocused: true, column: column, row: row)
+        if flag(focused, "is_fullscreen") || holds(focused) && flag(focused, "is_floating") { return onFocused }
+        let others = terminals.filter { $0["tab_id"] as? Int == focused["tab_id"] as? Int }
+        let floating = flag(focused, "is_floating") ? others.filter { flag($0, "is_floating") } : []
+        guard let hit = (floating + others.filter { !flag($0, "is_floating") }).first(where: holds),
+              let hitID = hit["id"] as? Int, hitID != focusedID else { return onFocused }
+        // A pane's divider is part of it, but a click there is zellij's to resize with.
+        func inside(_ cell: Int, _ start: String, _ length: String) -> Int {
+            guard let start = hit[start] as? Int, let length = hit[length] as? Int, length > 0 else { return cell }
+            return min(max(cell, start), start + length - 1)
+        }
+        return DropTarget(
+            pane: hitID, isFocused: false,
+            column: inside(column, "pane_content_x", "pane_content_columns"),
+            row: inside(row, "pane_content_y", "pane_content_rows")
+        )
+    }
 }

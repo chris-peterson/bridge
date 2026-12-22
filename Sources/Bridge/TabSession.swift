@@ -11,12 +11,27 @@ final class BridgeTerminalView: LocalProcessTerminalView {
     var paneDirectory: () -> String? = { nil }
     /// Opens the file a ⌘-clicked path names, handing it back when its default application should.
     var openPath: (_ link: String, _ openDefault: @escaping @MainActor (String) -> Void) -> Void = { _, _ in }
+    /// Whether the tab has a pane to drop on.
+    var takesDrop: () -> Bool = { false }
+    /// Pastes dropped files' paths into the pane at a cell of the terminal.
+    var dropFiles: (_ paths: [String], _ column: Int, _ row: Int) -> Void = { _, _, _ in }
+
+    private var pressedCell: (column: Int, row: Int)?
+    /// The escaped path a ⌘-click landed on, until it opens.
+    private var clickedPath: String?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// SwiftTerm underlines anything shaped like a path, slash commands included, and offers no
     /// say in it, so the underline goes clear over one that names nothing (TAB-15).
     override func pointerShowsHand(overLink link: String, isExplicit: Bool) -> Bool {
         let isPath = !isExplicit && PathLink.isPath(link)
-        let shows = isPath ? PathLink.resolve(link, from: paneDirectory()) != nil
+        let shows = isPath ? PathLink.resolve(link, from: paneDirectory()) != nil || isInEscapedPath(link)
             : super.pointerShowsHand(overLink: link, isExplicit: isExplicit)
         let underline: NSColor? = isPath && !shows ? .clear : nil
         if linkUnderlineColor != underline { linkUnderlineColor = underline }
@@ -27,7 +42,95 @@ final class BridgeTerminalView: LocalProcessTerminalView {
     /// reaches it through zellij, and raise an alert for one it doesn't find.
     override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
         guard !request.isExplicit, PathLink.isPath(request.link) else { return request.openDefault() }
-        openPath(request.link) { request.openDefault($0) }
+        let link = clickedPath ?? request.link
+        clickedPath = nil
+        openPath(link) { request.openDefault($0) }
+    }
+
+    // MARK: Escaped paths
+
+    /// SwiftTerm ends a path at a backslash, so for `/tmp/My\ File.png` it finds `/tmp/My`, or
+    /// nothing at all past the space. Bridge reads the whole word off the row (TAB-14).
+    override func mouseDown(with event: NSEvent) {
+        pressedCell = cell(at: convert(event.locationInWindow, from: nil))
+        super.mouseDown(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        clickedPath = nil
+        if event.modifierFlags.contains(.command), let cell = cell(at: convert(event.locationInWindow, from: nil)),
+           let pressedCell, cell == pressedCell {
+            clickedPath = escapedPath(column: cell.column, row: cell.row)
+        }
+        pressedCell = nil
+        super.mouseUp(with: event)
+        guard let path = clickedPath else { return }
+        clickedPath = nil
+        openPath(path) { NSWorkspace.shared.open(URL(fileURLWithPath: $0)) }
+    }
+
+    private func escapedPath(column: Int, row: Int) -> String? {
+        let rows = visibleRows()
+        guard rows.indices.contains(row),
+              let word = ShellPath.words(in: rows[row]).first(where: { $0.columns.contains(column) }) else { return nil }
+        return resolves(word) ? word.path : nil
+    }
+
+    /// SwiftTerm says which link the pointer is over but not where, so any escaped path on
+    /// screen with `link` in it counts.
+    private func isInEscapedPath(_ link: String) -> Bool {
+        visibleRows().contains { row in
+            ShellPath.words(in: row).contains { $0.raw.contains(link) && resolves($0) }
+        }
+    }
+
+    private func resolves(_ word: ShellPath.Word) -> Bool {
+        PathLink.isPath(word.path) && PathLink.resolve(word.path, from: paneDirectory()) != nil
+    }
+
+    /// The text of each cell showing; a cell nothing was written to is a space.
+    private func visibleRows() -> [[String]] {
+        (terminalContentSnapshot(region: .viewport)?.rows ?? []).map { row in
+            var afterWide = false
+            return row.cells.map { cell in
+                defer { afterWide = cell.width == 2 }
+                return cell.isBlank ? (afterWide ? "" : " ") : cell.text
+            }
+        }
+    }
+
+    /// The cell at a point in the view. The strips past the last whole column and row count as
+    /// part of them.
+    private func cell(at point: NSPoint) -> (column: Int, row: Int)? {
+        guard let grid = terminalInputStateSnapshot()?.dimensions, grid.cols > 0, grid.rows > 0 else { return nil }
+        // SwiftTerm's only public way from a point to a cell, counted from the top left. It takes
+        // the window's coordinates, where AppKit's method of the same name takes the screen's.
+        let rowStart = characterIndex(for: convert(NSPoint(x: 0, y: point.y), to: nil))
+        let column = characterIndex(for: convert(point, to: nil)) - rowStart
+        return (min(max(0, column), grid.cols - 1), min(max(0, rowStart / grid.cols), grid.rows - 1))
+    }
+
+    // MARK: Dropped files (TAB-16)
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        takesDrop() && !FileDrop.paths(on: sender.draggingPasteboard).isEmpty ? .copy : []
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        drop(FileDrop.paths(on: sender.draggingPasteboard), at: convert(sender.draggingLocation, from: nil))
+    }
+
+    /// The window comes forward too: Finder is in front during the drag, and typing goes on here.
+    @discardableResult
+    func drop(_ paths: [String], at point: NSPoint) -> Bool {
+        guard takesDrop(), !paths.isEmpty, let cell = cell(at: point) else { return false }
+        dropFiles(paths, cell.column, cell.row)
+        NSApp.activate()
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(self)
+        return true
     }
 }
 
@@ -69,6 +172,18 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         terminal.processDelegate = self
         terminal.paneDirectory = { [weak self] in self?.pane?.cwd }
         terminal.openPath = { [weak self] link, openDefault in self?.openPath(link, openDefault: openDefault) }
+        terminal.takesDrop = { [weak self] in self?.state == .running && self?.zellij != nil }
+        terminal.dropFiles = { [weak self] paths, column, row in
+            guard let self, let zellij = self.zellij else { return }
+            let session = self.sessionName, text = FileDrop.text(for: paths)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let target = zellij.dropTarget(session: session, column: column, row: row)
+                if let target, !target.isFocused {
+                    DispatchQueue.main.async { self?.terminal.send(txt: target.click) }
+                }
+                zellij.paste(text, session: session, pane: target?.pane)
+            }
+        }
     }
 
     convenience init(entry: AppState.Tab, style: TerminalStyle) {

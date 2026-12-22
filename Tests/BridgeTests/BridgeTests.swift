@@ -965,6 +965,101 @@ final class TerminalViewTests: XCTestCase {
     }
 }
 
+final class FileDropTests: XCTestCase {
+    func testAPathIsEscapedForTheShell() {
+        XCTAssertEqual(ShellPath.escape("/Users/me/a-b_c.txt"), "/Users/me/a-b_c.txt")
+        XCTAssertEqual(ShellPath.escape("/tmp/My File (1).png"), #"/tmp/My\ File\ \(1\).png"#)
+        XCTAssertEqual(ShellPath.escape("/tmp/it's $HOME & co"), #"/tmp/it\'s\ \$HOME\ \&\ co"#)
+        XCTAssertEqual(ShellPath.escape("/tmp/é\u{202F}日本.txt"), "/tmp/é\u{202F}日本.txt")
+        XCTAssertEqual(ShellPath.escape("/tmp/a\nrm 'b'\u{1B}"), #"$'/tmp/a\012rm \'b\'\033'"#)
+    }
+
+    func testTheShellReadsAnEscapedPathAsOneWord() throws {
+        for path in ["/tmp/My File (1).png", "/tmp/it's $(here) `a` \"b\" \\ ~!#*?[x]{y};<z>|&^=", "/tmp/a\nb\tc\u{1B}[201~'d\\", "/tmp/é\u{202F}日本"] {
+            for shell in ["/bin/zsh", "/bin/bash"] {
+                let process = Process(), pipe = Pipe()
+                process.executableURL = URL(fileURLWithPath: shell)
+                process.arguments = ["-c", "printf '%s|' \(ShellPath.escape(path))"]
+                process.standardOutput = pipe
+                try process.run()
+                let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                process.waitUntilExit()
+                XCTAssertEqual(output, path + "|", shell)
+            }
+        }
+    }
+
+    func testFilesAndFoldersAreReadOffTheDrag() {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("bridge-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.writeObjects([URL(fileURLWithPath: "/tmp/a b.txt") as NSURL, URL(fileURLWithPath: "/usr/local", isDirectory: true) as NSURL])
+        XCTAssertEqual(FileDrop.paths(on: pasteboard), ["/tmp/a b.txt", "/usr/local"])
+        XCTAssertEqual(FileDrop.text(for: FileDrop.paths(on: pasteboard)), #"/tmp/a\ b.txt /usr/local "#)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([NSURL(string: "https://example.com/a")!, "text" as NSString])
+        XCTAssertEqual(FileDrop.paths(on: pasteboard), [])
+    }
+
+    func testAnEscapedPathIsReadOffARowBetweenItsDividers() {
+        let row = #"ls a\b │/tmp/My\ File.png x│/c d"#.map(String.init)
+        let words = ShellPath.words(in: row)
+        XCTAssertEqual(words.map(\.path), ["ab", "/tmp/My File.png"])
+        XCTAssertEqual(words[1].raw, #"/tmp/My\ File.png"#)
+        XCTAssertEqual(words[1].columns, 8..<25)
+        // A wide character takes two columns, the second empty.
+        XCTAssertEqual(ShellPath.words(in: ["日", "", "\\", " ", "本", ""]), [.init(columns: 0..<6, raw: #"日\ 本"#, path: "日 本")])
+        // A path cut off at the pane's edge ends at the divider.
+        XCTAssertEqual(ShellPath.words(in: #"/a\│b"#.map(String.init)).map(\.path), ["/a"])
+    }
+
+    /// Two panes side by side in zellij's first tab, one across its second.
+    private func pane(at column: Int, _ row: Int, client: Int?, floating: Bool = false, fullscreen: Bool = false) -> Int? {
+        func pane(_ id: Int, tab: Int, x: Int, columns: Int, focused: Bool, floats: Bool = false) -> String {
+            """
+            {"id": \(id), "is_plugin": false, "is_suppressed": false, "is_focused": \(focused), "is_floating": \(floats),
+             "is_fullscreen": \(fullscreen && focused), "pane_x": \(x), "pane_y": 0, "pane_columns": \(columns), "pane_rows": 20, "tab_id": \(tab)}
+            """
+        }
+        let bar = #"{"id": 1, "is_plugin": true, "is_suppressed": false, "is_focused": false, "pane_x": 0, "pane_y": 0, "pane_columns": 80, "pane_rows": 20, "tab_id": 0}"#
+        let panes = [bar, pane(5, tab: 1, x: 0, columns: 80, focused: true), pane(1, tab: 0, x: 0, columns: 40, focused: !floating),
+                     pane(2, tab: 0, x: 40, columns: 40, focused: false), pane(3, tab: 0, x: 30, columns: 20, focused: floating, floats: true)]
+        return Zellij.dropTarget(json: "[\(panes.joined(separator: ","))]", column: column, row: row, preferring: client)?.pane
+    }
+
+    func testADropGoesToThePaneUnderThePointer() {
+        XCTAssertEqual(pane(at: 10, 3, client: 1), 1)
+        XCTAssertEqual(pane(at: 60, 3, client: 1), 2)
+        XCTAssertEqual(pane(at: 60, 3, client: 5), 5)
+        // Off every pane, the focused one takes it.
+        XCTAssertEqual(pane(at: 60, 30, client: 1), 1)
+        // A floating pane covers the others only while it shows.
+        XCTAssertEqual(pane(at: 35, 3, client: 1), 1)
+        XCTAssertEqual(pane(at: 35, 3, client: 3, floating: true), 3)
+        XCTAssertEqual(pane(at: 60, 3, client: 3, floating: true), 2)
+        XCTAssertEqual(pane(at: 60, 3, client: 1, fullscreen: true), 1)
+        XCTAssertNil(Zellij.dropTarget(json: "", column: 0, row: 0, preferring: nil))
+    }
+
+    func testAPaneWithoutTheFocusIsClickedInsideItsDivider() {
+        let json = """
+            [{"id": 0, "is_plugin": false, "is_focused": true, "pane_x": 0, "pane_y": 0, "pane_columns": 41, "pane_rows": 20,
+              "pane_content_x": 0, "pane_content_y": 0, "pane_content_columns": 40, "pane_content_rows": 20},
+             {"id": 1, "is_plugin": false, "is_focused": true, "pane_x": 41, "pane_y": 0, "pane_columns": 39, "pane_rows": 20,
+              "pane_content_x": 41, "pane_content_y": 0, "pane_content_columns": 39, "pane_content_rows": 20}]
+            """
+        let target = Zellij.dropTarget(json: json, column: 40, row: 4, preferring: 1)
+        XCTAssertEqual(target, .init(pane: 0, isFocused: false, column: 39, row: 4))
+        XCTAssertEqual(target?.click, "\u{1b}[<0;40;5M\u{1b}[<0;40;5m")
+        XCTAssertEqual(Zellij.dropTarget(json: json, column: 50, row: 4, preferring: 1)?.isFocused, true)
+    }
+
+    func testThePathIsPastedIntoItsPane() {
+        XCTAssertEqual(Zellij.pasteArguments("/a ", session: "s", pane: 2), ["--session", "s", "action", "paste", "--pane-id", "terminal_2", "--", "/a "])
+        XCTAssertEqual(Zellij.pasteArguments("/a ", session: "s", pane: nil), ["--session", "s", "action", "paste", "--", "/a "])
+    }
+}
+
 final class PathLinkTests: XCTestCase {
     private var root = ""
 
