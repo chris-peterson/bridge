@@ -23,7 +23,6 @@ install: bundle
     mkdir -p ~/Applications
     rm -rf ~/Applications/Bridge.app
     cp -R build/Bridge.app ~/Applications/Bridge.app
-    @echo "installed ~/Applications/Bridge.app: open it, then right-click its Dock icon › Options › Keep in Dock"
 
 # Open the installed app
 [group('install')]
