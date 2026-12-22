@@ -69,7 +69,7 @@ struct TabInfoSnapshot: Encodable {
     var tabID: String
     var title: String
     /// The name and subtitle the user gave the tab, empty for none, and what shows without
-    /// them, for the session page's fields (TAB-04).
+    /// them, for the session page's fields (TAB-08).
     var name: String
     var ownTitle: String
     var subtitle: String

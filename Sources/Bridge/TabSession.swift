@@ -3,7 +3,7 @@ import SwiftTerm
 
 /// The terminal a tab draws in. The window moves when dragged by its background, and AppKit
 /// counts any view that isn't opaque as background, SwiftTerm's included, so a drag to select
-/// text would carry the window with it (TAB-13).
+/// text would carry the window with it (TAB-12).
 final class BridgeTerminalView: LocalProcessTerminalView {
     override var mouseDownCanMoveWindow: Bool { false }
 
@@ -28,7 +28,7 @@ final class BridgeTerminalView: LocalProcessTerminalView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// SwiftTerm underlines anything shaped like a path, slash commands included, and offers no
-    /// say in it, so the underline goes clear over one that names nothing (TAB-15).
+    /// say in it, so the underline goes clear over one that names nothing (TAB-14).
     override func pointerShowsHand(overLink link: String, isExplicit: Bool) -> Bool {
         let isPath = !isExplicit && PathLink.isPath(link)
         let shows = isPath ? PathLink.resolve(link, from: paneDirectory()) != nil || isInEscapedPath(link)
@@ -50,7 +50,7 @@ final class BridgeTerminalView: LocalProcessTerminalView {
     // MARK: Escaped paths
 
     /// SwiftTerm ends a path at a backslash, so for `/tmp/My\ File.png` it finds `/tmp/My`, or
-    /// nothing at all past the space. Bridge reads the whole word off the row (TAB-14).
+    /// nothing at all past the space. Bridge reads the whole word off the row (TAB-13).
     override func mouseDown(with event: NSEvent) {
         pressedCell = cell(at: convert(event.locationInWindow, from: nil))
         super.mouseDown(with: event)
@@ -110,7 +110,7 @@ final class BridgeTerminalView: LocalProcessTerminalView {
         return (min(max(0, column), grid.cols - 1), min(max(0, rowStart / grid.cols), grid.rows - 1))
     }
 
-    // MARK: Dropped files (TAB-16)
+    // MARK: Dropped files (TAB-15)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         takesDrop() && !FileDrop.paths(on: sender.draggingPasteboard).isEmpty ? .copy : []
@@ -243,7 +243,7 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         )
     }
 
-    /// Opens a file in the user's editor, and a folder in its default application (TAB-14).
+    /// Opens a file in the user's editor, and a folder in its default application (TAB-13).
     private func openPath(_ text: String, openDefault: @escaping @MainActor (String) -> Void) {
         let environment = zellij?.environment ?? ProcessInfo.processInfo.environment
         currentPaneDirectory { directory in

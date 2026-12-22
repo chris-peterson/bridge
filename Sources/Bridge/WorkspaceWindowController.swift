@@ -64,7 +64,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private let sidebar = SidebarView(frame: .zero)
     private let rail = RailView()
     private let cornerZone = HoverZone()
-    /// The top edge that brings in the Exit Full Screen button while in full screen (WORKSPACE-18).
+    /// The top edge that brings in the Exit Full Screen button while in full screen (WORKSPACE-07).
     private let topEdge = HoverZone()
     private let exitFullScreen = FullScreenExitButton(frame: .zero)
     /// The terminal's top-right patch that brings in the calendar button (CALENDAR-11).
@@ -94,7 +94,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private let toast = ToastView(frame: .zero)
     /// The tab a keyboard jump landed on, over the terminal while the sidebar is hidden (SIDEBAR-04).
     private let jumpOverlay = ToastView(frame: .zero)
-    /// The workspace's name over the card while the sidebar is hidden (WORKSPACE-04).
+    /// The workspace's name over the card while the sidebar is hidden (WORKSPACE-05).
     private let nameOverlay = WorkspaceNameOverlay(frame: .zero)
     private var jumpShown = 0
     /// The jump overlay's own width, before it's fitted to the terminal.
@@ -104,15 +104,19 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// Settings, over the terminal (SETTINGS-04).
     private var settingsCard: SettingsCard?
     /// Tabs ⌘W closed, newest last: their sessions ended but kept for zellij to resurrect, so
-    /// ⇧⌘T can bring one back (SHORTCUT-03). Deleted when the workspace closes or Bridge quits.
-    private var closedTabs: [AppState.Tab] = []
+    /// ⇧⌘T can bring one back (SHORTCUT-03). Deleted when the workspace closes or Bridge quits,
+    /// unless closing the only tab closed it, when they go to the app with the window.
+    private var closedTabs: [ClosedTab] = []
     static let maxClosedTabs = 10
+    /// Where closed tabs' sessions end, one at a time and shared by every window, so ⇧⌘T can
+    /// wait for the session it reopens to be gone.
+    private static let closingQueue = DispatchQueue(label: "bridge.closing", qos: .userInitiated)
     /// The tab selected before the one showing, which ⌘P highlights first (SEARCH-13).
     private(set) var previousTabID: String?
     private var currentTabID: String?
     private let devFrame: DevFrame? = Channel.current == .dev ? DevFrame() : nil
 
-    /// The window's title: the workspace's name, marked DEV in Bridge Dev (BUILD-06), so the
+    /// The window's title: the workspace's name, marked DEV in Bridge Dev (BUILD-05), so the
     /// Window menu, Mission Control, and ⌘` tell the two apart too.
     static func title(for name: String) -> String {
         Channel.current == .dev ? "DEV · \(name)" : name
@@ -137,12 +141,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     /// Called whenever something the state file records changes.
     var onNeedsSave: (() -> Void)?
-    /// The window's close button: the app asks whether to hibernate or discard the workspace.
+    /// The window's close button: the app decides whether its sessions keep running (STATE-02).
     var onCloseRequest: ((WorkspaceWindowController) -> Void)?
-    /// The workspace's last tab ended on its own (`exit` in its last pane): ask what closing
-    /// the window asks, and call the closure given if the user keeps the window instead.
-    var onLastTabExited: ((WorkspaceWindowController) -> Void)?
-    /// Shortcuts that reach past this window: new and close workspace.
+    /// The workspace's last tab ended on its own, by `exit` in its last pane (STATE-04).
+    var onLastTabEnded: ((WorkspaceWindowController) -> Void)?
+    /// The user closed the workspace's only tab, which ⇧⌘T can still bring back (STATE-05).
+    var onOnlyTabClosed: ((WorkspaceWindowController) -> Void)?
+    /// Shortcuts that reach past this window, such as a new workspace.
     var onAppAction: ((TabAction, WorkspaceWindowController) -> Void)?
 
     init(workspaceID: String, name: String, named: Bool, placement: AppState.Window?, style: TerminalStyle) {
@@ -224,7 +229,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Shows the workspace's name in the sidebar's header, above the tabs, or over the card
-    /// while the sidebar is hidden (WORKSPACE-04).
+    /// while the sidebar is hidden (WORKSPACE-05).
     func setNameShown(_ shown: Bool) {
         sidebar.workspaceName = shown ? name : nil
         updateNameOverlay()
@@ -253,7 +258,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Centered at the top of the card, just inside its edge, and below Bridge Dev's label,
-    /// which sits on that edge (BUILD-06).
+    /// which sits on that edge (BUILD-05).
     private var nameOverlayFrame: NSRect {
         let width = min(card.frame.width - 40, nameOverlay.idealWidth)
         var top = card.frame.maxY - 6
@@ -580,14 +585,14 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Each tick asks zellij about the selected tab and one other, round-robin: enough to keep
-    /// directories current without a process per tab every few seconds.
+    /// Each tick asks zellij about the selected tab and one other, round-robin, whichever app is in
+    /// front: enough to keep directories current (TAB-10) without a process per tab every few seconds.
     private func probePanes(selectedOnly: Bool = false) {
         guard let zellij else { return }
         var targets: [TabSession] = []
         if let selected = store.selected { targets.append(selected) }
         let others = store.tabs.filter { $0 !== store.selected }
-        if !selectedOnly, NSApp.isActive, !others.isEmpty {
+        if !selectedOnly, !others.isEmpty {
             paneCursor = (paneCursor + 1) % others.count
             targets.append(others[paneCursor])
         }
@@ -666,7 +671,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// ⌘W: closes the selected tab, asking first only while an agent runs in it, since ending
-    /// the session ends the agent (SHORTCUT-03). ⇧⌘T brings it back.
+    /// the session ends the agent (SHORTCUT-03). ⇧⌘T brings it back, and its window when it
+    /// was the only tab (STATE-05).
     func closeTab(index: Int? = nil) {
         let chosen = index.flatMap { store.tabs.indices.contains($0) ? store.tabs[$0] : nil }
         guard let window, let tab = chosen ?? store.selected else { return }
@@ -686,65 +692,80 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// Ends the tab's session but keeps zellij's resurrection data, and remembers the tab for
     /// ⇧⌘T; past `maxClosedTabs`, the oldest is deleted for good.
     private func closeForReopen(_ tab: TabSession) {
+        // Its session may have ended by itself while the question was up.
+        guard store.index(of: tab) != nil else { return }
         let entry = tab.stateEntry
         tab.markEnded()
         tab.terminal.terminate()
         tab.terminal.removeFromSuperview()
         store.remove(tab)
-        closedTabs.append(entry)
-        let dropped = closedTabs.count > Self.maxClosedTabs ? closedTabs.removeFirst().session : nil
+        closedTabs.append(ClosedTab(entry: entry, closed: Date()))
+        let dropped = closedTabs.count > Self.maxClosedTabs ? closedTabs.removeFirst().entry.session : nil
         if let zellij {
             let session = entry.session
-            DispatchQueue.global(qos: .utility).async {
+            Self.closingQueue.async {
                 zellij.killSession(session)
                 if let dropped { zellij.deleteSession(dropped) }
             }
         }
-        if store.isEmpty { newTab() }
+        if store.isEmpty { onOnlyTabClosed?(self) }
+    }
+
+    /// When ⌘W last closed a tab here that ⇧⌘T can still reopen.
+    var lastTabClosed: Date? { closedTabs.last?.closed }
+
+    /// Hands the closed tabs over as their window goes, so it doesn't delete their sessions.
+    func takeClosedTabs() -> [ClosedTab] {
+        defer { closedTabs = [] }
+        return closedTabs
+    }
+
+    /// Reopens the last of `tabs` in a window reopened for it, the rest left for ⇧⌘T again.
+    func restore(closed tabs: [ClosedTab]) {
+        closedTabs = tabs
+        reopenTab()
     }
 
     /// ⇧⌘T: the last tab ⌘W closed, back where new tabs go, its session resurrected with its
     /// panes in their folders (SHORTCUT-03).
     func reopenTab() {
-        guard let zellij, let entry = closedTabs.popLast() else { NSSound.beep(); return }
+        guard let zellij, let entry = closedTabs.popLast()?.entry else { NSSound.beep(); return }
         let tab = TabSession(entry: entry, style: style)
         attach(tab)
         store.insert(tab)
-        tab.start(with: zellij)
+        Self.closingQueue.async {
+            DispatchQueue.main.async { if tab.state == .pending { tab.start(with: zellij) } }
+        }
         peek()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.probePanes(selectedOnly: true) }
     }
 
     /// The closed tabs' sessions, which nothing can reopen once the workspace goes.
     private func deleteClosedTabs() -> [String] {
-        defer { closedTabs = [] }
-        return closedTabs.map(\.session)
+        takeClosedTabs().map(\.entry.session)
     }
 
-    /// `exited` is a tab whose session ended on its own; when it was the last, the workspace
-    /// closes itself (WORKSPACE-15), and the app may quit with it (WORKSPACE-17), rather than
-    /// open a new tab.
-    private func close(_ tab: TabSession, exited: Bool = false) {
+    /// Removes a tab whose session ended on its own; when it was the last, the workspace goes
+    /// with it (STATE-04).
+    private func end(_ tab: TabSession) {
         tab.markEnded()
         tab.terminal.terminate()
         tab.terminal.removeFromSuperview()
         store.remove(tab)
         let session = tab.sessionName
         let zellij = self.zellij
-        guard store.isEmpty, exited, onLastTabExited != nil else {
+        guard store.isEmpty else {
             if let zellij {
                 DispatchQueue.global(qos: .utility).async { zellij.deleteSession(session) }
             }
-            if store.isEmpty { newTab() }
             return
         }
         Log.info("last tab of workspace \(name) ended: closing it")
-        // The session goes first, since the app may quit as soon as the workspace closes.
         DispatchQueue.global(qos: .utility).async { [weak self] in
             zellij?.deleteSession(session)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                self.onLastTabExited?(self)
+                self.onLastTabEnded?(self)
             }
         }
     }
@@ -768,7 +789,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                 if detached {
                     tab.markDetached()
                 } else {
-                    self.close(tab, exited: true)
+                    self.end(tab)
                 }
             }
         }
@@ -781,7 +802,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Renaming happens on the session page: it opens on the tab with its name field ready to
-    /// type in (TAB-04). A double-click on a tab and its Rename Tab… item both come here.
+    /// type in (TAB-08). A double-click on a tab and its Rename Tab… item both come here.
     func rename(index: Int? = nil) {
         if let index, store.tabs.indices.contains(index) { store.select(index) }
         guard store.selected != nil else { return }
@@ -1131,8 +1152,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             newTab()
         case .closeTab:
             closeTab()
-        case .reopenTab:
-            reopenTab()
         case .toggleSidebar:
             togglePinned()
         case .splitRight:
@@ -1153,7 +1172,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             rename()
         case .renameWorkspace:
             renameWorkspace()
-        case .newWorkspace, .searchTabs, .searchCommands, .overview, .fontBigger, .fontSmaller, .fontReset:
+        case .reopenTab, .newWorkspace, .searchTabs, .searchCommands, .overview, .fontBigger, .fontSmaller, .fontReset:
             onAppAction?(action, self)
         case .toggleSettings:
             toggleSettings()
@@ -1214,7 +1233,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// The session page: the selected tab, and each agent running in its panes with what beacon
-    /// says it's on and what rig loaded into it (TAB-13, TAB-14).
+    /// says it's on and what rig loaded into it (SESSION-02, SESSION-03).
     func refreshSessionPage() {
         guard panelPage == .session, let tab = store.selected else { return }
         let tabID = tab.id, session = tab.sessionName

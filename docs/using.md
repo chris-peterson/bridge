@@ -7,6 +7,8 @@ list, in the folder the current tab's focused pane is in. A tab ends when its se
 `exit` in its last pane closes it, and so does ⌘W, which asks first only while
 an agent is running in the tab. ⇧⌘T reopens the last tab you closed, its panes
 back in their folders (the programs in them don't come back), up to ten back.
+Closing a window's only tab closes the window, as in a browser, and ⇧⌘T brings
+back both. Bridge keeps running until you quit it.
 
 Inside a tab, every key goes to the program in it: a new tab's zellij starts
 locked, so Ctrl keys reach the shell and Claude Code. Press Ctrl+G to unlock
@@ -32,8 +34,7 @@ project and task; without, the focused pane's title and folder.
 
 If you detach inside a tab (zellij's own detach), the tab shows "detached" and
 Return reattaches it. If you quit zellij inside a tab, the tab closes; in a
-workspace's last tab, `exit` closes the window, and when that was the only
-window open, Bridge quits.
+workspace's last tab, `exit` closes the window too.
 
 ## The sidebar
 
@@ -68,7 +69,7 @@ Full Screen** button drops in below the menu bar.
 | ⌘↑ / ⌘↓, ⇧⌘[ / ⇧⌘], ⌃⇧Tab / ⌃Tab | Previous / next tab, wrapping at the ends |
 | ⌘T | New tab, at the end, in the current tab's folder |
 | ⌘W | Close the tab |
-| ⇧⌘T | Reopen the last tab closed |
+| ⇧⌘T | Reopen the last tab closed, with its window if that closed too |
 | F2 / ⇧F2 | Rename the tab / the workspace |
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
 | ⌘[ / ⌘] | Previous / next pane |
@@ -84,7 +85,7 @@ Full Screen** button drops in below the menu bar.
 | ⌘= / ⌘- / ⌘0 | Bigger / smaller / back to config.kdl's sizes: the terminal, the sidebar's tabs, and the side panel |
 | ⌘N | New workspace, in a new window |
 | ⌘` | Overview: every open tab at once |
-| ⌘Q | Quit, hibernating everything |
+| ⌘Q | Quit, leaving every session running |
 
 Every other key goes to the tab. Escape closes the overview, search, settings, and the side
 panel when one has the keyboard.
@@ -107,14 +108,14 @@ macOS's next-window key: the overview reaches every workspace's tabs instead.
 ## Searching tabs
 
 ⌘P, or F1, opens tab search over the terminal, listing every tab: the window you're in
-first, then your other windows, then hibernated workspaces. Type and it narrows
+first, then your other windows, then closed workspaces. Type and it narrows
 to tabs whose name, folder, workspace, or beacon project and task hold every
 word. Below those come tabs found only through an event one of their sessions
 announced (its key, body, or a reply), each showing that event and how long ago
 it was. With nothing typed, the tab you were in before this one is
 highlighted, so ⌘P then Return goes back to it; otherwise the first result is,
 so Return goes straight to it. ↑ and ↓ move, and Escape closes the search.
-Choosing a tab in a hibernated workspace reopens it.
+Choosing a tab in a closed workspace reopens it.
 
 Once something is typed, folders zoxide knows follow the tabs (Return opens a
 new tab there), then the menu bar's commands. Session, Calendar, and Settings
@@ -140,12 +141,11 @@ id copies it, and turns into a green check to say it did.
 
 ## The calendar
 
-⌘J, or the calendar button at the bottom of the sidebar, lists the day's
+⌘J, or the calendar button in the terminal's top right corner, lists the day's
 meetings from every account the Calendar app syncs, Exchange included. A
 meeting with a Zoom link gets a **Join** button from 5 minutes before it starts
-until 10 minutes after; before then it says when Join opens. The meeting under
-way, or the next one, is marked, a meeting starting within the hour says how
-soon, and the arrows step to other days. Today opens scrolled past the meetings
+until 10 minutes after. The meeting under way, or the next one, is marked, each
+one still to come today says how soon it starts, and the arrows step to other days. Today opens scrolled past the meetings
 that have ended, so the top of the page is what's coming up; scroll up to see
 them and the all-day events. The keyboard stays in the terminal.
 
@@ -172,31 +172,34 @@ numbers it: a lone workspace is Workspace 1, and ⌘N opens Workspace 2 beside i
 Double-click the name, or use **Workspace › Rename Workspace…**, to rename it;
 renaming it to nothing numbers it again.
 
-Closing a workspace's window hibernates it without asking: its sessions keep
-running, and the Workspace menu and the Dock menu list it under Hibernated;
+Closing a workspace's window doesn't ask, and doesn't end anything: its sessions
+keep running, and the Workspace menu and the Dock menu list it under Closed;
 choosing it reopens the window with its tabs. The exception is a lone shell, one
 tab with no agent (Claude Code, Codex, or Grok Build) running in it, which closes
-for good, as a terminal window does. So does a workspace whose last tab's session
-ends.
+for good, as a terminal window does. So does a workspace whose last tab ends or
+is closed.
 
-Closing the last window leaves Bridge running; `exit` in its last tab quits it. Clicking its Dock icon reopens
-the workspace you hibernated most recently, or a new one.
+Closing the last window leaves Bridge running, however you close it; only ⌘Q
+quits. With no window open, ⌘T opens a new one and ⇧⌘T brings back one that closed
+with its only tab. Clicking its Dock icon reopens the workspace you closed most recently, or a
+new one.
 
-## Quitting hibernates
+## Quitting leaves sessions running
 
 ⌘Q doesn't ask. Every client detaches and every session keeps running, Claude
 Code included. The next launch reopens every workspace that was open and
 reattaches its tabs, in order, with the same tab selected.
 
 The one exception is a lone shell: with a single tab across every workspace,
-hibernated ones included, and no agent running in it, quitting ends it and
+closed ones included, and no agent running in it, quitting ends it and
 cleans up, and the next launch starts with one new workspace. To end a
 session yourself, close its tab with ⌘W, or `exit` its last pane.
 
-After a reboot a hibernated session is no longer running, but zellij saved it:
+After a reboot a session is no longer running, but zellij saved it:
 reattaching brings back its layout, with each command pane waiting for Enter to
-run again. Logging out or shutting down always hibernates, a lone shell included.
+run again. Logging out or shutting down never ends a session itself, a lone
+shell's included.
 
-If Bridge crashes, the next launch restores as if you had hibernated, since
+If Bridge crashes, the next launch restores as if you had quit, since
 Bridge saves its state on every change. Any of Bridge's sessions still running
 that no workspace claims comes back as a tab in the front window.

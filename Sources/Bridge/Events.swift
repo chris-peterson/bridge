@@ -161,7 +161,7 @@ enum EventParser {
 final class EventLog {
     static let shared = EventLog()
 
-    /// How far back the first pass looks.
+    /// How old an event may be (EVENTS-10).
     var horizon: TimeInterval = 24 * 3600
     var limit = 600
     let root: URL
@@ -234,8 +234,8 @@ final class EventLog {
             }
             if read(url, from: start, size: size) { changed = true }
         }
+        if trim(before: cutoff) { changed = true }
         guard changed else { return }
-        trim()
         let snapshot = sorted()
         let targets = Array(listeners.values)
         DispatchQueue.main.async { targets.forEach { $0(snapshot) } }
@@ -341,11 +341,15 @@ final class EventLog {
         return found
     }
 
-    private func trim() {
-        guard events.count > limit else { return }
-        for event in sorted().dropFirst(limit) {
-            events[event.id] = nil
+    /// Drops events older than `cutoff`, which a transcript still being written can hold, then
+    /// all but the newest `limit`. True when any went.
+    private func trim(before cutoff: Date) -> Bool {
+        let count = events.count
+        events = events.filter { $0.value.time >= cutoff }
+        if events.count > limit {
+            for event in sorted().dropFirst(limit) { events[event.id] = nil }
         }
+        return events.count != count
     }
 
     private func sorted() -> [BridgeEvent] {

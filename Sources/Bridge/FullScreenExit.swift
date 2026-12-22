@@ -1,7 +1,7 @@
 import AppKit
 
 /// The large Exit Full Screen button that drops in at the top of a full-screen window when the
-/// pointer reaches the window's top edge (WORKSPACE-18). In full screen the traffic lights come
+/// pointer reaches the window's top edge (WORKSPACE-07). In full screen the traffic lights come
 /// only with macOS's own menu-bar reveal, and Bridge hides them with the sidebar, so a button
 /// big enough to hit without aiming is the way out.
 final class FullScreenExitButton: NSView {

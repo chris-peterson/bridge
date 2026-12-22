@@ -381,7 +381,7 @@ final class TabSearchRow: NSView {
             detail.stringValue = tab.subtitle.isEmpty ? (tab.folder ?? "") : tab.subtitle
             detail.textColor = Theme.secondaryText
         }
-        place.stringValue = !showsWorkspace ? "" : tab.hibernated ? "\(tab.workspace) · hibernated" : tab.workspace
+        place.stringValue = !showsWorkspace ? "" : tab.hibernated ? "\(tab.workspace) · closed" : tab.workspace
         dot.isHidden = tab.color == nil
         dot.layer?.backgroundColor = tab.color?.hue.cgColor
     }

@@ -34,7 +34,7 @@ on it would cost more than it saves.
 
 A tab inherits everything zellij does (panes, layouts, floating panes,
 resurrection) without Bridge building any of it, and it outlives Bridge the way
-a session outlives its client, which is what makes Hibernate cheap. The
+a session outlives its client, which is what makes closing and quitting cheap. The
 alternative, one zellij session with Bridge's tabs mapped to zellij's tabs,
 would tie every tab to one server's lifetime and make reordering, closing, and
 discarding tabs a matter of steering zellij's own tab bar.
@@ -158,7 +158,8 @@ reopened without its sessions stopping.
 **Decided:** ⌘W closes the selected tab, asking first only while an agent runs
 in it. The session ends with `kill-session`, which keeps zellij's resurrection
 data, and ⇧⌘T reopens it with its panes in their folders, up to ten back per
-workspace. The closed sessions are deleted when their workspace closes or Bridge
+workspace. A window's only tab takes the window with it, and ⇧⌘T brings back both.
+The closed sessions are deleted when their workspace closes any other way or Bridge
 quits.
 
 ⌘W used to do nothing, since a tab is a running session and ⌘W is pressed out of
@@ -166,6 +167,14 @@ habit. A dead ⌘W turned out to be the most jarring key in the app, and the
 habit is the browser's: close freely, because ⇧⌘T undoes it. Resurrection makes
 that undo real for a shell; an agent's process doesn't come back, which is why
 closing a tab running one still asks.
+
+⌘W on a window's only tab used to open a new tab in the old one's place, so the
+window couldn't be closed from the keyboard. Quitting along with the last window,
+as a terminal does and as `exit` there used to, was tried and dropped: it threw
+away the tab ⇧⌘T would have brought back. So Bridge does as a browser does and
+quits only on ⌘Q. zellij saves a session only now and then, so Bridge has it save
+just before ending one, or a tab closed right after a `cd` reopened in the old
+folder.
 
 **Reopen when** closed tabs are wanted across a relaunch, which would mean
 keeping them in `state.kdl`.
@@ -274,7 +283,7 @@ longer drops a line that's back at its default.
 workspace, rather than a filter at the top of the sidebar.
 
 The sidebar holds one workspace's tabs, and the tab you're after is often in
-another window or a hibernated workspace. A palette shows one ranked list of
+another window or a closed workspace. A palette shows one ranked list of
 all of them, and leaves ⌘F free for a terminal's find. Matches on what a tab is
 (beacon's project and task, its own name and folder) come first. Matches on what
 its sessions said (the events they announced) come second, since an event can
@@ -326,20 +335,21 @@ session runs, rig doesn't have to know Bridge exists, and nothing new gets
 written anywhere. A switch relaunches the agent, so the environment always
 describes the agent running now.
 
-## Closing and quitting hibernate, without asking
+## Closing and quitting leave sessions running, without asking
 
-**Decided:** ⌘Q and closing a workspace's window hibernate without a question.
-Only a lone shell (one tab, no agent in it) is discarded, so a throwaway window
-leaves nothing behind. There's no ⇧⌘W; a session ends when its tab is closed or
+**Decided:** ⌘Q and closing a workspace's window detach from its sessions without a
+question. Only a lone shell (one tab, no agent in it) is ended, so a throwaway
+window leaves nothing behind. There's no ⇧⌘W; a session ends when its tab is closed or
 its last pane exits.
 
 Both used to ask Hibernate or Discard. The answer was nearly always Hibernate, so
 the question cost a keystroke every time and put a destructive choice one key
-away from the default. Hibernating is cheap (a detached zellij session) and
-undoable (reopen it, or close its tabs), while a discard isn't, so the safe
-choice is the one taken without asking.
+away from the default. Leaving a session running is cheap (a detached zellij
+session) and undoable (reopen it, or close its tabs), while ending one isn't, so
+the safe choice is the one taken without asking. Once it was no longer a choice,
+"hibernate" stopped earning its name: a workspace is open or closed.
 
-**Reopen when** hibernated workspaces pile up unused, and a way to clear them
+**Reopen when** closed workspaces pile up unused, and a way to clear them
 out in one go earns its place.
 
 ## The window's place outlives its workspace
@@ -685,7 +695,7 @@ Bridge window shows one tab of many, so it can't do this. ⌘` was taken because
 it's the key the Mac already teaches for "my other windows", and the overview
 reaches every workspace's tabs, a superset of cycling the windows. The filter
 follows the search-first tenet and ranks as search does, so typing narrows the
-pictures to the tabs ⌘P would list. Hibernated workspaces are left out: they
+pictures to the tabs ⌘P would list. Closed workspaces are left out: they
 have no client drawing, so there's nothing to picture, and search lists them.
 
 Each picture is drawn by SwiftTerm's `TerminalRenderView` from the tab's
@@ -697,7 +707,7 @@ into the grid, scaled, was passed over: the views would need to be shrunk or
 reparented without resizing the zellij clients behind them.
 
 **Reopen when** ⌘` is wanted back for cycling windows, or the overview should
-include hibernated workspaces, which would mean keeping a last picture of each
+include closed workspaces, which would mean keeping a last picture of each
 tab.
 
 ## A workspace is numbered until you name it

@@ -1,6 +1,6 @@
 import AppKit
 
-/// Files dragged onto a tab's terminal, as the text the drop pastes (TAB-16).
+/// Files dragged onto a tab's terminal, as the text the drop pastes (TAB-15).
 enum FileDrop {
     /// The full paths of the files and folders on a drag's pasteboard.
     static func paths(on pasteboard: NSPasteboard) -> [String] {

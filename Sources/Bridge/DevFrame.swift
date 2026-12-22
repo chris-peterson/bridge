@@ -1,6 +1,6 @@
 import AppKit
 
-/// Bridge Dev's mark on every window (BUILD-06): a border in Dev's color around the window, a
+/// Bridge Dev's mark on every window (BUILD-05): a border in Dev's color around the window, a
 /// striped band along the terminal card's top edge, and a DEV label on it, so a Dev window is
 /// never taken for the Bridge you work in. The release build never adds it. It draws over
 /// everything and passes every click through.

@@ -11,18 +11,17 @@ Ubiquitous (`The <system> shall …`), State-Driven (`While …`), Event-Driven
 
 Each requirement is its own heading carrying a stable ID (`XX-NN`), one level
 below its category's heading, so every requirement has a linkable anchor
-(`SPEC.md#xx-nn`). Lettered decompositions (`XX-NNa`) each count as one.
+(`SPEC.md#xx-nn`). Lettered decompositions (`XX-NNa`) each count as one. Until
+Bridge's first release, a requirement that no longer holds is deleted and the
+rest renumbered.
 
 ## Concepts
 
 - **Workspace**: a named set of tabs, shown in one window. A workspace is open
-  (its window shows) or hibernated (its window is closed and its sessions keep
+  (its window shows) or closed (its window is gone and its sessions keep
   running).
 - **Tab**: one zellij session, named with the channel's session prefix and a
   six-character id, shown as a row in the sidebar.
-- **Hibernate / Discard**: the two ways to close a workspace or quit. Hibernate
-  detaches every client and leaves the sessions running for Bridge to reattach;
-  Discard ends the sessions.
 - **Channel**: the release build ("Bridge") or the dev build ("Bridge Dev").
   Each has its own bundle id, Dock icon, state folder, and session prefix
   (`bridge-` or `bridge-dev-`), so the two never touch each other's tabs.
@@ -79,44 +78,21 @@ from the Workspace menu, the system shall show the new name in the window's
 title and its sidebar.
 
 #### `WORKSPACE-04`
+While the user hasn't named a workspace, the system shall name it `Workspace <n>`:
+`Workspace 1` while it is the only workspace, open or closed, and otherwise
+the number it has unless another workspace holds it, then the lowest number no
+other workspace uses. Renaming it to an empty name shall return it to this
+naming.
+
+#### `WORKSPACE-05`
 While more than one workspace window is open, or the user has named the
 workspace, the system shall show the workspace's name in its sidebar's header,
 above the tabs, and, while the sidebar is hidden (SIDEBAR-02) and not showing on
 a hover (SIDEBAR-03), in a pill at the top center of the terminal card, below
-Bridge Dev's label (BUILD-06); while its window is the only one and the app named
+Bridge Dev's label (BUILD-05); while its window is the only one and the app named
 it, the system shall show no name there.
 
-#### `WORKSPACE-05`
-When the user closes a workspace's window, the system shall hibernate that
-workspace without asking (WORKSPACE-06), unless WORKSPACE-16 applies.
-
 #### `WORKSPACE-06`
-When the user hibernates a workspace, the system shall close its window, detach
-its tabs' clients, leave its sessions running, and list it under Hibernated in
-the Workspace menu and the Dock menu.
-
-#### `WORKSPACE-07`
-When the system discards a workspace (WORKSPACE-15, WORKSPACE-16), it shall end
-its tabs' sessions and forget the workspace.
-
-#### `WORKSPACE-08`
-When the user chooses a hibernated workspace, the system shall reopen its window
-with its tabs reattached in order and its selected tab selected.
-
-#### `WORKSPACE-09`
-When the last window closes, the system shall keep running, unless WORKSPACE-17
-applies.
-
-#### `WORKSPACE-10`
-When the user reopens the app with no window open, by clicking its Dock icon,
-the system shall reopen the most recently hibernated workspace, or open a new
-workspace when none is hibernated.
-
-#### `WORKSPACE-11`
-If the app is launched while a copy with the same bundle id is running, then the
-system shall bring the running copy forward and exit.
-
-#### `WORKSPACE-12`
 When a workspace's window opens, the system shall restore the frame, full
 screen, sidebar state, sidebar width, and side panel width (SESSION-09) it last
 had. When the window has no
@@ -125,37 +101,20 @@ the frame and full screen the front window last had, even after its workspace
 ended. Otherwise it shall fill the screen the front window is on (the main
 screen without one), less the menu bar and the Dock, with the sidebar pinned.
 
-#### `WORKSPACE-13`
-The system shall offer, in the Dock menu, the open workspaces (or, with only
-one, its tabs), the hibernated workspaces, New Tab, and New Workspace.
-
-#### `WORKSPACE-14`
-While the user hasn't named a workspace, the system shall name it `Workspace <n>`:
-`Workspace 1` while it is the only workspace, open or hibernated, and otherwise
-the number it has unless another workspace holds it, then the lowest number no
-other workspace uses. Renaming it to an empty name shall return it to this
-naming.
-
-#### `WORKSPACE-15`
-When zellij exits in a workspace's last tab because its session ended, the
-system shall discard the workspace and close its window.
-
-#### `WORKSPACE-16`
-When the user closes a workspace's window and it holds at most one tab, with no
-agent (Claude Code, Codex, or Grok Build) running in it, the system shall discard
-the workspace without asking.
-
-#### `WORKSPACE-18`
+#### `WORKSPACE-07`
 While a workspace's window is full screen, when the pointer reaches the window's
 top edge, the system shall show a large Exit Full Screen button centered below
 the menu bar that takes the window out of full screen, and hide it once the
 pointer has left the band from the top edge down to the button for about a
 second.
 
-#### `WORKSPACE-17`
-When zellij exits in the last tab of the only open workspace because its session
-ended, the system shall discard the workspace and quit, leaving any hibernated
-workspaces for the next launch.
+#### `WORKSPACE-08`
+The system shall offer, in the Dock menu, the open workspaces (or, with only
+one, its tabs), the closed workspaces, New Tab, and New Workspace.
+
+#### `WORKSPACE-09`
+If the app is launched while a copy with the same bundle id is running, then the
+system shall bring the running copy forward and exit.
 
 ### `TAB`
 Tabs and their sessions
@@ -170,72 +129,155 @@ When the user opens a new tab, the system shall add it after the last tab, selec
 it, and start it in the selected tab's focused pane's directory.
 
 #### `TAB-03`
-When the user closes a tab (⌘W, or Close Tab in the Tab menu), the system shall
-end its session, asking to confirm first only while an agent runs in it, and
-keep zellij's resurrection data so ⇧⌘T can reopen it (SHORTCUT-03).
+When the user closes a tab (⌘W, Close Tab in the Tab menu, or the close button
+its row shows under the pointer), the system shall end its session, asking to
+confirm first only while an agent runs in it, and keep zellij's resurrection data
+so ⇧⌘T can reopen it (SHORTCUT-03). Closing a workspace's only tab shall close
+its window too (STATE-05).
 
 #### `TAB-04`
+When zellij exits in a tab because its session ended, the system shall close the
+tab, or end the workspace when it was the workspace's last (STATE-04).
+
+#### `TAB-05`
+When a tab's client detaches while its session keeps running, the system shall
+show the tab as detached and reattach it when the user presses Return in it.
+
+#### `TAB-06`
+When the user splits the focused pane right or down, the system shall open a new
+zellij pane on that side of it, in the focused pane's directory.
+
+#### `TAB-07`
+The system shall let the user reorder tabs by dragging them.
+
+#### `TAB-08`
 When the user names a tab or gives it a subtitle on its session page
 (SESSION-08), the system shall show the name in place of the tab's own title
 (beacon's project or the pane's), and the subtitle in place of its own (beacon's
 task or the pane's directory), each until it's cleared, and keep both in
 `state.kdl`.
 
-#### `TAB-05`
-The system shall let the user reorder tabs by dragging them.
-
-#### `TAB-06`
-Where a tab has no name of the user's and no beacon state, the system shall show
-its focused pane's title, with zellij's session prefix removed, and the pane's
-directory beneath it.
-
-#### `TAB-07`
-When a tab's client detaches while its session keeps running, the system shall
-show the tab as detached and reattach it when the user presses Return in it.
-
-#### `TAB-08`
-When zellij exits in a tab because its session ended, the system shall close the
-tab, or close the workspace as WORKSPACE-15 does when it was the workspace's last.
-
 #### `TAB-09`
-When the user splits the focused pane right or down, the system shall open a new
-zellij pane on that side of it, in the focused pane's directory.
+Where a tab has no name of the user's and no beacon state, the system shall show
+the name of its focused pane's directory (`~` for the home folder), or the pane's
+title, with zellij's session prefix removed, while the directory isn't known, and
+beneath it the directory's path, unless that repeats the name.
 
 #### `TAB-10`
-_Retired 2026-12-17: a tab has no context menu. Its name and subtitle are set on
-its session page (SESSION-08), which also copies its zellij session (SESSION-06);
-tabs reorder by dragging (TAB-05) and close from their close button. The ID is
-not reused._
+The system shall keep every open tab's directory current.
 
 #### `TAB-11`
 The system shall send Option as Meta, so zellij's Alt bindings work.
 
 #### `TAB-12`
-While Bridge runs, the system shall ask zellij for the focused pane's directory
-of the selected tab and one other tab in turn, every three seconds.
-
-#### `TAB-13`
 When the user drags in a tab's terminal, the system shall leave the window where
 it is, so the drag selects text.
 
-#### `TAB-14`
+#### `TAB-13`
 When the user ⌘-clicks a path in a tab's terminal, the system shall open the
 file in the editor (SETTINGS-12), at the line and column when the path ends in
 `:line` or `:line:column`. The system shall look for a relative path in the focused pane's
 directory, then in each directory above it up to the root of its git repository.
-The system shall read a path escaped for the shell (`My\ File.png`) as the file it names.
+The system shall look for a path shortened from the left (`…/templates/a.md`) in
+the same directories, from its first slash, when its file name has a dot. The
+system shall read a path escaped for the shell (`My\ File.png`) as the file it names.
 Where the editor's command can't be found, or the path is a directory, the system
 shall open it with its default application.
 
-#### `TAB-15`
+#### `TAB-14`
 If a path in a tab's terminal names nothing that exists (e.g. a slash command),
 then the system shall leave it without its ⌘ underline and pointing hand, and
 a ⌘-click on it shall do nothing.
 
-#### `TAB-16`
+#### `TAB-15`
 When the user drops files or folders on a tab's terminal, the system shall focus
 the pane under the pointer and paste each one's full path into it, escaped for
 the shell and followed by a space.
+
+#### `TAB-16`
+The system shall draw every tab's terminal in the Dracula palette, the one beacon
+paints with.
+
+### `STATE`
+Sessions' and workspaces' lifecycle, and what Bridge keeps on disk
+
+#### `STATE-01`
+The system shall keep a tab's session running until the user closes the tab
+(TAB-03), its last pane exits (TAB-04), or STATE-03 ends it.
+
+#### `STATE-02`
+When the user closes a workspace's window or quits, or macOS logs out or shuts
+down, the system shall, without asking, detach from the sessions and leave them
+running, unless STATE-03 applies.
+
+#### `STATE-03`
+When the user closes a workspace's window or quits, and what's closing holds at
+most one tab, with no agent (Claude Code, Codex, or Grok Build, under rig or not)
+running in it, the system shall, without asking, end that tab's session and
+forget its workspace. Quitting counts the tabs of every workspace, open or
+closed, and shall then end every other session of the channel too, so the next
+launch starts with one new workspace.
+
+#### `STATE-04`
+When zellij exits in a workspace's last tab because its session ended, the
+system shall forget the workspace and close its window.
+
+#### `STATE-05`
+When the user closes a workspace's only tab (TAB-03), the system shall close its
+window, and forget the workspace on quitting unless ⇧⌘T has reopened it
+(SHORTCUT-03).
+
+#### `STATE-06`
+The system shall list the closed workspaces in the Workspace menu and the Dock
+menu. When the user chooses one, the system shall reopen its window with its tabs
+reattached in order and the same tab selected.
+
+#### `STATE-07`
+When the last window closes, however it closes, the system shall keep running
+until the user quits.
+
+#### `STATE-08`
+When the user reopens the app with no window open, by clicking its Dock icon,
+the system shall reopen the most recently closed workspace, or open a new
+workspace when none is closed.
+
+#### `STATE-09`
+When the system launches, it shall reopen each workspace that was open when it
+last quit, with its tabs reattached in order and the same tab selected; with
+none, the most recently closed workspace; and with no workspace at all, a new
+one.
+
+#### `STATE-10`
+When the system launches, it shall add each running session of its channel that no
+workspace claims as a tab in the front workspace.
+
+#### `STATE-11`
+The system shall end, adopt, or reattach only sessions named with its own
+channel's prefix and a valid id.
+
+#### `STATE-12`
+The system shall save its state on every change, so that a launch after a crash
+restores as one after quitting does.
+
+#### `STATE-13`
+The system shall keep its workspaces in `state.kdl` in the state folder, written
+in KDL v1: each workspace's name, id, open or closed, selected tab, window
+frame and full screen, sidebar state and width, and the side panel's width when
+the user dragged it; each tab's id, session,
+name, and last title and subtitle; and the front window's last frame and full
+screen, kept when no workspace is left.
+
+#### `STATE-14`
+The system shall read KDL v1, plus KDL v2's `#true`, `#false`, and `#null`, with
+comments, slashdash, line continuations, raw strings, escapes, type annotations,
+and hex, octal, and binary numbers.
+
+#### `STATE-15`
+If `state.kdl` doesn't read cleanly, then the system shall log why and start as a
+first launch.
+
+#### `STATE-16`
+The system shall write no property whose value is empty.
 
 ### `SIDEBAR`
 The stacked-tab sidebar
@@ -282,7 +324,7 @@ Settings… and the calendar the corner button of CALENDAR-11.
 #### `SIDEBAR-08`
 The system shall draw the window as one flat surface with the terminal as a card
 on it, mark the selected tab with a faint wash, and use no color in the chrome
-other than beacon's, and Bridge Dev's marks (BUILD-06).
+other than beacon's, and Bridge Dev's marks (BUILD-05).
 
 #### `SIDEBAR-09`
 While the sidebar is hidden, when the pointer rests in the window's top-left
@@ -313,16 +355,19 @@ When the user presses ⌘↑ or ⌘↓, ⇧⌘[ or ⇧⌘], or ⌃⇧Tab or ⌃T
 select the previous or next tab, wrapping at either end.
 
 #### `SHORTCUT-03`
-When the user presses ⌘T, the system shall open a new tab. When the user presses
-⌘W, the system shall close the selected tab (TAB-03). When the user presses ⇧⌘T,
-the system shall reopen the last tab ⌘W closed in that workspace, at the end,
-its session resurrected with its panes in their folders, up to ten back, and
-beep when there's none; the sessions of closed tabs shall be deleted when their
-workspace closes or the system quits.
+When the user presses ⌘T, the system shall open a new tab, or, with no window
+open, a new workspace. When the user presses ⌘W, the system shall close the
+selected tab (TAB-03). When the user presses ⇧⌘T, the system shall reopen the last
+tab ⌘W closed in the front workspace, at the end, its session resurrected with its
+panes in the folders they were in, up to ten back. Where a window closed with its
+only tab since then (STATE-05), or no window is open, it shall instead reopen that
+window, with its name, its place, and that tab. It shall beep when there's nothing
+to reopen. The sessions of closed tabs shall be deleted when their workspace
+closes any other way or the system quits.
 
 #### `SHORTCUT-04`
 When the user presses ⌘D or ⇧⌘D, the system shall split the focused pane right
-or down (TAB-09).
+or down (TAB-06).
 
 #### `SHORTCUT-05`
 When the user presses ⌘/, the system shall pin or hide the sidebar.
@@ -339,7 +384,7 @@ nothing in it open to fold or go back from, shall close it and return the
 keyboard to the terminal. ⌘. shall be left to the selected tab (SHORTCUT-09).
 
 #### `SHORTCUT-08`
-When the user presses ⌘Q, the system shall quit as HIBERNATE-01 says.
+When the user presses ⌘Q, the system shall quit (STATE-02).
 
 #### `SHORTCUT-09`
 The system shall pass every key it doesn't bind to the selected tab, so zellij's
@@ -368,7 +413,7 @@ since zellij's own search draws its field in the bars Bridge hides (ZELLIJ-04).
 
 #### `SHORTCUT-14`
 When the user presses F2, the system shall rename the selected tab, opening its
-session page with the name field ready (TAB-04); ⇧F2 shall rename the
+session page with the name field ready (TAB-08); ⇧F2 shall rename the
 workspace.
 
 #### `SHORTCUT-15`
@@ -376,56 +421,13 @@ When the user presses ⌘`, the system shall open the overview (OVERVIEW-01), or
 close it when it's open. While the overview is open, any other shortcut shall
 close it, then do what it does.
 
-### `HIBERNATE`
-Quit, close, and restore
-
-#### `HIBERNATE-01`
-When the user quits, the system shall hibernate without asking, unless
-HIBERNATE-08 applies.
-
-#### `HIBERNATE-02`
-When the user hibernates on quit, the system shall detach every client, leave
-every session running, and at the next launch reopen each workspace that was
-open, with its tabs reattached in order and the same tab selected.
-
-#### ~~`HIBERNATE-03`~~
-~~When the user discards on quit, the system shall ask to confirm, then end every
-session of the channel, in every workspace (hibernated ones included), delete
-their resurrection data, and start the next launch with one new workspace.~~
-
-_Retired 2026-12-17: quitting no longer offers Discard; it always hibernates,
-and only HIBERNATE-08's lone shell is cleaned up. The ID is not reused._
-
-#### `HIBERNATE-04`
-When macOS logs out or shuts down, the system shall hibernate, even where
-HIBERNATE-08 would discard.
-
-#### `HIBERNATE-05`
-The system shall save its state on every change, so that after a crash the next
-launch restores as after a hibernate.
-
-#### `HIBERNATE-06`
-When the system starts, it shall adopt each running session of its channel that
-no workspace claims as a tab in the front workspace.
-
-#### `HIBERNATE-07`
-The system shall end, adopt, or reattach only sessions named with its own
-channel's prefix and a valid id.
-
-#### `HIBERNATE-08`
-When the user quits with at most one tab across every workspace, hibernated ones
-included, and no agent (Claude Code, Codex, or Grok Build, under rig or not)
-running in it, the system shall end that tab's session and every other session
-of the channel, delete their resurrection data, and start the next launch with
-one new workspace.
-
 ### `SEARCH`
 Search
 
 #### `SEARCH-01`
 When the user opens search, the system shall show a field over the terminal
 card with the keyboard in it, and list every tab in every workspace: the front
-workspace's first, then the other open workspaces', then the hibernated ones'.
+workspace's first, then the other open workspaces', then the closed ones'.
 
 #### `SEARCH-02`
 When the user types in search, the system shall list first the tabs whose own
@@ -438,11 +440,11 @@ SEARCH-01 gives.
 The system shall show each result with its beacon dot and lead, its title, and
 its task or folder; a result matched by an event shall show that event's key and
 age in place of the task, and, while the tabs span more than one workspace, each
-result shall name its workspace, marking a hibernated one.
+result shall name its workspace, marking a closed one.
 
 #### `SEARCH-04`
 When the user presses Return or clicks a result, the system shall bring its
-window forward, reopening a hibernated workspace, and select the tab; ↑ and ↓
+window forward, reopening a closed workspace, and select the tab; ↑ and ↓
 shall move the highlight, which starts on the first result, and Escape or a
 click outside the search shall close it and return the keyboard to the terminal.
 
@@ -469,7 +471,7 @@ tab's focused pane is already in it, which it shall go to instead.
 When the user presses ⌘T on a tab or directory result, the system shall open a
 new tab in its directory (a tab's focused pane's) in the front workspace; ⌘N
 shall open a new workspace whose first tab starts there. On a result without a
-directory (a hibernated tab, a page, or a menu item), the system shall beep and
+directory (a closed workspace's tab, a page, or a menu item), the system shall beep and
 leave search open.
 
 #### `SEARCH-09`
@@ -486,6 +488,11 @@ enabled item in Bridge's menu bar whose title or menu holds every word typed, ea
 and its shortcut, leaving out the items search itself lists as pages
 (SEARCH-05) and its own.
 
+#### `SEARCH-12`
+When the user presses Return or clicks a menu item, the system shall close search
+and run the item as the menu would. While more results match than search shows,
+↑ and ↓ shall scroll through them.
+
 #### `SEARCH-13`
 While nothing is typed, the system shall highlight the tab selected before the
 one showing in the front workspace, so ⌘P then Return goes back to it.
@@ -494,11 +501,6 @@ one showing in the front workspace, so ⌘P then Return goes back to it.
 When the user opens search with ⇧⌘P, the system shall list only the menu items
 SEARCH-11 lists, every one while nothing is typed, and no tabs, directories, or
 pages.
-
-#### `SEARCH-12`
-When the user presses Return or clicks a menu item, the system shall close search
-and run the item as the menu would. While more results match than search shows,
-↑ and ↓ shall scroll through them.
 
 ### `OVERVIEW`
 Every tab at once
@@ -549,7 +551,7 @@ terminal.
 
 #### `SESSION-02`
 The system shall show for each agent its tool in that tool's brand color
-(EVENTS-13), its process and terminal, and, where beacon tracks it, beacon's dot,
+(EVENTS-12), its process and terminal, and, where beacon tracks it, beacon's dot,
 project, task, and session id.
 
 #### `SESSION-03`
@@ -587,7 +589,7 @@ each empty until the user gives one and showing the tab's own as its
 placeholder. When the user double-clicks a tab, the system shall select it and
 open its session page with the keyboard in the name field, its text selected.
 When a field lets go of the keyboard, the system shall apply its text to the tab
-(TAB-04), an empty field returning the tab to its own; Return shall keep the text
+(TAB-08), an empty field returning the tab to its own; Return shall keep the text
 and Escape put back what the field held, each giving the keyboard back to the
 terminal.
 
@@ -623,14 +625,15 @@ accepted, and its location, leaving the keyboard in the terminal.
 #### `CALENDAR-03`
 The system shall find a meeting's Zoom link in its location, URL, or notes, and
 show it as a Join button from 5 minutes before the meeting starts until 10
-minutes after; before then, the meeting shall say when Join opens. From then
-until the meeting ends, the system shall show the link as an amber Join late
-button and say how many minutes the meeting is in. Join late is not a Join
-button to CALENDAR-08 or CALENDAR-09.
+minutes after. Before then, a meeting today shall say how soon it starts, as a
+person would (`in 3 hours`, `in 5 min`). After those 10 minutes, until the meeting ends,
+the system shall show the link as an amber Join late button and say how many
+minutes the meeting is in. Join late is not a Join button to CALENDAR-08 or
+CALENDAR-09.
 
 #### `CALENDAR-04`
 While the page shows today, the system shall mark the meeting under way, else
-the next one, say how soon each meeting within the hour starts, fade meetings
+the next one, say how soon each meeting to come starts (CALENDAR-03), fade meetings
 that have ended, and strike through declined ones. When the page opens on today,
 and when the first meeting yet to end changes, the system shall scroll it to the
 top, under the day, past the all-day events and the meetings that have ended,
@@ -682,38 +685,15 @@ points and within SESSION-07's limits; it shall measure when the day's meetings
 arrive or the page opens, not as the clock redraws them, and use SESSION-07's
 width while the day has no meetings.
 
-### `STATE`
-What Bridge keeps on disk
-
-#### `STATE-01`
-The system shall keep its workspaces in `state.kdl` in the state folder, written
-in KDL v1: each workspace's name, id, open or hibernated, selected tab, window
-frame and full screen, sidebar state and width, and the side panel's width when
-the user dragged it; each tab's id, session,
-name, and last title and subtitle; and the front window's last frame and full
-screen, kept when no workspace is left.
-
-#### `STATE-02`
-The system shall read KDL v1, plus KDL v2's `#true`, `#false`, and `#null`, with
-comments, slashdash, line continuations, raw strings, escapes, type annotations,
-and hex, octal, and binary numbers.
-
-#### `STATE-03`
-If `state.kdl` doesn't read cleanly, then the system shall log why and start as a
-first launch.
-
-#### `STATE-04`
-The system shall write no property whose value is empty.
-
 ### `SETTINGS`
 Settings
 
 #### `SETTINGS-01`
 The system shall read its settings from `config.kdl` in the state folder. The
 terminal font is `font "<PostScript name>" size=<points>`, any installed
-monospaced font or one Bridge bundles (BUILD-07), with `ligatures=false` to turn
+monospaced font or one Bridge bundles (BUILD-06), with `ligatures=false` to turn
 its ligatures off (SETTINGS-10); without one, the system shall
-use JetBrains Mono (BUILD-07), then PT Mono, then SF Mono, then Menlo, then the
+use JetBrains Mono (BUILD-06), then PT Mono, then SF Mono, then Menlo, then the
 system monospaced font, at 15
 points, with ligatures on.
 
@@ -776,7 +756,7 @@ uses.
 #### `SETTINGS-11`
 The system shall offer a short list of terminal fonts rather than every
 monospaced face on the Mac: JetBrains Mono, the default, and Fira Code, which
-come with Bridge (BUILD-07); PT Mono and Menlo, which come with macOS; and Cascadia Code, IBM
+come with Bridge (BUILD-06); PT Mono and Menlo, which come with macOS; and Cascadia Code, IBM
 Plex Mono, Source Code Pro, Iosevka, Hack, and Monaspace Neon once installed.
 Each shall show why it's offered in a phrase of one line that describes the font
 as it is, its maker and year, where it comes from,
@@ -787,7 +767,7 @@ use until the user asks to change it, then the list; choosing a font, or Escape,
 shall fold the list again.
 
 #### `SETTINGS-12`
-The system shall open ⌘-clicked files (TAB-14) with `editor "<command>"`, run
+The system shall open ⌘-clicked files (TAB-13) with `editor "<command>"`, run
 with the login shell's environment and the file as its last argument, written
 `path:line:column` as far as they are known. Without one, or with a blank one,
 the command is `code --goto`, VS Code's, which the system shall find in VS Code
@@ -870,8 +850,13 @@ When a tab turns blocked while Bridge isn't the active app, the system shall
 request the user's attention.
 
 #### `BEACON-07`
-If beacon's state directory doesn't exist, then the system shall show pane titles
-on every tab.
+If beacon's state directory doesn't exist, then the system shall treat every tab
+as having no beacon state (TAB-09).
+
+#### `BEACON-08`
+While a tab's beacon session is working or blocked, the system shall pulse its
+status dot, at the same speed for both, unless the user has asked for reduced
+motion.
 
 ### `EVENTS`
 bridge.ai events
@@ -893,16 +878,7 @@ The system shall show each event with its publisher in the publisher's color, it
 `<entity>.<event>`, its body syntax-highlighted, and each listener that replied
 or failed.
 
-#### ~~`EVENTS-04`~~
-~~When the events page opens, the system shall put the keyboard in its filter.
-When the user types in the filter, the system shall list only the events whose
-key, project, task, branch, body, or replies hold every word typed.~~
-
-_Retired 2026-12-17: the events page folded into the session page, whose recent
-events are only the selected tab's, a list short enough to need no filter; tab
-search (SEARCH-01) still finds a tab by its events. The ID is not reused._
-
-#### `EVENTS-05`
+#### `EVENTS-04`
 When the user opens an event, the system shall show a page drawn as one line from
 the session that announced it, through the event, to each listener: the session's
 project, task, branch, folder, and the command that announced the event; each
@@ -910,47 +886,47 @@ body field with the registry's description of it; and each listener with the
 registry's reason, its reply, the hook that replied, how long it took, and
 whether it failed.
 
-#### `EVENTS-06`
+#### `EVENTS-05`
 Where the registry names a listener that left no reply, the system shall draw it
 dashed and say that it may have acted silently or not be installed.
 
-#### `EVENTS-07`
+#### `EVENTS-06`
 When the user chooses Go to tab on an event's page, the system shall bring the
 tab's window forward and select the tab; for a session in no Bridge tab, the page
 shall offer Show transcript instead.
 
-#### `EVENTS-08`
+#### `EVENTS-07`
 The system shall read the registry from the published `events.json`, cached in
 the state folder and fetched again when the cache is more than an hour old.
 
-#### `EVENTS-09`
+#### `EVENTS-08`
 The system shall color each plugin the same wherever it appears, as publisher or
 listener.
 
-#### `EVENTS-10`
+#### `EVENTS-09`
 When an event arrives while the list shows, the system shall highlight it
 briefly, unless the user has asked for reduced motion.
 
-#### `EVENTS-11`
+#### `EVENTS-10`
 The system shall list the events of the last 24 hours, up to the newest 600.
 
-#### `EVENTS-12`
+#### `EVENTS-11`
 The system shall take events live from rig's relay file (RIG-01), and shall not
 watch any agent tool's transcript folders.
 
-#### `EVENTS-13`
+#### `EVENTS-12`
 The system shall label each event with the tool its session ran (`claude`,
 `codex`, or `grok`), in that tool's brand color as rig's `theme.yml` defines it:
 Claude `#d97757`, Codex `#8b93ff`, Grok `#ffffff`.
 
-#### `EVENTS-14`
+#### `EVENTS-13`
 When the user opens an event, the system shall read that session's own record,
 and only that, for the replies: Claude Code's hook attachments for the tool call
 (the hooks that printed), Grok Build's hook runs after the call (every plugin
 hook, its status and time), and nothing for Codex until its record of hooks is
 known.
 
-#### `EVENTS-15`
+#### `EVENTS-14`
 The system shall read Claude Code's records under `$CLAUDE_CONFIG_DIR/projects`,
 else `~/.claude/projects`; Codex's under `$CODEX_HOME/sessions`, else
 `~/.codex/sessions`; and Grok Build's under `$GROK_HOME/sessions`, else
@@ -1010,22 +986,18 @@ While running as Bridge Dev, the system shall answer the distributed notificatio
 photographing its front window; the release build shall not listen.
 
 #### `BUILD-05`
-The system shall install the release build into `~/Applications` with
-`just install`, and build and open Bridge Dev with `just dev`.
-
-#### `BUILD-06`
 While running as Bridge Dev, the system shall mark every window in its icon's
 orange: a border around the window, a striped band along the terminal card's top
 edge with a DEV label, a sidebar and gutters washed with the orange, and `DEV · `
 before the window's title. The release build shall show none of it.
 
-#### `BUILD-07`
+#### `BUILD-06`
 The system shall bundle JetBrains Mono (regular, bold, italic, and bold italic)
 and Fira Code (regular and bold) from `fonts/`, each with its license, available
 to Bridge alone, so the settings page's font menu offers them whether or not
 they're installed.
 
-#### `BUILD-08`
+#### `BUILD-07`
 The system shall show macOS's About panel from the app menu's About item, with
 the version, an Acknowledgements section crediting zellij, SwiftTerm, zoxide,
 and beacon, each with what it does for Bridge, and a line naming its

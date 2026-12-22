@@ -8,7 +8,7 @@ paints the tab the session runs in:
 
 | On the tab | From beacon |
 |:---|:---|
-| The status dot | Gray while idle, orange while working, red and glowing while blocked on you |
+| The status dot | Gray while idle, orange while working, red and glowing while blocked on you; it pulses while either |
 | The glyph before the name | Why the session is waiting, or the phase it's in: ❓ a question, 🔒 a permission, 👀 a review, ⏳ background work, ⏸ paused, 🚀 releasing, 📋 a retro, 🏁 done |
 | The first line | The project |
 | The second line | The task, or the note a paused session left |

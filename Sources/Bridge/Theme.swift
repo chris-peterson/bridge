@@ -26,12 +26,12 @@ enum Theme {
     static let wash = NSColor.white.withAlphaComponent(0.065)
     static let hoverWash = NSColor.white.withAlphaComponent(0.035)
     static let hairline = NSColor.white.withAlphaComponent(0.07)
-    /// Bridge Dev's mark (BUILD-06), in the window as on its icon's DEV band. It is beacon's
+    /// Bridge Dev's mark (BUILD-05), in the window as on its icon's DEV band. It is beacon's
     /// working orange too; Dev's marks are the window's frame and stripes, never a tab's dot.
     static let dev = NSColor(hex: 0xffb86c)
     static let devInk = NSColor(hex: 0x1b1c25)
     /// Bridge Dev's window surface: the chrome washed with Dev's orange, so the sidebar and
-    /// gutters read as Dev at a glance (BUILD-06).
+    /// gutters read as Dev at a glance (BUILD-05).
     static let devChrome = NSColor(hex: 0x2e2620)
 
     /// The 16 ANSI colors, normal then bright.

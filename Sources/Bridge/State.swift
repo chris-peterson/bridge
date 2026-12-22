@@ -1,14 +1,14 @@
 import Foundation
 
-/// What Bridge restores on launch: every workspace, open or hibernated, and its tabs. Written on
-/// every change, so a crash restores too; ⌘Q's hibernate stamps it, its discard deletes it.
+/// What Bridge restores on launch: every workspace, open or closed, and its tabs. Written on
+/// every change, so a crash restores too.
 struct AppState: Equatable {
     struct Tab: Equatable {
         var id: String
         var session: String
         var customTitle: String?
         /// The subtitle the user gave the tab on its session page, shown in place of beacon's
-        /// task or the pane's directory (TAB-04).
+        /// task or the pane's directory (TAB-08).
         var customSubtitle: String? = nil
         /// What the tab last showed, so it reads right before its session answers.
         var lastTitle: String?
@@ -18,9 +18,9 @@ struct AppState: Equatable {
     struct Workspace: Equatable {
         var id: String
         var name: String
-        /// True once the user named it; until then Bridge numbers it (WORKSPACE-14).
+        /// True once the user named it; until then Bridge numbers it (WORKSPACE-04).
         var named = false
-        /// False once its window closed with Hibernate: its sessions run on, detached, and the
+        /// False once its window closed: its sessions run on, detached, and the
         /// Workspace menu reopens it.
         var isOpen = true
         var selectedIndex = 0
@@ -43,23 +43,28 @@ struct AppState: Equatable {
         var fullScreen = false
 
         /// Where a workspace's window opens: where it last was, or, with no frame of its own and
-        /// no other window open, where the last window was (WORKSPACE-12). Nil fills the screen.
+        /// no other window open, where the last window was (WORKSPACE-06). Nil fills the screen.
         static func opening(own: Window?, last: Window?, othersOpen: Bool) -> Window? {
             own ?? (othersOpen ? nil : last)
         }
     }
 
-    var hibernatedAt: Date?
     var workspaces: [Workspace] = []
     /// The window last moved, resized, or closed, kept after its workspace goes, so a launch
     /// that starts fresh still opens where Bridge last was.
     var lastWindow: Window?
 }
 
+/// A tab ⌘W closed, and when, so ⇧⌘T can reopen the latest across windows (SHORTCUT-03). Kept in
+/// memory only: quitting deletes its session.
+struct ClosedTab {
+    var entry: AppState.Tab
+    var closed: Date
+}
+
 /// `state.kdl`: AppState as KDL.
 ///
 ///     version 1
-///     hibernated "2026-12-15T18:54:18Z"
 ///     window "0 0 3840 2130 0 0 3840 2160" full-screen=true
 ///     workspace "Clients" id="k3m9qa" open=true selected=1 named=true {
 ///         window "100 100 1280 820 0 0 3840 2130"
@@ -72,9 +77,6 @@ enum StateFile {
 
     static func encode(_ state: AppState) -> String {
         var nodes = [KDLNode("version", [.number(Double(version))])]
-        if let date = state.hibernatedAt {
-            nodes.append(KDLNode("hibernated", [.string(iso8601.string(from: date))]))
-        }
         if let window = state.lastWindow { nodes.append(windowNode(window)) }
         for workspace in state.workspaces {
             var children: [KDLNode] = []
@@ -108,8 +110,6 @@ enum StateFile {
         var state = AppState()
         for node in try KDL.parse(text) {
             switch node.name {
-            case "hibernated":
-                state.hibernatedAt = node.arguments.first?.string.flatMap { iso8601.date(from: $0) }
             case "window":
                 state.lastWindow = window(from: node)
             case "workspace":
@@ -173,8 +173,6 @@ enum StateFile {
     static func delete(at url: URL = Paths.state) {
         try? FileManager.default.removeItem(at: url)
     }
-
-    private static let iso8601 = ISO8601DateFormatter()
 }
 
 /// `config.kdl`, the settings a person edits. Bridge writes it once, with every setting at its

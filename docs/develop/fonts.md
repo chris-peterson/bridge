@@ -1,7 +1,7 @@
 # Bundled fonts
 
 Bridge ships two terminal fonts inside the app, so the settings page offers them
-whether or not they're installed (BUILD-07). JetBrains Mono is Bridge's default
+whether or not they're installed (BUILD-06). JetBrains Mono is Bridge's default
 font ([why](decisions.md?id=jetbrains-mono-is-the-default-font)). The files live in
 [`fonts/`](https://github.com/chris-peterson/bridge/tree/main/fonts), one folder per
 family with its license. `scripts/bundle.sh` copies the folder into
@@ -86,7 +86,7 @@ which allows bundling a font with software, free or sold, on these terms:
 2. Put them in `fonts/<Family>/` with the license file the release ships,
    named `OFL.txt` for an OFL font.
 3. Add the family to the table and a section on this page, with its version,
-   source, license, and each file's size; update BUILD-07 in `SPEC.md` and its
+   source, license, and each file's size; update BUILD-06 in `SPEC.md` and its
    row in `STATUS.md`.
 4. Check it in Bridge Dev (`just dev`): the font shows in the settings page's
    font menu, and choosing it writes its PostScript name to `config.kdl`.

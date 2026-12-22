@@ -511,7 +511,6 @@ final class WorkspaceNamingTests: XCTestCase {
 final class StateFileTests: XCTestCase {
     func testRoundTrips() throws {
         let state = AppState(
-            hibernatedAt: Date(timeIntervalSince1970: 1_800_000_000),
             workspaces: [
                 AppState.Workspace(
                     id: "k3m9qa", name: "Clients", named: true, isOpen: true, selectedIndex: 1, sidebarPinned: false, sidebarWidth: 260, panelWidth: 520,
@@ -535,12 +534,13 @@ final class StateFileTests: XCTestCase {
     func testReadsTheDocumentedShape() throws {
         let state = try StateFile.decode("""
             version 1
+            hibernated "2026-12-15T18:54:18Z"
             workspace "Clients" id="k3m9qa" open=false selected=1 {
                 sidebar pinned=true width=248
                 tab "abc234" session="bridge-abc234" title="logs" subtitle="api"
             }
             """)
-        XCTAssertNil(state.hibernatedAt)
+        // `hibernated` is from before Bridge stopped writing it, and is passed over.
         XCTAssertEqual(state.workspaces.first?.isOpen, false)
         XCTAssertEqual(state.workspaces.first?.tabs, [AppState.Tab(id: "abc234", session: "bridge-abc234", customTitle: "logs", customSubtitle: "api")])
     }
@@ -768,6 +768,29 @@ final class EventTests: XCTestCase {
         var repeated = reply
         repeated["attachment"] = ["type": "hook_additional_context", "hookName": "PostToolUse:Bash", "toolUseID": "toolu_1", "content": ["mate: pushed."]]
         XCTAssertNil(EventParser.response(fromLine: repeated))
+    }
+
+    func testListsTheLastDaysEventsHoweverRecentTheTranscript() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("bridge-events-\(UUID().uuidString)")
+        let folder = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let lines = [("old", 25.0), ("recent", 23.0), ("new", 0.1)].map { id, hours in
+            let time = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-hours * 3600))
+            return #"{"type":"user","sessionId":"s1","timestamp":"\#(time)","message":{"content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"codes.bridgeai.anchor/commit.pushed"}]}}"#
+        }
+        // Just written, so its modification time says nothing about the old event in it.
+        try (lines.joined(separator: "\n") + "\n").write(to: folder.appendingPathComponent("s1.jsonl"), atomically: true, encoding: .utf8)
+        let log = EventLog(root: root)
+        let listed = expectation(description: "listed")
+        let token = log.observe { events in
+            guard !events.isEmpty else { return }
+            XCTAssertEqual(events.map(\.toolUseID), ["new", "recent"])
+            listed.fulfill()
+        }
+        listed.assertForOverFulfill = false
+        wait(for: [listed], timeout: 5)
+        log.remove(token)
     }
 
     func testFindsTheLinesWorthParsing() {

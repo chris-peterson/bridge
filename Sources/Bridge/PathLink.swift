@@ -1,6 +1,6 @@
 import AppKit
 
-/// A path a program printed, as ⌘-click finds it in the terminal (TAB-14): `Sources/a.swift:12`
+/// A path a program printed, as ⌘-click finds it in the terminal (TAB-13): `Sources/a.swift:12`
 /// in a diff's title or a compiler's error.
 struct PathLink: Equatable {
     let path: String

@@ -138,14 +138,14 @@ final class TabCardView: NSView {
         toolTip = [m.lead.isEmpty ? m.title : "\(m.lead) \(m.title)", m.subtitle].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
-    /// Working breathes, blocked pulses: color says which, motion says it is live.
+    /// Working and blocked pulse alike (BEACON-08): color says which, motion says it is live.
     private func updatePulse(_ color: BeaconColor?) {
         dot.removeAnimation(forKey: "pulse")
         guard let color, color != .idle, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let pulse = CABasicAnimation(keyPath: "opacity")
         pulse.fromValue = 1
-        pulse.toValue = color == .blocked ? 0.35 : 0.45
-        pulse.duration = color == .blocked ? 0.8 : 1.4
+        pulse.toValue = 0.45
+        pulse.duration = 1.4
         pulse.autoreverses = true
         pulse.repeatCount = .infinity
         pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -161,7 +161,7 @@ final class TabCardView: NSView {
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func mouseDown(with event: NSEvent) { onMouseDown?(self, event) }
-    /// A tab has no context menu: its session page does what the menu did (TAB-10).
+    /// A tab has no context menu: its session page does what the menu did.
     override func menu(for event: NSEvent) -> NSMenu? { nil }
     override var mouseDownCanMoveWindow: Bool { false }
 

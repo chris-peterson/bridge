@@ -37,7 +37,7 @@ its tab takes the project's name and its color.
 - [Develop](develop/architecture.md): how Bridge is put together, and why.
 
 > [!WARNING]
-> **Quitting leaves your sessions running.** ⌘Q hibernates without asking: every
+> **Quitting leaves your sessions running.** ⌘Q doesn't ask: every
 > session keeps running, Claude Code included, and the next launch reattaches
 > them. To end a session, close its tab (⌘W) or `exit` it.
 >

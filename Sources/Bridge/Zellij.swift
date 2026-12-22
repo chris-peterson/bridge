@@ -106,6 +106,8 @@ struct Zellij {
     /// Ends the session but keeps its resurrection data, so attaching brings back its panes and
     /// their folders (SHORTCUT-03's ⇧⌘T).
     func killSession(_ name: String) {
+        // zellij saves a session only now and then, so a `cd` just before would be lost.
+        run(["--session", name, "action", "save-session"], timeout: 3)
         run(["kill-session", name])
     }
 
@@ -263,7 +265,7 @@ extension Zellij {
         )
     }
 
-    /// The pane a file is dropped on (TAB-16), and a cell inside it to click.
+    /// The pane a file is dropped on (TAB-15), and a cell inside it to click.
     struct DropTarget: Equatable {
         let pane: Int
         let isFocused: Bool

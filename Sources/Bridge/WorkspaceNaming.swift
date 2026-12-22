@@ -1,7 +1,7 @@
 import Foundation
 
 /// How a workspace the user hasn't named is named: `Workspace <n>`, numbered among the
-/// others. Most of the time there is one workspace and its name is never shown (WORKSPACE-04);
+/// others. Most of the time there is one workspace and its name is never shown (WORKSPACE-05);
 /// the number only matters once a second one opens.
 enum WorkspaceNaming {
     /// `Workspace <n>`, the name a new workspace starts with.
@@ -13,7 +13,7 @@ enum WorkspaceNaming {
         return !rest.isEmpty && rest.allSatisfy(\.isNumber)
     }
 
-    /// The name each workspace should carry, in order (WORKSPACE-14). A name the user gave
+    /// The name each workspace should carry, in order (WORKSPACE-04). A name the user gave
     /// stays. A lone workspace the user hasn't named is `Workspace 1`. Otherwise one the app
     /// named keeps its `Workspace <n>` while no other workspace holds it, and any other takes
     /// the lowest number free, so a name from an older Bridge, or the user's name cleared,

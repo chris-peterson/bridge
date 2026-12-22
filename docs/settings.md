@@ -92,7 +92,7 @@ Everything is in `~/Library/Application Support/Bridge/`:
 | `config.kdl` | Your settings |
 | `state.kdl` | Your workspaces, their windows, and their tabs. Bridge rewrites it on every change; editing it by hand while Bridge runs loses the edit |
 | `events-spec.json` | The events spec's list of events and listeners, refreshed hourly |
-| `bridge.log` | Launches, hibernates, and discards |
+| `bridge.log` | Launches, closed workspaces, and ended sessions |
 
 Deleting `state.kdl` while Bridge is quit makes the next launch a first launch.
 Bridge's sessions keep running and come back as tabs in the new workspace.

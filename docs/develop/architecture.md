@@ -28,7 +28,7 @@ flowchart TD
 
 | Piece | Code | What it does |
 |:---|:---|:---|
-| App | `AppDelegate.swift`, `main.swift`, `WorkspaceNaming.swift` | Owns the workspaces: opens a window per open one, numbers the ones the user hasn't named, keeps the hibernated ones, asks Hibernate or Discard, builds the menus, the Dock menu, and the badge. One copy runs at a time |
+| App | `AppDelegate.swift`, `main.swift`, `WorkspaceNaming.swift` | Owns the workspaces: opens a window per open one, numbers the ones the user hasn't named, keeps the closed ones, decides whether closing and quitting leave sessions running, builds the menus, the Dock menu, and the badge. One copy runs at a time |
 | Workspace window | `WorkspaceWindowController.swift`, `Toast.swift`, `DevFrame.swift`, `FullScreenExit.swift`, `CalendarCorner.swift` | One workspace: lays out the sidebar, the terminal card, and the side panel, and sizes the panel; handles the keys; creates, closes, and splits tabs; offers Exit Full Screen at the top edge and the calendar button at the terminal's top right |
 | Sidebar | `SidebarView.swift`, `TabCardView.swift` | The stacked tabs, the rail while hidden, drag to reorder, the pin |
 | Tab | `TabSession.swift`, `TabStore.swift` | One tab: its terminal view and the zellij client running in it, and its state (running, detached, ended) |
@@ -53,7 +53,7 @@ A tab is a zellij client, not a shell. `TabSession` starts
 environment and the tab's `BRIDGE_TAB_ID`. The zellij server that client
 starts, and so every pane in the session, inherits that id. Closing Bridge ends
 the clients; the servers, and everything running in their panes, keep going.
-Hibernate is exactly that, done on purpose, and restoring is attaching again.
+Closing a workspace or quitting is exactly that, and restoring is attaching again.
 
 ## How a tab finds its agent session
 

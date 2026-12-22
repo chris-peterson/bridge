@@ -793,6 +793,13 @@ function renderSession() {
 const clock = t => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const ANSWERS = { declined: "Declined", tentative: "Tentative", pending: "Not answered", none: "" };
 
+/// How soon a meeting starts, as a person would say it; its start time is beside it.
+function startsIn(mins) {
+  if (mins < 60) return `in ${mins} min`;
+  const hours = Math.round(mins / 60);
+  return `in ${hours} ${hours === 1 ? "hour" : "hours"}`;
+}
+
 /// The day's meetings. A meeting's Zoom link shows as Join from joinBefore minutes ahead of its
 /// start until joinAfter minutes past it, then as an amber Join late until it ends; the one under
 /// way is marked, ended ones fade, and canceled ones are struck through with no Zoom at all.
@@ -846,9 +853,8 @@ function renderCalendar() {
     const answer = m.canceled ? "Canceled" : ANSWERS[m.status] ?? "";
     let note = "", soon = false;
     if (m.canceled || m.allDay) {}
-    else if (now < m.start && mins <= 60) { note = `in ${mins} min`; soon = true; }
+    else if (now < m.start && offset === 0) { note = startsIn(mins); soon = mins <= 60; }
     else if (now >= m.start && now < m.end) { note = `${late ? `${Math.floor((now - m.start) / 60000)} min in, ` : ""}until ${clock(m.end)}`; soon = true; }
-    else if (zoom && now < opens && !past) note = `Zoom opens ${clock(opens)}`;
     const meta = [note, answer, m.location && !/^https?:\/\//.test(m.location) ? m.location : ""].filter(Boolean);
     const cls = ["mt", m.allDay ? "allday" : "", past ? "past" : "", m === current ? "now" : "", late ? "late" : "", m.status === "declined" ? "declined" : "", m.canceled ? "canceled" : ""].join(" ");
     html += `<div class="${cls}"${anchor ? ` data-anchor="${esc(m.id)}"` : ""}>

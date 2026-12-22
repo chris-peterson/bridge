@@ -1,13 +1,13 @@
 import AppKit
 
-/// Owns the workspaces. An open workspace is a window; closing one with Hibernate leaves its
+/// Owns the workspaces. An open workspace is a window; closing one leaves its
 /// sessions running, detached, until the Workspace menu or the Dock reopens it.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private(set) var windows: [WorkspaceWindowController] = []
-    /// Workspaces closed with Hibernate, most recently closed last.
+    /// The closed workspaces, their sessions still running, most recently closed last.
     private(set) var hibernated: [AppState.Workspace] = []
-    /// Off while launch restores the workspaces (WORKSPACE-14).
+    /// Off while launch restores the workspaces (WORKSPACE-04).
     private var numbering = true
     /// Tabs read from the state file, waiting for zellij before they attach.
     private var pending: [String: AppState.Workspace] = [:]
@@ -34,11 +34,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var nudgedMeetings: Set<String> = []
     private var seenMeetings: Set<String> = []
     private var saveWork: DispatchWorkItem?
-    /// Where the front window last sat, kept when its workspace goes (WORKSPACE-12).
+    /// Where the front window last sat, kept when its workspace goes (WORKSPACE-06).
     private var lastWindow: AppState.Window?
     private var ready = false
     private var quitDecided = false
     private var poweringOff = false
+    /// Windows that closed with their only tab, newest last, for ⇧⌘T to reopen (STATE-05).
+    private var closedWindows: [(entry: AppState.Workspace, tabs: [ClosedTab])] = []
     private let workspaceMenu = NSMenu(title: "Workspace")
     private let tabMenu = NSMenu(title: "Tab")
 
@@ -103,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 controller.restore(entry.tabs, selectedIndex: entry.selectedIndex)
                 let count = entry.tabs.count
                 let noun = count == 1 ? "tab" : "tabs"
-                controller.showToast(saved?.hibernatedAt != nil ? "Resumed \(count) \(noun) from hibernation" : "Restored \(count) \(noun)")
+                controller.showToast("Restored \(count) \(noun)")
             }
         }
         // Sessions no workspace claims, e.g. left by a crash, join the front workspace.
@@ -284,7 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Workspaces
 
     @discardableResult
-    private func openWindow(for entry: AppState.Workspace, in startDirectory: String? = nil) -> WorkspaceWindowController {
+    private func openWindow(for entry: AppState.Workspace, in startDirectory: String? = nil, reopening closed: [ClosedTab] = []) -> WorkspaceWindowController {
         let placement = AppState.Window.opening(own: entry.window, last: lastWindow, othersOpen: !windows.isEmpty)
         let controller = WorkspaceWindowController(workspaceID: entry.id, name: entry.name, named: entry.named, placement: placement, style: style)
         controller.onRenamed = { [weak self] in self?.workspacesChanged() }
@@ -294,9 +296,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.panelHost = self
         controller.setCalendarEnabled(settings.config.calendarOn)
         controller.onCloseRequest = { [weak self] controller in self?.closeWorkspace(controller) }
-        controller.onLastTabExited = { [weak self] controller in self?.lastTabExited(in: controller) }
+        controller.onLastTabEnded = { [weak self] controller in self?.lastTabEnded(in: controller) }
+        controller.onOnlyTabClosed = { [weak self] controller in self?.onlyTabClosed(in: controller) }
         controller.onAppAction = { [weak self] action, controller in
             switch action {
+            case .reopenTab: self?.reopenClosedTab()
             case .newWorkspace: self?.newWorkspace()
             case .searchTabs: self?.searchTabs(from: controller)
             case .searchCommands: self?.searchTabs(from: controller, commandsOnly: true)
@@ -313,6 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if ready {
             controller.setZellij(zellij)
             if !entry.tabs.isEmpty { controller.restore(entry.tabs, selectedIndex: entry.selectedIndex) }
+            if !closed.isEmpty { controller.restore(closed: closed) }
             if controller.store.isEmpty { controller.newTab(in: startDirectory) }
             controller.apply(beacon: lastMatches)
         } else {
@@ -348,7 +353,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// A workspace's name shows in its sidebar while there is another window to tell it from,
-    /// or once the user has named it, so a rename always lands somewhere visible (WORKSPACE-04).
+    /// or once the user has named it, so a rename always lands somewhere visible (WORKSPACE-05).
     private func nameShown(for controller: WorkspaceWindowController) -> Bool {
         windows.count > 1 || controller.named
     }
@@ -359,7 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         scheduleSave()
     }
 
-    /// Numbers each workspace the user hasn't named, open or hibernated (WORKSPACE-14).
+    /// Numbers each workspace the user hasn't named, open or hibernated (WORKSPACE-04).
     private func nameWorkspaces() {
         let all = windows.map { (name: $0.name, named: $0.named) } + hibernated.map { (name: $0.name, named: $0.named) }
         let names = WorkspaceNaming.numbered(all)
@@ -369,32 +374,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// True when the tabs are at most one, with no agent running in it (no Claude Code, Codex,
     /// or Grok Build, under rig or not): nothing there is worth a question before it goes.
-    private func nothingToAsk(about tabs: [TabSession]) -> Bool {
-        guard tabs.count <= 1 else { return false }
-        guard let tab = tabs.first else { return true }
-        if tab.beacon != nil { return false }
-        return !ProcessInspector.tabsRunningAgents().contains(tab.id)
+    /// `closed` are tabs of closed workspaces, which quitting counts too (STATE-03).
+    private func nothingToAsk(about tabs: [TabSession], closed: [AppState.Tab] = []) -> Bool {
+        let ids = tabs.map(\.id) + closed.map(\.id)
+        guard ids.count <= 1 else { return false }
+        guard let id = ids.first else { return true }
+        if tabs.first?.beacon != nil { return false }
+        return !ProcessInspector.tabsRunningAgents().contains(id)
     }
 
-    /// Closing a workspace's window hibernates it without asking (WORKSPACE-05); a lone shell, or
+    /// Closing a workspace's window leaves its sessions running, without asking (STATE-02); a lone shell, or
     /// a workspace whose last session ended, closes the way a terminal window does, without
-    /// leaving a hibernated workspace behind (WORKSPACE-15, WORKSPACE-16).
+    /// leaving a closed workspace behind (STATE-04, STATE-03).
     func closeWorkspace(_ controller: WorkspaceWindowController) {
         close(controller, discard: nothingToAsk(about: controller.store.tabs))
     }
 
-    /// A workspace's last session ended on its own (`exit`): the workspace goes (WORKSPACE-15),
-    /// and when no other window is open, the app quits the way a terminal does (WORKSPACE-17).
-    private func lastTabExited(in controller: WorkspaceWindowController) {
-        let lastWindow = windows.count == 1 && windows.first === controller
-        close(controller, discard: nothingToAsk(about: controller.store.tabs)) {
-            guard lastWindow else { return }
-            Log.info("last session of the last workspace ended: quitting")
-            NSApp.terminate(nil)
-        }
+    /// A workspace's last session ended on its own (`exit`): the workspace goes (STATE-04). The
+    /// app keeps running, as it does whenever its last window closes (STATE-07).
+    private func lastTabEnded(in controller: WorkspaceWindowController) {
+        close(controller, discard: true)
     }
 
-    func close(_ controller: WorkspaceWindowController, discard: Bool, then done: (() -> Void)? = nil) {
+    /// The user closed a workspace's only tab: its window closes, kept with its closed tabs for
+    /// ⇧⌘T as a browser's is (STATE-05). Past the limit, the oldest is deleted for good.
+    private func onlyTabClosed(in controller: WorkspaceWindowController) {
+        closedWindows.append((controller.stateEntry, controller.takeClosedTabs()))
+        if closedWindows.count > WorkspaceWindowController.maxClosedTabs, let zellij {
+            let sessions = closedWindows.removeFirst().tabs.map(\.entry.session)
+            DispatchQueue.global(qos: .utility).async { sessions.forEach(zellij.deleteSession) }
+        }
+        close(controller, discard: true)
+    }
+
+    /// ⇧⌘T: the last tab ⌘W closed in the front window, or, closed since or with no window open,
+    /// the last window that closed with its only tab (SHORTCUT-03).
+    func reopenClosedTab() {
+        let front = current
+        guard ready, let window = closedWindows.last, let closed = window.tabs.last?.closed,
+              closed > front?.lastTabClosed ?? .distantPast else {
+            if let front { front.reopenTab() } else { NSSound.beep() }
+            return
+        }
+        closedWindows.removeLast()
+        openWindow(for: window.entry, reopening: window.tabs).window?.makeKeyAndOrderFront(nil)
+    }
+
+    func close(_ controller: WorkspaceWindowController, discard: Bool) {
         guard let index = windows.firstIndex(where: { $0 === controller }) else { return }
         var entry = controller.stateEntry
         lastWindow = controller.placement ?? lastWindow
@@ -413,10 +439,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.detachAll {
             controller.teardown()
             controller.window?.close()
-            guard discard, let zellij, !sessions.isEmpty else { done?(); return }
+            guard discard, let zellij, !sessions.isEmpty else { return }
             DispatchQueue.global(qos: .utility).async {
                 sessions.forEach(zellij.deleteSession)
-                if let done { DispatchQueue.main.async(execute: done) }
             }
         }
     }
@@ -505,13 +530,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Persistence
 
-    private func currentState(hibernated stamp: Bool) -> AppState {
+    private func currentState() -> AppState {
         if let placement = current?.placement { lastWindow = placement }
-        return AppState(hibernatedAt: stamp ? Date() : nil, workspaces: windows.map(\.stateEntry) + hibernated, lastWindow: lastWindow)
+        return AppState(workspaces: windows.map(\.stateEntry) + hibernated, lastWindow: lastWindow)
     }
 
     /// Leaves the next launch nothing to restore but where the window was, so it starts fresh
-    /// (HIBERNATE-08, WORKSPACE-17) in the place Bridge last had (WORKSPACE-12).
+    /// (STATE-03) in the place Bridge last had (WORKSPACE-06).
     private func saveFreshStart() {
         if let placement = current?.placement { lastWindow = placement }
         StateFile.save(AppState(lastWindow: lastWindow))
@@ -522,7 +547,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         saveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.quitDecided else { return }
-            StateFile.save(self.currentState(hibernated: false))
+            StateFile.save(self.currentState())
         }
         saveWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
@@ -534,23 +559,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if quitDecided { return .terminateNow }
-        let openTabs = windows.reduce(0) { $0 + $1.store.tabs.count }
-        let sleepingTabs = hibernated.reduce(0) { $0 + $1.tabs.count }
+        let openTabs = windows.flatMap(\.store.tabs), closedTabs = hibernated.flatMap(\.tabs)
         guard ready else { return .terminateNow }
-        guard openTabs + sleepingTabs > 0 else {
-            // Nothing left to come back to, as after `exit` in the last tab (WORKSPACE-17): the
-            // next launch starts fresh, as HIBERNATE-08's does, not from a save still pending.
+        guard openTabs.count + closedTabs.count + closedWindows.count > 0 else {
+            // Nothing left to come back to, as after `exit` in the last tab (STATE-04): the
+            // next launch starts fresh, as STATE-03's does, not from a save still pending.
             saveWork?.cancel()
             quitDecided = true
             saveFreshStart()
             return .terminateNow
         }
-        if !poweringOff && hibernated.allSatisfy(\.tabs.isEmpty) && nothingToAsk(about: windows.flatMap(\.store.tabs)) {
-            // A lone shell has nothing to come back to, so it shuts down cleanly (HIBERNATE-08).
+        if !poweringOff && nothingToAsk(about: openTabs, closed: closedTabs) {
+            // A lone shell has nothing to come back to, so it shuts down cleanly (STATE-03).
             discardAll { NSApp.reply(toApplicationShouldTerminate: true) }
         } else {
             // Everything else keeps running in zellij for the next launch, without asking
-            // (HIBERNATE-01); logout and shutdown can't wait on a discard either (HIBERNATE-04).
+            // (STATE-02); logout and shutdown can't wait on a discard either (STATE-02).
             hibernateAll { NSApp.reply(toApplicationShouldTerminate: true) }
         }
         return .terminateLater
@@ -566,7 +590,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func hibernateAll(then done: @escaping () -> Void) {
         saveWork?.cancel()
-        StateFile.save(currentState(hibernated: true))
+        StateFile.save(currentState())
         quitDecided = true
         beacon?.stop()
         Log.info("hibernate: \(windows.flatMap { $0.store.tabs.map(\.sessionName) }.joined(separator: ","))")
@@ -595,6 +619,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func detachEverything(then done: @escaping () -> Void) {
+        // Nothing can reopen the windows ⌘W closed once Bridge quits.
+        let closed = closedWindows.flatMap { $0.tabs.map(\.entry.session) }
+        closedWindows = []
+        if let zellij, !closed.isEmpty {
+            return DispatchQueue.global(qos: .userInitiated).async {
+                DispatchQueue.concurrentPerform(iterations: closed.count) { zellij.deleteSession(closed[$0]) }
+                DispatchQueue.main.async { self.detachEverything(then: done) }
+            }
+        }
         var remaining = windows.count
         guard remaining > 0 else { return done() }
         for controller in windows {
@@ -623,7 +656,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(title: "New Tab") { [weak self] in
-            guard let self, let current = self.current else { return }
+            guard let self else { return }
+            guard let current = self.current else {
+                self.newWorkspace()
+                return NSApp.activate(ignoringOtherApps: true)
+            }
             current.newTab()
             self.focus(current)
         })
@@ -638,7 +675,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tab.lead.isEmpty ? tab.title : "\(tab.lead) \(tab.title)"
     }
 
-    /// Open workspaces (the front one checked), then hibernated ones, which reopen.
+    /// Open workspaces (the front one checked), then closed ones, which reopen.
     private func addWorkspaceItems(to menu: NSMenu) {
         let front = current
         for controller in windows {
@@ -648,7 +685,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard !hibernated.isEmpty else { return }
         menu.addItem(.separator())
-        let header = NSMenuItem(title: "Hibernated", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: "Closed", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         for entry in hibernated.reversed() {
@@ -660,7 +697,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Menus
 
     /// The About panel's credits: an Acknowledgements section naming what Bridge is built on and
-    /// what each does for it, then who made it, each name a link (BUILD-08).
+    /// what each does for it, then who made it, each name a link (BUILD-07).
     private static let credits: [[(text: String, url: String?)]] = [
         [("Acknowledgements", nil)],
         [("zellij", "https://github.com/zellij-org/zellij"), (": terminal sessions", nil)],
@@ -796,12 +833,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             addWorkspaceItems(to: menu)
             return
         }
-        guard menu === tabMenu, let controller = current else { return }
+        guard menu === tabMenu else { return }
+        let reopen = ActionMenuItem(title: "Reopen Closed Tab", keyEquivalent: "t") { [weak self] in self?.reopenClosedTab() }
+        reopen.keyEquivalentModifierMask = [.command, .shift]
+        guard let controller = current else {
+            // With no window open these keys have no key monitor, so the menu handles them.
+            menu.addItem(ActionMenuItem(title: "New Tab", keyEquivalent: "t") { [weak self] in self?.newWorkspace() })
+            menu.addItem(reopen)
+            return
+        }
         let f2 = String(Character(UnicodeScalar(NSF2FunctionKey)!))
         menu.addItem(ActionMenuItem(title: "New Tab", keyEquivalent: "t") { controller.newTab() })
         menu.addItem(ActionMenuItem(title: "Close Tab", keyEquivalent: "w") { controller.closeTab() })
-        let reopen = ActionMenuItem(title: "Reopen Closed Tab", keyEquivalent: "t") { controller.reopenTab() }
-        reopen.keyEquivalentModifierMask = [.command, .shift]
         menu.addItem(reopen)
         let renameTab = ActionMenuItem(title: "Rename Tab", keyEquivalent: f2) { controller.rename() }
         renameTab.keyEquivalentModifierMask = []

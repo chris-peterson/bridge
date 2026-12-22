@@ -89,7 +89,7 @@ final class ToastView: NSView {
 }
 
 /// The workspace's name at the top center of the terminal card while the sidebar, which would
-/// otherwise name it, is hidden (WORKSPACE-04): a quiet pill over the terminal's first row that
+/// otherwise name it, is hidden (WORKSPACE-05): a quiet pill over the terminal's first row that
 /// passes every click through.
 @MainActor
 final class WorkspaceNameOverlay: NSView {

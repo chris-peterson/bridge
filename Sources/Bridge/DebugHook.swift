@@ -7,8 +7,8 @@ import AppKit
 /// command, idle, splitRight, splitDown, nextPane, previousPane, ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// settings, session, search (⌘P), search:<query>, overview (⌘`), overview:<query>, overviewKey:<up|down|left|right|return>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
-/// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
-/// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, exitButton and exitButtonHide (the Exit Full Screen button, WORKSPACE-18), renameTab (the session page's name field, as a double-click on a tab opens it), windowFrame (logged).
+/// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeTab (⌘W), reopenTab (⇧⌘T), tabMenu (the Tab menu's items, logged), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
+/// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, exitButton and exitButtonHide (the Exit Full Screen button, WORKSPACE-07), renameTab (the session page's name field, as a double-click on a tab opens it), windowFrame (logged).
 /// cmdHover:<column>,<row> and cmdClick:<column>,<row> (the pointer over, or a click on, that cell of the terminal from 0,0, ⌘ held; cmdHover takes its own snapshot).
 /// drop:<column>,<row>,<path> (a file dropped on that cell, from past the drag itself, which only the pointer can make).
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
@@ -36,6 +36,11 @@ final class DebugHook: NSObject {
         // Workspace-level actions first; they need no window in front.
         switch action {
         case "newWorkspace": return app.newWorkspace()
+        case "reopenTab": return app.reopenClosedTab()
+        case "tabMenu":
+            guard let menu = NSApp.mainMenu?.item(withTitle: "Tab")?.submenu else { return }
+            app.menuNeedsUpdate(menu)
+            return Log.info("tab menu: \(menu.items.filter { !$0.isSeparatorItem }.map(\.title).joined(separator: ", "))")
         case "reopen": if let last = app.hibernated.last { app.reopen(last.id) }; return
         case "hibernate": return app.debugQuit(hibernate: true)
         case "discard": return app.debugQuit(hibernate: false)
@@ -60,6 +65,7 @@ final class DebugHook: NSObject {
         switch action {
         case "snapshot": snapshot(controller.window)
         case "newTab": controller.newTab()
+        case "closeTab": controller.closeTab()
         case "next": controller.perform(.next)
         case "previous": controller.perform(.previous)
         case "togglePin": controller.togglePinned()

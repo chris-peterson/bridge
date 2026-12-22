@@ -100,7 +100,7 @@ final class SidePanel: NSView, WKNavigationDelegate {
     /// The session page asks its window for the selected tab's facts, which only it knows.
     var onSessionRequest: (() -> Void)?
     /// The session page's name or subtitle field changed: the tab's id, `name` or `subtitle`,
-    /// and the text, empty to return to the tab's own (TAB-04).
+    /// and the text, empty to return to the tab's own (TAB-08).
     var onTabText: ((String, String, String) -> Void)?
     /// A field on the page let go of the keyboard (Return or Escape), back to the terminal.
     var onFocusTerminal: (() -> Void)?
