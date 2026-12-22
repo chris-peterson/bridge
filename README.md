@@ -29,6 +29,7 @@ just dev        # build and open Bridge Dev beside the installed Bridge
 just run        # run from source against the same zellij (also Bridge Dev)
 just bundle     # build/Bridge.app, what `just install` installs
 just log        # tail Bridge's log; `just log "Bridge Dev"` for Dev's
+just clean-sessions   # end the sessions Bridge Dev left running, after asking
 just docs       # preview the docs site
 ```
 

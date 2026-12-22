@@ -57,6 +57,11 @@ debug action:
 log app="Bridge":
     tail -n 50 -f ~/Library/Application\ Support/"{{app}}"/bridge.log
 
+# End Bridge Dev's sessions, and Bridge's that no tab claims: lists them, then asks (`-y` doesn't ask)
+[group('dev')]
+clean-sessions *flags:
+    @scripts/clean-sessions.sh {{flags}}
+
 # Preview the docs site locally
 docs:
     cp SPEC.md docs/SPEC.md
