@@ -41,7 +41,7 @@ rest renumbered.
 - **Listener**: a plugin the registry says reacts to an event. Its reply is what
   its hook left on record in the agent session.
 - **Relay file**: the file rig appends each event to as a tool call announces it
-  (`RIG-01`), which Bridge reads for live events.
+  (rig's `RELAY` requirements), which Bridge reads for live events.
 - **Required plugins**: the plugins Bridge is built to work with: rig, beacon,
   lookout, and anchor. Others (sextant, mate, …) are adopted explicitly.
 - **Calendar store**: macOS's own copy of the calendars the Calendar app syncs
@@ -911,7 +911,7 @@ briefly, unless the user has asked for reduced motion.
 The system shall list the events of the last 24 hours, up to the newest 600.
 
 #### `EVENTS-11`
-The system shall take events live from rig's relay file (RIG-01), and shall not
+The system shall take events live from rig's relay file, and shall not
 watch any agent tool's transcript folders.
 
 #### `EVENTS-12`
@@ -931,34 +931,6 @@ The system shall read Claude Code's records under `$CLAUDE_CONFIG_DIR/projects`,
 else `~/.claude/projects`; Codex's under `$CODEX_HOME/sessions`, else
 `~/.codex/sessions`; and Grok Build's under `$GROK_HOME/sessions`, else
 `~/.grok/sessions`.
-
-### `RIG`
-What Bridge needs from rig
-
-These are requirements on rig, the plugin Bridge relies on to make one hook work
-across Claude Code, Codex, and Grok Build. They belong in rig's own spec when
-built there; they're here because Bridge is measured against them.
-
-#### `RIG-01`
-When a tool call's output in a session of any tool rig supports holds an event
-line (EVENTS-02), rig shall append one record per event to its relay file,
-`~/.rig/events.jsonl`.
-
-#### `RIG-02`
-rig shall write each relay record as one JSON line carrying the time, the tool's
-slug, the session id, the working folder, the tool call's id, the session's
-record path, the event's key, and its body.
-
-#### `RIG-03`
-rig shall name the tool from `RIG_TOOL` in a session it launched, and from the
-hook's input in one it didn't.
-
-#### `RIG-04`
-When a tool call's output holds no `codes.bridgeai.`, rig's relay hook shall exit
-without reading further, and it shall never fail or block the tool call.
-
-#### `RIG-05`
-rig shall keep its relay file to the last seven days of events.
 
 ### `BUILD`
 Builds and channels

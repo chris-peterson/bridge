@@ -6,7 +6,7 @@ Maintained by `/sextant:spec-status`.
 **Last audit:** 2026-12-22
 **Spec version:** root SPEC.md (unversioned)
 **App version:** 0.1.0 (unreleased)
-**Coverage:** 152 Covered, 2 Partial, 6 Missing, 1 Contradicts
+**Coverage:** 152 Covered, 2 Partial, 1 Missing, 1 Contradicts
 **Evidence pointers:** file
 
 ## Status by category
@@ -36,19 +36,14 @@ Maintained by `/sextant:spec-status`.
 
 | ID | Status | Evidence |
 |----|--------|----------|
-| EVENTS-11 | Contradicts | `EventLog` watches `$CLAUDE_CONFIG_DIR/projects` (or `~/.claude/projects`) every 1.5 s. Waits on rig's relay file (RIG-01) |
+| EVENTS-11 | Contradicts | `EventLog` watches `$CLAUDE_CONFIG_DIR/projects` (or `~/.claude/projects`) every 1.5 s. Waits on rig's relay file (`RELAY-01..05` in rig's spec) |
 | EVENTS-12 | Missing | Events carry no tool; every one today comes from Claude Code |
 | EVENTS-13 | Partial | Claude Code's hook attachments are read, but while scanning rather than when the page opens. Grok Build's `hook_execution` runs in `updates.jsonl` (no tool call id; follow the call in order) and Codex aren't read |
 | EVENTS-14 | Partial | `EventLog.projectsDir` honors `CLAUDE_CONFIG_DIR`; Codex (`sessions/<y>/<m>/<d>/rollout-*.jsonl`, events in `event_msg` `item_completed` command executions) and Grok Build (`sessions/<folder>/<id>/`) aren't read |
-| RIG-01 | Missing | No relay hook in rig yet |
-| RIG-02 | Missing | Record shape not yet written |
-| RIG-03 | Missing | rig already sets `RIG_TOOL` on its launches |
-| RIG-04 | Missing | |
-| RIG-05 | Missing | |
 
 ## Audit history
 
-_Requirements were renumbered on 2026-12-22. Entries use the IDs from before, except that day's last two._
+_Requirements were renumbered on 2026-12-22. Entries use the IDs from before, except that day's last three._
 
 - 2026-12-15: spec bootstrapped from the work so far; first audit.
 - 2026-12-16: WORKSPACE-04 shows a named workspace's name even when its window is the only one. Added SEARCH-01..04 (tab search), SESSION-01..05 (the session page, with what rig loaded), SHORTCUT-10 (font size), SHORTCUT-11 (⌘P), and BUILD-06 (Dev's window marks); SHORTCUT-03 now leaves ⌘W unbound; TAB-13 fixes a drag in the terminal moving the window; SHORTCUT-07 and SIDEBAR-07 add the session page; SIDEBAR-08 allows Dev's marks.
@@ -97,3 +92,4 @@ _Requirements were renumbered on 2026-12-22. Entries use the IDs from before, ex
 - 2026-12-18: added the UX category with UX-01 (each control's key while ⌘ is held, pinned or hidden) and SESSION-10 (the side panel's pin, in place of its ×, with the page's key); SIDEBAR-10 shows the pin and `⌘/` while the sidebar is hidden.
 - 2026-12-22 (spec-sync): renumbered, with retired requirements deleted rather than struck, since Bridge isn't released. STATE takes in HIBERNATE and WORKSPACE's closing and reopening, and speaks of open and closed workspaces; WORKSPACE and TAB are regrouped; the requirement for `just` recipes is dropped. 160 requirements.
 - 2026-12-22: ⌘W on the only tab closes the window (STATE-05), where it opened a new tab, and ⇧⌘T reopens both (SHORTCUT-03); Bridge no longer quits when `exit` ends the last tab (STATE-07); added BEACON-08 (working and blocked pulse alike); TAB-13 names paths shortened from the left. TAB-10, CALENDAR-03, CALENDAR-04, STATE-03, and EVENTS-10 now Covered. 161 requirements.
+- 2026-12-22: RIG-01..05 moved to rig's spec as RELAY-01..05, since only rig can meet them; EVENTS-11 still waits on them. 156 requirements.
