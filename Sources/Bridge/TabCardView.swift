@@ -27,6 +27,9 @@ final class TabCardView: NSView {
 
     var onMouseDown: ((TabCardView, NSEvent) -> Void)?
     var onClose: ((TabCardView) -> Void)?
+    /// The tab's context menu (TAB-17), and whether it's up.
+    var contextMenu: ((TabCardView) -> NSMenu?)?
+    var onContextMenu: ((Bool) -> Void)?
 
     private let dot = CALayer()
     private let titleField = NSTextField(labelWithString: "")
@@ -34,6 +37,8 @@ final class TabCardView: NSView {
     private let hintField = NSTextField(labelWithString: "")
     private let closeButton = HoverButton()
     private var hovering = false { didSet { if hovering != oldValue { apply(old: nil) } } }
+    /// Keeps the row washed while its menu is up and the pointer is on the menu.
+    private var menuOpen = false { didSet { if menuOpen != oldValue { apply(old: nil) } } }
 
     override var isFlipped: Bool { true }
 
@@ -96,7 +101,7 @@ final class TabCardView: NSView {
         hintField.font = .monospacedDigitSystemFont(ofSize: 11 * k, weight: .regular)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = (m.selected ? Theme.wash : hovering ? Theme.hoverWash : .clear).cgColor
+        layer?.backgroundColor = (m.selected ? Theme.wash : hovering || menuOpen ? Theme.hoverWash : .clear).cgColor
 
         dot.isHidden = m.color == nil
         if let color = m.color {
@@ -160,9 +165,31 @@ final class TabCardView: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    override func mouseDown(with event: NSEvent) { onMouseDown?(self, event) }
-    /// A tab has no context menu: its session page does what the menu did.
-    override func menu(for event: NSEvent) -> NSMenu? { nil }
+    /// The row takes its labels' clicks: a label keeps a ⌃-click to itself.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit == nil || hit === closeButton ? hit : self
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // AppKit leaves a ⌃-click to the view that takes the mouse down.
+        if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
+        onMouseDown?(self, event)
+    }
+    override func menu(for event: NSEvent) -> NSMenu? { contextMenu?(self) }
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        menuOpen = true
+        onContextMenu?(true)
+    }
+
+    override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
+        super.didCloseMenu(menu, with: event)
+        menuOpen = false
+        onContextMenu?(false)
+    }
+
     override var mouseDownCanMoveWindow: Bool { false }
 
     func setHovering(_ value: Bool) { hovering = value }

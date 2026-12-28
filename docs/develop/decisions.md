@@ -259,7 +259,7 @@ buttons would be.
 
 **Decided:** every tab's zellij session starts locked, from a keys preset Bridge
 writes at launch from zellij's own default: each mode returns to Locked rather
-than Normal, and Ctrl+G is the way in. Bridge's ⌘ keys cover what zellij's modes
+than Normal, and Option+G is the way in. Bridge's ⌘ keys cover what zellij's modes
 were needed for day to day: new tabs, splits, moving between panes (⌘[ ⌘] and
 ⌥⌘ arrows), clearing (⌘K), and the scrollback (⌘F).
 
@@ -272,10 +272,14 @@ Alt+F and Alt+P from the shell and Claude Code. Dumping the default preset at
 launch keeps the preset in step with the bundled zellij rather than a copy that
 drifts.
 
+The way in was zellij's own Ctrl+G at first, the one Ctrl key a locked tab still
+kept from its program, and Claude Code's key for writing a prompt in an editor.
+Option+G is free in zellij's preset and keeps the letter.
+
 ⌘F opens the scrollback in the user's editor (`edit-scrollback`) rather than
 zellij's search mode, whose field is drawn in the bars Bridge hides.
 
-**Reopen when** zellij's keys are wanted without Ctrl+G often enough to cost
+**Reopen when** zellij's keys are wanted without unlocking often enough to cost
 more than the collisions did, or zellij's search can draw without its bars.
 
 ### The ⌘ keys follow the Mac's
@@ -371,6 +375,15 @@ capture can't see a tab that isn't showing. Moving each tab's own terminal view
 into the grid, scaled, was passed over: the views would need to be shrunk or
 reparented without resizing the zellij clients behind them.
 
+The pictures fill the window. They were held to 560 points wide at first, which
+on a large or tall window left a third of it empty around text too small to read.
+The highlighted picture grows by up to a tenth, since the one you're considering
+is the one worth reading, and a size difference is found faster than a border.
+It grows only into the gap, which is wide for that, so nothing beside it is
+covered or moved, and it's redrawn at the larger size rather than stretched, so its text stays
+sharp. A picture growing or shrinking under a still pointer doesn't take the
+highlight from the keyboard.
+
 **Reopen when** ⌘\` is wanted back for cycling windows, or the overview should
 include closed workspaces, which would mean keeping a last picture of each
 tab.
@@ -432,18 +445,34 @@ a meeting counts down. A width the user chose is a choice, so it beats the fit.
 ### A tab is edited on its session page
 
 **Decided:** a double-click on a tab opens its session page with the name field
-ready to type in, and the page holds the tab's name and subtitle as fields. Tabs
-have no context menu, and the sidebar has no session button.
+ready to type in, and the page holds the tab's name and subtitle as fields. The
+sidebar has no session button, and a tab's context menu leaves editing to the page.
 
 Renaming was a sheet with one field, and the session page already showed the
 tab's name beside everything else about it. Putting the name there, with a
 subtitle beside it, gives one place to look and to change a tab, reached by the
-same double-click. The context menu's other items each had a better home: the
-session name has a copy button on the page, reordering is a drag, and closing is
-the tab's own close button. With the double-click and ⌘I reaching the page, its
+same double-click. The context menu tabs had then went with the sheet, since its
+other items each had a better home: the session name has a copy button on the
+page, and reordering is a drag. With the double-click and ⌘I reaching the page, its
 button in the footer was a third way to the same place.
 
-**Reopen when** a tab needs an action that has no home on its session page.
+**Reopen when** the page is too far to go for a rename.
+
+### Right-click offers what a click can't say
+
+**Decided:** a tab's context menu holds Duplicate and Close, and a tab result's in
+search holds Go to Existing Tab and New Tab. Nothing else has one.
+
+Duplicating a tab that isn't selected had no home: ⌘T takes the selected tab's
+folder. It opens just below its original rather than at the end, since it's asked
+for from there, and as a fresh shell in the same folder: the original's splits,
+name, and programs aren't copied. Close sits beside it because a right-click is
+where browsers taught people to look. In search, Return and ⌘T already do both,
+but nothing on screen says so; the menu names them with their keys, so using it
+teaches the shorter way.
+
+**Reopen when** duplicating is expected to bring the splits along, or directory
+results want a menu too.
 
 ### The session page reads rig from the process
 

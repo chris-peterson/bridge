@@ -253,8 +253,9 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         }
     }
 
-    /// Asks zellij, since the click may have just moved the focus to another pane.
-    private func currentPaneDirectory(_ done: @escaping @MainActor (String?) -> Void) {
+    /// Asks zellij, since a click may have just moved the focus to another pane, or a `cd` not
+    /// have been polled yet.
+    func currentPaneDirectory(_ done: @escaping @MainActor (String?) -> Void) {
         guard let zellij, state == .running else { return done(pane?.cwd) }
         let session = sessionName
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in

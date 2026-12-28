@@ -11,11 +11,14 @@ import AppKit
 /// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, exitButton and exitButtonHide (the Exit Full Screen button, WORKSPACE-07), renameTab (the session page's name field, as a double-click on a tab opens it), windowFrame (logged).
 /// cmdHover:<column>,<row> and cmdClick:<column>,<row> (the pointer over, or a click on, that cell of the terminal from 0,0, ⌘ held; cmdHover takes its own snapshot).
 /// drop:<column>,<row>,<path> (a file dropped on that cell, from past the drag itself, which only the pointer can make).
+/// tabContext:<n> and searchContext:<n> (a right-click on the nth tab, or search result, from 0: photographs its menu over the window, logs its items, and puts it away; a `,<item>` after chooses that item instead; ctrlTabContext:<n> and ctrlSearchContext:<n> do it with a ⌃-click).
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
 @MainActor
 final class DebugHook: NSObject {
     static let notification = Notification.Name("codes.bridgeai.bridge.dev.debug")
     private weak var app: AppDelegate?
+    /// The context menu a posted right-click opened.
+    private var openedMenu: NSMenu?
 
     init(app: AppDelegate) {
         self.app = app
@@ -148,12 +151,48 @@ final class DebugHook: NSObject {
                 if parts.count == 3, let terminal = controller.store.selected?.terminal, let point = point(parts[0], parts[1], in: terminal) {
                     terminal.drop([String(parts[2])], at: point)
                 }
+            } else if let context = action.firstMatch(of: #/^(ctrl)?(tab|search)Context:(\d+)(?:,(.+))?$/#.ignoresCase()), let index = Int(context.3) {
+                let row = context.2.lowercased() == "tab" ? controller.debugTabRow(index) : controller.debugSearchRow(index)
+                if let row { openContextMenu(on: row, control: context.1 != nil, choosing: context.4.map(String.init)) }
             } else if action.hasPrefix("ctrl:"), let letter = action.dropFirst(5).first?.asciiValue {
                 // Types Ctrl+<letter> into the selected tab, as the keyboard would.
                 controller.store.selected?.terminal.send([letter & 0x1f])
             }
         }
     }
+
+    /// Right-clicks the middle of a view, so its menu opens as the pointer would open it. A
+    /// ⌃-click goes straight to the view it lands on: a window that isn't in front, as Bridge Dev
+    /// isn't while a script drives it, keeps the first left click to come forward. The menu then
+    /// holds the event loop until it's put away.
+    private func openContextMenu(on view: NSView, control: Bool, choosing title: String?) {
+        guard let window = view.window,
+              let event = NSEvent.mouseEvent(with: control ? .leftMouseDown : .rightMouseDown, location: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil),
+                                             modifierFlags: control ? .control : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+        openedMenu = nil
+        NotificationCenter.default.addObserver(self, selector: #selector(menuOpened(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
+        if control {
+            let target = window.contentView?.superview?.hitTest(event.locationInWindow)
+            nonisolated(unsafe) let click = event
+            // Once this handler returns, since the menu holds whatever opens it until it closes.
+            RunLoop.main.perform { MainActor.assumeIsolated { target?.mouseDown(with: click) } }
+        } else {
+            NSApp.postEvent(event, atStart: false)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self else { return }
+            NotificationCenter.default.removeObserver(self, name: NSMenu.didBeginTrackingNotification, object: nil)
+            guard let menu = self.openedMenu else { return Log.info("context menu: none") }
+            Log.info("context menu: \(menu.items.map { $0.isEnabled ? $0.title : "\($0.title) (disabled)" }.joined(separator: ", "))")
+            self.snapshot(window, withMenu: true)
+            menu.cancelTrackingWithoutAnimation()
+            guard let title, let index = menu.items.firstIndex(where: { $0.title == title && $0.isEnabled }) else { return }
+            DispatchQueue.main.async { menu.performActionForItem(at: index) }
+        }
+    }
+
+    @objc private func menuOpened(_ note: Notification) { openedMenu = note.object as? NSMenu }
 
     /// Hands the selected terminal mouse events on a cell, as `cmdHover` and `cmdClick` ask.
     private func commandPointer(_ cell: Substring, _ types: [NSEvent.EventType], in controller: WorkspaceWindowController) {
@@ -209,21 +248,32 @@ final class DebugHook: NSObject {
 
     /// Captures Bridge's own window, which needs no Screen Recording grant. A view or layer
     /// render can't stand in: SwiftTerm draws rows into tiles those renders don't see.
-    /// CGWindowListCreateImage is gone from the SDK headers, so it is looked up at run time.
-    private func snapshot(_ window: NSWindow?) {
-        typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    /// CGWindowListCreateImageFromArray is gone from the SDK headers, so it is looked up at run time.
+    private func snapshot(_ window: NSWindow?, withMenu: Bool = false) {
+        typealias CreateImage = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
         guard let window,
-              let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else {
-            Log.info("snapshot: CGWindowListCreateImage unavailable")
+              let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else {
+            Log.info("snapshot: CGWindowListCreateImageFromArray unavailable")
             return
         }
         let create = unsafeBitCast(symbol, to: CreateImage.self)
-        // kCGWindowListOptionIncludingWindow; kCGWindowImageBoundsIgnoreFraming, BestResolution
-        guard let image = create(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue() else {
+        // An open menu is a window of its own, in front of this one.
+        let numbers = (withMenu ? menuWindows() : []) + [window.windowNumber]
+        var ids = numbers.map { UnsafeRawPointer(bitPattern: $0) }
+        // kCGWindowImageBoundsIgnoreFraming, BestResolution
+        guard let array = CFArrayCreate(nil, &ids, ids.count, nil), let image = create(.null, array, 1 << 0 | 1 << 3)?.takeRetainedValue() else {
             Log.info("snapshot: capture failed")
             return
         }
         let url = Paths.appSupport.appendingPathComponent("snapshot.png")
         try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    private func menuWindows() -> [Int] {
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.filter {
+            $0[kCGWindowOwnerPID as String] as? Int32 == ProcessInfo.processInfo.processIdentifier
+                && $0[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow))
+        }.compactMap { $0[kCGWindowNumber as String] as? Int }
     }
 }

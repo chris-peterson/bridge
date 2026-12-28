@@ -16,9 +16,10 @@ struct OverviewEntry {
 final class OverviewView: NSView, NSTextFieldDelegate {
     static let fieldWidth: CGFloat = 420
     static let fieldHeight: CGFloat = 36
-    /// Room above the field for the window's buttons.
-    static let top: CGFloat = 40
-    static let metrics = OverviewLayout.Metrics(aspect: 16 / 10, caption: 40, header: 30, gap: 22, maxWidth: 560, minWidth: 200)
+    static let top: CGFloat = 24
+    /// The gap leaves room for the highlighted thumbnail to grow into. `present` sets the shape
+    /// and the most a thumbnail can take, the terminal's own size.
+    static let metrics = OverviewLayout.Metrics(aspect: 16 / 10, caption: 40, header: 30, gap: 36, maxWidth: 800, minWidth: 200)
     /// How often the thumbnails take a new picture of their terminals while the overview shows.
     static let refresh: TimeInterval = 0.5
 
@@ -37,10 +38,17 @@ final class OverviewView: NSView, NSTextFieldDelegate {
     private var shown: [TabSearchResult] { sections.flatMap { $0 } }
     private var fit = OverviewLayout.Fit(columns: 1, width: 200)
     private var highlighted = 0
+    /// Where each thumbnail and header sits while nothing is highlighted.
+    private var slots: [NSRect] = []
+    private var headerSlots: [NSRect] = []
+    /// Where the pointer was when the overview opened or a key last moved the highlight: tiles
+    /// moving beneath a still pointer don't take the highlight, only the pointer moving does.
+    private var restingPointer = NSPoint.zero
+    var pointer: () -> NSPoint = { NSEvent.mouseLocation }
     /// The tab to highlight while nothing is typed: the one the window shows.
     private var preferred: (workspaceID: String, index: Int)?
     private var timer: Timer?
-    private var aspect: CGFloat = OverviewView.metrics.aspect
+    private var metrics = OverviewView.metrics
 
     var onChoose: ((TabSearchResult) -> Void)?
     var onDismiss: (() -> Void)?
@@ -93,11 +101,15 @@ final class OverviewView: NSView, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// Shows `entries`, the front workspace's first, highlighting the tab at `current`, with
-    /// `events` to filter by as search does (SEARCH-02); `aspect` is the front terminal's shape.
-    func present(entries: [OverviewEntry], events: [BridgeEvent], current: (workspaceID: String, index: Int)?, aspect: CGFloat) {
+    /// `events` to filter by as search does (SEARCH-02); `terminal` is the front terminal's size.
+    func present(entries: [OverviewEntry], events: [BridgeEvent], current: (workspaceID: String, index: Int)?, terminal: CGSize) {
         self.entries = entries
         self.events = events
-        self.aspect = aspect > 0 ? aspect : Self.metrics.aspect
+        metrics = Self.metrics
+        if terminal.width > 0, terminal.height > 0 {
+            metrics.aspect = terminal.width / terminal.height
+            metrics.maxWidth = max(metrics.minWidth, terminal.width)
+        }
         order = entries.reduce(into: []) { order, entry in
             if !order.contains(entry.candidate.workspaceID) { order.append(entry.candidate.workspaceID) }
         }
@@ -116,7 +128,18 @@ final class OverviewView: NSView, NSTextFieldDelegate {
         timer = nil
     }
 
-    private func update() {
+    /// Events that arrived while the overview is open: filtered again, keeping what's typed and
+    /// the highlighted tab while it still shows. With nothing typed, events change nothing.
+    func updateEvents(_ events: [BridgeEvent]) {
+        guard events != self.events else { return }
+        self.events = events
+        guard !TabSearch.words(field.stringValue).isEmpty else { return }
+        update(keeping: shown.indices.contains(highlighted) ? shown[highlighted].candidate : nil)
+    }
+
+    private func update(keeping kept: TabSearchCandidate? = nil) {
+        // Tiles about to move under a still pointer don't take the highlight.
+        restingPointer = pointer()
         let candidates = entries.map(\.candidate)
         let results = TabSearch.rank(field.stringValue, candidates: candidates, events: events)
         sections = OverviewLayout.sections(results, order: order)
@@ -125,7 +148,7 @@ final class OverviewView: NSView, NSTextFieldDelegate {
            let index = all.firstIndex(where: { $0.candidate.workspaceID == preferred.workspaceID && $0.candidate.index == preferred.index }) {
             highlighted = index
         } else {
-            highlighted = 0
+            highlighted = all.firstIndex { $0.candidate == kept } ?? 0
         }
         rebuild()
         empty.isHidden = !all.isEmpty
@@ -144,6 +167,7 @@ final class OverviewView: NSView, NSTextFieldDelegate {
             }
             tile.onHover = { [weak self, weak tile] in
                 guard let self, let tile, let index = self.tiles.firstIndex(where: { $0 === tile }) else { return }
+                guard self.pointer() != self.restingPointer else { return }
                 self.setHighlight(index, scroll: false)
             }
             content.addSubview(tile)
@@ -179,30 +203,30 @@ final class OverviewView: NSView, NSTextFieldDelegate {
         let fieldWidth = min(Self.fieldWidth, bounds.width - 40)
         fieldBox.frame = NSRect(x: ((bounds.width - fieldWidth) / 2).rounded(), y: Self.top, width: fieldWidth, height: Self.fieldHeight)
         field.frame = NSRect(x: 16, y: (Self.fieldHeight - 20) / 2, width: fieldWidth - 32, height: 20)
-        let gridTop = fieldBox.frame.maxY + 24
+        let gridTop = fieldBox.frame.maxY
         scroll.frame = NSRect(x: 0, y: gridTop, width: bounds.width, height: max(0, bounds.height - gridTop))
-        empty.frame = NSRect(x: 20, y: gridTop + 40, width: bounds.width - 40, height: 20)
+        empty.frame = NSRect(x: 20, y: gridTop + 64, width: bounds.width - 40, height: 20)
         layoutGrid()
     }
 
     /// Fits the thumbnails to the room below the field and centers each row.
     private func layoutGrid() {
-        let margin: CGFloat = 32
-        var metrics = Self.metrics
-        metrics.aspect = aspect
-        let area = CGSize(width: scroll.bounds.width - margin * 2, height: scroll.bounds.height - margin)
+        // The gap runs around the grid too, so an edge thumbnail has the same room to grow.
+        let margin = metrics.gap
+        let area = CGSize(width: scroll.bounds.width - margin * 2, height: scroll.bounds.height - margin * 2)
         fit = OverviewLayout.fit(sections: sections.map(\.count), area: area, metrics: metrics)
-        let thumbHeight = (fit.width / aspect).rounded()
+        let thumbHeight = (fit.width / metrics.aspect).rounded()
         let rowHeight = thumbHeight + metrics.caption
-        var y: CGFloat = 0
-        var index = 0
+        var y = margin
+        slots = []
+        headerSlots = []
         let showHeaders = sections.count > 1
         let rows = OverviewLayout.grid(sections: sections.map(\.count), columns: fit.columns)
         var rowCursor = 0
         for (section, results) in sections.enumerated() {
             if showHeaders, headers.indices.contains(section) {
                 let rowWidth = CGFloat(min(results.count, fit.columns)) * (fit.width + metrics.gap) - metrics.gap
-                headers[section].frame = NSRect(x: ((scroll.bounds.width - rowWidth) / 2).rounded(), y: y + 6, width: rowWidth, height: 16)
+                headerSlots.append(NSRect(x: ((scroll.bounds.width - rowWidth) / 2).rounded(), y: y + 6, width: rowWidth, height: 16))
                 y += metrics.header
             }
             let sectionRows = OverviewLayout.rows(for: results.count, columns: fit.columns)
@@ -212,28 +236,54 @@ final class OverviewView: NSView, NSTextFieldDelegate {
                 let rowWidth = CGFloat(row.count) * (fit.width + metrics.gap) - metrics.gap
                 var x = ((scroll.bounds.width - rowWidth) / 2).rounded()
                 for _ in row {
-                    tiles[index].frame = NSRect(x: x, y: y, width: fit.width, height: rowHeight)
-                    tiles[index].thumbHeight = thumbHeight
+                    slots.append(NSRect(x: x, y: y, width: fit.width, height: thumbHeight))
                     x += fit.width + metrics.gap
-                    index += 1
                 }
                 y += rowHeight + metrics.gap
             }
         }
-        let height = max(scroll.contentSize.height, y + margin)
+        // `y` is past the last row by a gap, which is the bottom margin.
+        let height = max(scroll.contentSize.height, y)
         content.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: height)
         // With everything in view, the grid sits in the middle of the room it has.
-        if y - metrics.gap <= scroll.contentSize.height {
-            let slack = ((scroll.contentSize.height - margin - (y - metrics.gap)) / 2).rounded()
-            if slack > 0 { tiles.forEach { $0.frame.origin.y += slack }; headers.forEach { $0.frame.origin.y += slack } }
+        let slack = ((scroll.contentSize.height - y) / 2).rounded()
+        if slack > 0 {
+            slots = slots.map { $0.offsetBy(dx: 0, dy: slack) }
+            headerSlots = headerSlots.map { $0.offsetBy(dx: 0, dy: slack) }
         }
+        place(animated: false)
         tiles.forEach { $0.refresh() }
+    }
+
+    /// Puts each tile in its slot, the highlighted one grown (OVERVIEW-04). A workspace's name
+    /// moves up out of the way of a tab growing beneath it.
+    private func place(animated: Bool) {
+        let animated = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        for (index, slot) in slots.enumerated() where tiles.indices.contains(index) {
+            let thumb = index == highlighted ? OverviewLayout.grown(slot, gap: metrics.gap) : slot
+            tiles[index].place(thumb: thumb, caption: metrics.caption, animated: animated)
+        }
+        var first = 0
+        for (section, slot) in headerSlots.enumerated() {
+            let topRow = first..<(first + min(sections[section].count, fit.columns))
+            let rise = topRow.contains(highlighted) ? slots[highlighted].minY - OverviewLayout.grown(slots[highlighted], gap: metrics.gap).minY : 0
+            let frame = slot.offsetBy(dx: 0, dy: -rise)
+            if animated, headers[section].frame != frame {
+                NSAnimationContext.runAnimationGroup { $0.duration = OverviewTile.growing; headers[section].animator().frame = frame }
+            } else {
+                headers[section].frame = frame
+            }
+            first += sections[section].count
+        }
     }
 
     private func setHighlight(_ index: Int, scroll: Bool = true) {
         guard tiles.indices.contains(index), index < shown.count else { return }
+        if scroll { restingPointer = pointer() }
+        guard index != highlighted else { return }
         highlighted = index
         for (i, tile) in tiles.enumerated() { tile.isHighlighted = i == index }
+        place(animated: true)
         if scroll { tiles[index].scrollToVisible(tiles[index].bounds.insetBy(dx: 0, dy: -20)) }
     }
 
@@ -294,7 +344,9 @@ final class OverviewTile: NSView {
     var onClick: (() -> Void)?
     var onHover: (() -> Void)?
     var isHighlighted = false { didSet { if isHighlighted != oldValue { applyHighlight() } } }
-    var thumbHeight: CGFloat = 0 { didSet { if thumbHeight != oldValue { needsLayout = true } } }
+    private(set) var thumbHeight: CGFloat = 0 { didSet { if thumbHeight != oldValue { needsLayout = true } } }
+    /// How long growing and shrinking take.
+    static let growing: TimeInterval = 0.14
     var hint = "" { didSet { hintLabel.stringValue = hint } }
     var result: TabSearchResult? { didSet { apply() } }
     weak var terminal: BridgeTerminalView? {
@@ -320,6 +372,11 @@ final class OverviewTile: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowRadius = 20
+        layer?.shadowOffset = .zero
         preview.wantsLayer = true
         preview.layer?.backgroundColor = Theme.background.cgColor
         preview.layer?.cornerRadius = 8
@@ -365,7 +422,34 @@ final class OverviewTile: NSView {
         tracking = area
     }
 
+    /// Puts the picture at `thumb`, its caption beneath. It's drawn at its new size at once, so
+    /// its text is sharp, and the layer eases there from the old one.
+    func place(thumb: NSRect, caption: CGFloat, animated: Bool) {
+        let old = frame
+        let new = NSRect(x: thumb.minX, y: thumb.minY, width: thumb.width, height: thumb.height + caption)
+        guard new != old || thumbHeight != thumb.height else { return }
+        frame = new
+        thumbHeight = thumb.height
+        layer?.shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: thumb.size), cornerWidth: 8, cornerHeight: 8, transform: nil)
+        layoutSubtreeIfNeeded()
+        layer?.removeAnimation(forKey: "place")
+        guard animated, let layer, old.width > 0, new.width > 0 else { return }
+        // About the layer's own anchor, wherever AppKit keeps it.
+        let anchor = CGPoint(x: new.width * layer.anchorPoint.x, y: new.height * layer.anchorPoint.y)
+        let scale = CGPoint(x: old.width / new.width, y: old.height / new.height)
+        let ease = CABasicAnimation(keyPath: "transform")
+        ease.fromValue = CATransform3DConcat(
+            CATransform3DMakeScale(scale.x, scale.y, 1),
+            CATransform3DMakeTranslation(old.minX - new.minX - anchor.x * (1 - scale.x), old.minY - new.minY - anchor.y * (1 - scale.y), 0)
+        )
+        ease.toValue = CATransform3DIdentity
+        ease.duration = Self.growing
+        ease.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(ease, forKey: "place")
+    }
+
     private func applyHighlight() {
+        layer?.shadowOpacity = isHighlighted ? 0.55 : 0
         preview.layer?.borderWidth = isHighlighted ? 3 : 1
         preview.layer?.borderColor = (isHighlighted ? Theme.foreground.withAlphaComponent(0.85) : NSColor.white.withAlphaComponent(0.08)).cgColor
         title.textColor = isHighlighted ? Theme.foreground : Theme.foreground.withAlphaComponent(0.85)

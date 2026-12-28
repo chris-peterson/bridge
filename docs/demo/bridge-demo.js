@@ -291,9 +291,10 @@
 
 .overview { position: absolute; inset: 0; z-index: 5; background: #1e1f29; visibility: hidden; opacity: 0; transition: opacity .12s; }
 .overview.on { visibility: visible; opacity: 1; }
-.filter { width: min(420px, 60%); height: 36px; margin: 30px auto 18px; border-radius: 18px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.045); display: flex; align-items: center; padding: 0 16px; font-size: 14px; color: #7f83a0; }
-.pics { display: grid; justify-content: center; gap: 10px 22px; }
-.pic { width: var(--w); }
+.filter { width: min(420px, 60%); height: 36px; margin: 24px auto; border-radius: 18px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.045); display: flex; align-items: center; padding: 0 16px; font-size: 14px; color: #7f83a0; }
+.pics { display: grid; justify-content: center; gap: 16px 36px; }
+.pic { width: var(--w); transition: transform .14s ease-out; }
+.pic.on { transform: scale(1.1); }
 .shot { position: relative; height: var(--h); border-radius: 7px; overflow: hidden; background: #282a36; border: 1px solid rgba(255,255,255,.1); }
 .pic.on .shot { box-shadow: 0 0 0 2.5px #dcdde2; }
 .shot .panes { right: auto; bottom: auto; transform-origin: 0 0; }
@@ -650,7 +651,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
     pictures(s) {
       const card = this.size.card, full = this.size.h - 16;
       const rows = Math.ceil(s.tabs.length / 2);
-      const height = (this.size.h - 104) / rows - 54;
+      const height = (this.size.h - 104) / rows - 60;
       const k = height / full;
       return `<div class="filter">Filter tabs</div><div class="pics" style="--w:${card * k}px;--h:${height}px;grid-template-columns:repeat(2,${card * k}px)">${s.tabs.map((t, i) => `<div class="pic ${i === s.overview ? 'on' : ''}">
         <div class="shot"><div class="panes" style="width:${card}px;height:${full}px;transform:scale(${k})">${t.panes.map(p => `<div class="pane">${p.map(l => `<div class="line">${l}</div>`).join('')}</div>`).join('')}</div></div>

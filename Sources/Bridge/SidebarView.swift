@@ -34,13 +34,14 @@ final class SidebarView: NSView {
 
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
+    var onDuplicate: ((Int) -> Void)?
     var onRename: ((Int) -> Void)?
     var onMove: ((Int, Int) -> Void)?
     var onNewTab: (() -> Void)?
     var onTogglePin: (() -> Void)?
     var onHover: ((Bool) -> Void)?
     var onRenameWorkspace: (() -> Void)?
-    /// Set while a drag holds the sidebar open.
+    /// Set while a drag or a tab's context menu holds the sidebar open.
     private(set) var isInteracting = false
 
     var floating = false { didSet { if floating != oldValue { updateChrome() } } }
@@ -165,8 +166,25 @@ final class SidebarView: NSView {
             guard let self, let index = self.cards.firstIndex(of: card) else { return }
             self.onClose?(index)
         }
+        card.contextMenu = { [weak self] card in self?.contextMenu(for: card) }
+        card.onContextMenu = { [weak self] open in self?.isInteracting = open }
         document.addSubview(card)
         return card
+    }
+
+    /// Right-click on a tab (TAB-17). Tabs can come and go while the menu is up, so an item
+    /// finds its tab's place when it's chosen.
+    private func contextMenu(for card: TabCardView) -> NSMenu {
+        func item(_ title: String, _ action: @escaping (SidebarView, Int) -> Void) -> NSMenuItem {
+            ActionMenuItem(title: title) { [weak self, weak card] in
+                guard let self, let card, let index = self.cards.firstIndex(of: card) else { return }
+                action(self, index)
+            }
+        }
+        let menu = NSMenu()
+        menu.addItem(item("Duplicate") { $0.onDuplicate?($1) })
+        menu.addItem(item("Close") { $0.onClose?($1) })
+        return menu
     }
 
     private func frame(forIndex index: Int) -> NSRect {
@@ -196,6 +214,9 @@ final class SidebarView: NSView {
         newTabRow.restyle()
         layoutCards(animated: false)
     }
+
+    /// For the debug hook, which right-clicks a tab.
+    func card(at index: Int) -> NSView? { cards.indices.contains(index) ? cards[index] : nil }
 
     func scrollToCard(at index: Int) {
         guard cards.indices.contains(index) else { return }

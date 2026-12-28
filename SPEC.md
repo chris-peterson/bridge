@@ -126,11 +126,12 @@ named with the channel's session prefix and six characters drawn from
 
 #### `TAB-02`
 When the user opens a new tab, the system shall add it after the last tab, select
-it, and start it in the selected tab's focused pane's directory.
+it, and start it in the selected tab's focused pane's directory, or in the home
+folder while that isn't known.
 
 #### `TAB-03`
-When the user closes a tab (⌘W, Close Tab in the Tab menu, or the close button
-its row shows under the pointer), the system shall end its session, asking to
+When the user closes a tab (⌘W, Close Tab in the Tab menu, Close in its context
+menu (TAB-17), or the close button its row shows under the pointer), the system shall end its session, asking to
 confirm first only while an agent runs in it, and keep zellij's resurrection data
 so ⇧⌘T can reopen it (SHORTCUT-03). Closing a workspace's only tab shall close
 its window too (STATE-05).
@@ -198,6 +199,18 @@ the shell and followed by a space.
 The system shall draw every tab's terminal in the Dracula palette, the one beacon
 paints with.
 
+#### `TAB-17`
+When the user right-clicks or ⌃-clicks a tab in the sidebar, the system shall
+show a menu, leaving the selected tab as it is, with Duplicate, which opens a new
+tab just below that one in its focused pane's directory (the home folder while
+that isn't known) and selects it, and Close, which closes that tab (TAB-03).
+While the menu is open, the system shall keep a sidebar slid in on a hover
+(SIDEBAR-03) in view.
+
+#### `TAB-18`
+When the user ⌘-clicks a URL in a tab's terminal, the system shall open it in its
+default application.
+
 ### `STATE`
 Sessions' and workspaces' lifecycle, and what Bridge keeps on disk
 
@@ -216,7 +229,8 @@ most one tab, with no agent (Claude Code, Codex, or Grok Build, under rig or not
 running in it, the system shall, without asking, end that tab's session and
 forget its workspace. Quitting counts the tabs of every workspace, open or
 closed, and shall then end every other session of the channel too, so the next
-launch starts with one new workspace.
+launch starts with one new workspace. While quitting ends the sessions, the
+system shall say so in the front window (`Ending sessions…`).
 
 #### `STATE-04`
 When zellij exits in a workspace's last tab because its session ended, the
@@ -279,6 +293,10 @@ first launch.
 #### `STATE-16`
 The system shall write no property whose value is empty.
 
+#### `STATE-17`
+When a launch restores a window's tabs, the system shall briefly show how many in
+that window (`Restored 3 tabs`).
+
 ### `SIDEBAR`
 The stacked-tab sidebar
 
@@ -337,6 +355,10 @@ button, the key that with ⌘ pins or unpins it (SHORTCUT-05); while ⌘ is held
 the sidebar is hidden, it shall show the pin's symbol and `⌘/` at the terminal
 card's top left, where the sidebar comes in.
 
+#### `SIDEBAR-11`
+When the pointer rests on a tab's row, the system shall show the tab's whole
+title and subtitle in a tooltip.
+
 ### `SHORTCUT`
 Keyboard shortcuts
 
@@ -361,8 +383,9 @@ selected tab (TAB-03). When the user presses ⇧⌘T, the system shall reopen th
 tab ⌘W closed in the front workspace, at the end, its session resurrected with its
 panes in the folders they were in, up to ten back. Where a window closed with its
 only tab since then (STATE-05), or no window is open, it shall instead reopen that
-window, with its name, its place, and that tab. It shall beep when there's nothing
-to reopen. The sessions of closed tabs shall be deleted when their workspace
+window, with its name, its place, and that tab, up to ten windows back; past
+either limit, the oldest's sessions shall be deleted. It shall beep when there's
+nothing to reopen. The sessions of closed tabs shall be deleted when their workspace
 closes any other way or the system quits.
 
 #### `SHORTCUT-04`
@@ -393,8 +416,10 @@ own bindings work.
 #### `SHORTCUT-10`
 When the user presses ⌘= or ⌘+, or ⌘-, the system shall make every tab's font one
 point larger or smaller, between 8 and 40 points, with the interface following it
-(SETTINGS-09); ⌘0 shall return it to the size `config.kdl` sets. The system shall leave `config.kdl` as it is, and start
-each launch at its sizes.
+(SETTINGS-09); ⌘0 shall return it to the size `config.kdl` sets. The system shall
+briefly show the new size, with ⌘0 beside it while it differs from
+`config.kdl`'s, and beep at either limit. The system shall leave `config.kdl` as
+it is, and start each launch at its sizes.
 
 #### `SHORTCUT-11`
 When the user presses ⌘P or F1, the system shall open search (SEARCH-01), or
@@ -421,6 +446,11 @@ When the user presses ⌘`, the system shall open the overview (OVERVIEW-01), or
 close it when it's open. While the overview is open, any other shortcut shall
 close it, then do what it does.
 
+#### `SHORTCUT-16`
+The system shall keep the Mac's own keys: ⌘C, ⌘V, and ⌘A to copy, paste, and
+select all; ⌘H and ⌥⌘H to hide Bridge or the other apps; ⌘M to minimize; and ⌃⌘F
+for full screen.
+
 ### `SEARCH`
 Search
 
@@ -434,7 +464,8 @@ When the user types in search, the system shall list first the tabs whose own
 name, pane title, folder, workspace, or beacon project, task, or mode hold every
 word typed, then the tabs matched only by an event one of their agent sessions
 announced (its key, body, folder, branch, or replies), each group in the order
-SEARCH-01 gives.
+SEARCH-01 gives. While search is open, the system shall keep its results current
+as events arrive.
 
 #### `SEARCH-03`
 The system shall show each result with its beacon dot and lead, its title, and
@@ -460,7 +491,8 @@ When the user types in search, the system shall list, after the tabs, up to ten
 of the directories `zoxide query --list` returns for the words typed, in
 zoxide's order, each with its name and its path abbreviated to `~`, leaving out
 any directory a listed tab's focused pane is in, each tab's directory read
-again as search opens rather than as last polled.
+again as search opens rather than as last polled. If zoxide takes longer than a
+second to answer, then search shall list no directories for what's typed.
 
 #### `SEARCH-07`
 When the user presses Return or clicks a directory, the system shall open a new
@@ -479,8 +511,9 @@ When the user opens a tab from a directory result, the system shall run
 `zoxide add` on that directory, as `z` does.
 
 #### `SEARCH-10`
-If zoxide isn't on the user's PATH, then once something is typed, search shall
-say so beneath its results and list no directories.
+If zoxide is neither on the user's PATH nor in the folders ZELLIJ-02 names, then
+once something is typed, search shall say so beneath its results and list no
+directories.
 
 #### `SEARCH-11`
 When the user types in search, the system shall list after the directories every
@@ -502,6 +535,12 @@ When the user opens search with ⇧⌘P, the system shall list only the menu ite
 SEARCH-11 lists, every one while nothing is typed, and no tabs, directories, or
 pages.
 
+#### `SEARCH-15`
+When the user right-clicks or ⌃-clicks a tab result, the system shall highlight it and show a
+menu with Go to Existing Tab, which does what Return does (SEARCH-04), and New
+Tab, which does what ⌘T does (SEARCH-08), dimmed for a tab without a directory,
+each beside its key.
+
 ### `OVERVIEW`
 Every tab at once
 
@@ -514,8 +553,8 @@ the front workspace first and each in sidebar order.
 
 #### `OVERVIEW-02`
 The system shall size the overview's pictures as large as lets every tab fit
-the window, at most 560 points wide, each workspace's tabs starting a row of
-their own; when even 200 points wide won't fit them, the pictures shall keep
+the window, no larger than the terminal itself, each workspace's tabs starting a
+row of their own; when even 200 points wide won't fit them, the pictures shall keep
 that width and the overview shall scroll.
 
 #### `OVERVIEW-03`
@@ -528,7 +567,10 @@ the pictures to the tabs search would list for what's typed (SEARCH-02).
 While the overview is open, the system shall highlight the selected tab, or the
 first tab once something is typed; the arrows shall move the highlight to the
 picture in that direction (← and → only while nothing is typed), Tab and ⇧Tab
-to the next and previous, and the pointer to the picture under it. Return or a
+to the next and previous, and the pointer, once it moves, to the picture under
+it. The highlighted picture shall grow by a tenth, or by as much less as keeps it
+within the gap around it, its text redrawn at that size, easing there unless
+macOS is set to reduce motion. Return or a
 click on a picture shall go to that tab as SEARCH-04 does; Escape, ⌘`, or a
 click outside the pictures shall close the overview and return the keyboard to
 the terminal.
@@ -545,9 +587,10 @@ The session page
 #### `SESSION-01`
 When the user opens the session page, from ⌘I or a double-click on a tab
 (SESSION-08), the system shall show in the side panel the selected tab's name and
-subtitle (SESSION-08), workspace, zellij session, and folder, and each agent (Claude Code, Codex, or Grok Build) running in its
-panes, then their recent events (EVENTS-01), leaving the keyboard in the
-terminal.
+subtitle (SESSION-08), workspace, zellij session, and folder, and each agent
+(Claude Code, Codex, or Grok Build) running in its panes, then their recent
+events (EVENTS-01), leaving the keyboard in the terminal. When the user clicks the
+folder, the system shall show it in Finder.
 
 #### `SESSION-02`
 The system shall show for each agent its tool in that tool's brand color
@@ -786,7 +829,8 @@ the build shall use the copy already there, and fail when there is none. Where
 
 #### `ZELLIJ-02`
 The system shall run `$BRIDGE_ZELLIJ` when it names an executable, else the
-bundled zellij, else the first `zellij` on the login shell's PATH.
+bundled zellij, else the first `zellij` on the login shell's PATH, then in
+`~/.local/bin`, `~/.cargo/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`.
 
 #### `ZELLIJ-03`
 The system shall attach each tab with `attach --create <session> options
@@ -803,7 +847,8 @@ misplaces bars shown after a tab with split panes was resized.
 #### `ZELLIJ-05`
 The system shall start zellij with the user's login shell environment, without
 the variables that describe the shell that answered, and with the tab's
-`BRIDGE_TAB_ID`.
+`BRIDGE_TAB_ID`. If the login shell hasn't answered within six seconds, then the
+system shall use the environment Bridge was launched with.
 
 #### `ZELLIJ-06`
 If no zellij is found, then the system shall say so in the window, naming
@@ -811,10 +856,10 @@ If no zellij is found, then the system shall say so in the window, naming
 
 #### `ZELLIJ-07`
 The system shall start each new tab's session locked, so every key reaches the
-program in the pane and Ctrl+G unlocks zellij's own keys: at launch it shall
+program in the pane, Ctrl+G included, and Option+G unlocks zellij's own keys: at launch it shall
 write a keys preset to its state folder from zellij's default preset (`zellij
 setup --dump-keybinds default`), with each way back to Normal mode pointed at
-Locked, except Ctrl+G in Locked, and attach new sessions with `--default-mode
+Locked, except the one in Locked, and zellij's Ctrl+G moved to Option+G, and attach new sessions with `--default-mode
 locked --keybinds-preset <that file>`. If zellij can't dump its default preset,
 tabs shall start as the user's zellij config says.
 
@@ -884,7 +929,8 @@ the session that announced it, through the event, to each listener: the session'
 project, task, branch, folder, and the command that announced the event; each
 body field with the registry's description of it; and each listener with the
 registry's reason, its reply, the hook that replied, how long it took, and
-whether it failed.
+whether it failed. When the user clicks a URL in a body field, the system shall
+open it in the browser.
 
 #### `EVENTS-05`
 Where the registry names a listener that left no reply, the system shall draw it

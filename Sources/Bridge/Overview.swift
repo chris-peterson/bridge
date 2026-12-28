@@ -45,6 +45,18 @@ enum OverviewLayout {
         return Fit(columns: columns, width: max(1, width))
     }
 
+    /// The most the highlighted thumbnail grows, as a share of its size.
+    static let growth: CGFloat = 0.1
+
+    /// The frame of the highlighted thumbnail, grown about its center (OVERVIEW-04): by `growth`,
+    /// or less where that would take it past the gap around it, over another tab.
+    static func grown(_ frame: CGRect, gap: CGFloat) -> CGRect {
+        let longest = max(frame.width, frame.height)
+        guard longest > 0 else { return frame }
+        let each = min(growth / 2, max(0, gap - 4) / longest)
+        return frame.insetBy(dx: -(frame.width * each).rounded(), dy: -(frame.height * each).rounded())
+    }
+
     static func rows(for count: Int, columns: Int) -> Int {
         (count + columns - 1) / max(1, columns)
     }

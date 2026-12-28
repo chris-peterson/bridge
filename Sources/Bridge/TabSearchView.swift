@@ -209,6 +209,7 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
                 guard let self, let row, let index = self.rows.firstIndex(where: { $0 === row }) else { return }
                 self.choose(self.resultIndex(ofRow: index), .go)
             }
+            row.contextMenu = { [weak self] row in self?.contextMenu(for: row) }
             addSubview(row)
             rows.append(row)
         }
@@ -221,6 +222,9 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
         highlight()
         needsLayout = true
     }
+
+    /// For the debug hook, which right-clicks a result.
+    func row(at index: Int) -> NSView? { rows.indices.contains(index) && !rows[index].isHidden ? rows[index] : nil }
 
     /// The result on row `index`: a scrolling row's from `offset`, a pinned row's from the end.
     private func resultIndex(ofRow index: Int) -> Int {
@@ -260,10 +264,33 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
 
     private func choose(_ index: Int, _ opening: SearchOpening) {
         guard results.indices.contains(index) else { NSSound.beep(); return }
+        choose(results[index], opening)
+    }
+
+    private func choose(_ hit: SearchHit, _ opening: SearchOpening) {
         // A new tab or workspace needs a directory, which a page or menu item hasn't.
-        if opening != .go, results[index].directory == nil { NSSound.beep(); return }
+        if opening != .go, hit.directory == nil { NSSound.beep(); return }
         choosing = true
-        onChoose?(results[index], opening)
+        onChoose?(hit, opening)
+    }
+
+    /// Right-click on a tab (SEARCH-15): Return's and ⌘T's choices by name, the row highlighted
+    /// as they'd have it. The results can change while the menu is up, so its items keep the tab
+    /// they opened on.
+    private func contextMenu(for row: TabSearchRow) -> NSMenu? {
+        guard let index = rows.firstIndex(where: { $0 === row }), let hit = row.result, case .tab = hit else { return nil }
+        highlighted = resultIndex(ofRow: index)
+        highlight()
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let go = ActionMenuItem(title: "Go to Existing Tab", keyEquivalent: "\r") { [weak self] in self?.choose(hit, .go) }
+        go.keyEquivalentModifierMask = []
+        menu.addItem(go)
+        let newTab = ActionMenuItem(title: "New Tab", keyEquivalent: "t") { [weak self] in self?.choose(hit, .newTab) }
+        // A closed workspace's tab has no directory to open one in (SEARCH-08).
+        newTab.isEnabled = hit.directory != nil
+        menu.addItem(newTab)
+        return menu
     }
 
     /// ⌘T and ⌘N while search is open: a new tab or workspace in the highlighted result's
@@ -306,6 +333,7 @@ final class TabSearchView: NSView, NSTextFieldDelegate {
 @MainActor
 final class TabSearchRow: NSView {
     var onClick: (() -> Void)?
+    var contextMenu: ((TabSearchRow) -> NSMenu?)?
     var isHighlighted = false { didSet { layer?.backgroundColor = isHighlighted ? Theme.wash.cgColor : nil } }
     var result: SearchHit? { didSet { apply() } }
     /// Only worth the room when the tabs span more than one workspace.
@@ -344,7 +372,14 @@ final class TabSearchRow: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    override func mouseDown(with event: NSEvent) { onClick?() }
+    /// The row takes its labels' clicks: a label keeps a ⌃-click to itself.
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
+        onClick?()
+    }
+    override func menu(for event: NSEvent) -> NSMenu? { contextMenu?(self) }
 
     private func apply() {
         switch result {

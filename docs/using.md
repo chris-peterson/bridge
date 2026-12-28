@@ -14,7 +14,8 @@ Closing a window's only tab closes the window, as in a browser, and ⇧⌘T brin
 back both. Bridge keeps running until you quit it.
 
 Inside a tab, every key goes to the program in it: a new tab's zellij starts
-locked, so Ctrl keys reach the shell and Claude Code. Press Ctrl+G to unlock
+locked, so Ctrl keys reach the shell and Claude Code (Ctrl+G opens a Claude Code
+prompt in your editor). Press Option+G to unlock
 zellij's own keys (Ctrl+P for panes, Ctrl+T for its tabs, and so on); each
 returns to locked when it's done. Tabs opened before this change keep zellij's
 usual keys until they're closed. Option is sent as Meta.
@@ -26,6 +27,8 @@ project and task; without, the focused pane's title and folder.
   opens with the name ready to type over. Give it a subtitle there too. Return
   keeps what you typed; clear a field to go back to what the tab showed on its own.
 - **Reorder** tabs by dragging them.
+- **Duplicate** or **close** any tab by right-clicking it. A duplicate opens just
+  below the tab, in the same folder, as a fresh shell.
 - **Split** the focused pane with ⌘D (right) or ⇧⌘D (down). The new pane opens
   in the same folder.
 - **Open a file** a program printed by ⌘-clicking its path, such as the title of
@@ -118,8 +121,9 @@ keeps the sizes Bridge starts at.
 
 ⌘\` covers the window with every tab of every open workspace at once, each a live
 picture of its terminal with its panes, grouped by workspace with the window
-you're in first. The tab you're in is highlighted; the arrows move across the
-pictures (Tab and ⇧Tab too), and Return or a click goes to the tab, bringing its
+you're in first. The pictures are as large as fit. The tab you're in is highlighted,
+drawn a little larger than the rest; the arrows (Tab and ⇧Tab too) or the pointer
+move the highlight, and Return or a click goes to the tab, bringing its
 window forward. Type to narrow the pictures to the tabs search would find.
 The ⌘ number under a picture goes to that tab as it does anywhere; past nine
 tabs, ⌘1 holds the overview open on tab 1 for half a second in case ⌘0 follows.
@@ -136,7 +140,9 @@ announced (its key, body, or a reply), each showing that event and how long ago
 it was. With nothing typed, the tab you were in before this one is
 highlighted, so ⌘P then Return goes back to it; otherwise the first result is,
 so Return goes straight to it. ↑ and ↓ move, and Escape closes the search.
-Choosing a tab in a closed workspace reopens it.
+Choosing a tab in a closed workspace reopens it. Right-click a tab for **Go to
+Existing Tab** (Return) or **New Tab** (⌘T), which opens another in the same
+folder.
 
 Once something is typed, folders zoxide knows follow the tabs (Return opens a
 new tab there), then the menu bar's commands. Session, Calendar, and Settings

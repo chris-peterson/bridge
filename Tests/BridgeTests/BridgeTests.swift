@@ -266,12 +266,15 @@ final class ZellijTests: XCTestCase {
             "preset {", #"    name "Default""#, "}", "keybinds {",
             "    locked {", #"        bind "{primary} g" { SwitchToMode "Normal"; }"#, "    }",
             "    pane {", #"        bind "p" { SwitchToMode "Normal"; }"#, #"        bind "n" { NewPane; SwitchToMode "Normal"; }"#, "    }",
+            #"    shared_except "locked" {"#, #"        bind "{primary} g" { SwitchToMode "Locked"; }"#, "    }",
             #"    shared_except "normal" "locked" {"#, #"        bind "Enter" "Esc" { SwitchToMode "Normal"; }"#, "    }",
             "}",
         ].joined(separator: "\n")
         let preset = ZellijKeys.preset(fromDefault: dump)
         XCTAssertTrue(preset.contains(#"    default_mode "locked""#))
-        XCTAssertTrue(preset.contains(#"bind "{primary} g" { SwitchToMode "Normal"; }"#))
+        XCTAssertTrue(preset.contains(#"bind "{secondary} g" { SwitchToMode "Normal"; }"#))
+        XCTAssertTrue(preset.contains(#"bind "{secondary} g" { SwitchToMode "Locked"; }"#))
+        XCTAssertFalse(preset.contains("{primary} g"))
         XCTAssertTrue(preset.contains(#"bind "p" { SwitchToMode "Locked"; }"#))
         XCTAssertTrue(preset.contains(#"bind "n" { NewPane; SwitchToMode "Locked"; }"#))
         XCTAssertTrue(preset.contains(#"bind "Enter" "Esc" { SwitchToMode "Locked"; }"#))
@@ -701,6 +704,15 @@ final class TabStoreTests: XCTestCase {
         XCTAssertNil(store.selected)
     }
 
+    func testATabInsertedBelowAnotherIsSelectedThere() {
+        let store = TabStore()
+        let a = tab("a"), b = tab("b"), c = tab("c")
+        [a, b].forEach { store.insert($0) }
+        store.insert(c, at: 1)
+        XCTAssertEqual(store.tabs.map(\.id), ["a", "c", "b"])
+        XCTAssertTrue(store.selected === c)
+    }
+
     func testInsertingBeforeTheSelectionKeepsIt() {
         let store = TabStore()
         let a = tab("a"), b = tab("b"), c = tab("c")
@@ -851,6 +863,74 @@ final class RigLoadTests: XCTestCase {
 
     func testBaseAloneIsJustBase() {
         XCTAssertEqual(RigLoad.from(environment: ["RIG_CURRENT": "base", "RIG_PICKS": "{}"])?.label, "base")
+    }
+}
+
+@MainActor
+final class ContextMenuTests: XCTestCase {
+    private var event: NSEvent {
+        NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                           context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+
+    private func choose(_ title: String, in menu: NSMenu) {
+        menu.performActionForItem(at: menu.items.firstIndex { $0.title == title }!)
+    }
+
+    private func candidate(folder: String?) -> TabSearchCandidate {
+        TabSearchCandidate(workspaceID: "w", workspace: "Workspace 1", hibernated: folder == nil, index: 0, title: "bridge",
+                           subtitle: "", folder: folder, beacon: [], lead: "", color: nil, sessionIDs: [])
+    }
+
+    private func search(_ candidates: [TabSearchCandidate], query: String = "", commands: [MenuCommand] = []) -> TabSearchView {
+        let view = TabSearchView(frame: NSRect(x: 0, y: 0, width: 560, height: 400))
+        view.present(candidates: candidates, events: [], commands: commands, zoxide: nil)
+        view.field.stringValue = query
+        if !query.isEmpty { view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification)) }
+        return view
+    }
+
+    func testATabsMenuFindsItsTabAfterTheTabsMove() throws {
+        let sidebar = SidebarView(frame: NSRect(x: 0, y: 0, width: 220, height: 400))
+        var chosen: [String] = []
+        sidebar.onDuplicate = { chosen.append("duplicate \($0)") }
+        sidebar.onClose = { chosen.append("close \($0)") }
+        sidebar.update(models: [("a", CardModel()), ("b", CardModel())])
+        let menu = try XCTUnwrap(sidebar.card(at: 1)?.menu(for: event))
+        XCTAssertEqual(menu.items.map(\.title), ["Duplicate", "Close"])
+        choose("Duplicate", in: menu)
+        sidebar.update(models: [("b", CardModel())])
+        choose("Close", in: menu)
+        sidebar.update(models: [])
+        choose("Close", in: menu)
+        XCTAssertEqual(chosen, ["duplicate 1", "close 0"])
+    }
+
+    func testATabResultsMenuGoesToItOrOpensANewTab() throws {
+        for (title, opening) in [("Go to Existing Tab", SearchOpening.go), ("New Tab", .newTab)] {
+            let view = search([candidate(folder: "/src/bridge")])
+            var chosen: (SearchHit, SearchOpening)?
+            view.onChoose = { chosen = ($0, $1) }
+            let menu = try XCTUnwrap(view.row(at: 0)?.menu(for: event))
+            XCTAssertEqual(menu.items.map(\.title), ["Go to Existing Tab", "New Tab"])
+            // The results moving on under the menu doesn't change what it acts on.
+            view.updateCandidates([])
+            choose(title, in: menu)
+            XCTAssertEqual(chosen?.0.directory, "/src/bridge")
+            XCTAssertEqual(chosen?.1, opening)
+        }
+    }
+
+    func testAClosedWorkspacesTabOffersNoNewTab() throws {
+        let menu = try XCTUnwrap(search([candidate(folder: nil)]).row(at: 0)?.menu(for: event))
+        XCTAssertEqual(menu.items.map(\.isEnabled), [true, false])
+    }
+
+    func testOnlyTabsHaveAMenuInSearch() {
+        let split = MenuCommand(title: "Split Right", menu: "Tab", shortcut: "⌘D") {}
+        let view = search([], query: "split", commands: [split])
+        XCTAssertEqual(view.results, [.command(split)])
+        XCTAssertNil(view.row(at: 0)?.menu(for: event))
     }
 }
 
@@ -1385,6 +1465,84 @@ final class OverviewLayoutTests: XCTestCase {
     func testTooManyTabsKeepTheMinimumWidthAndScroll() {
         let fit = OverviewLayout.fit(sections: [40], area: CGSize(width: 500, height: 100), metrics: metrics)
         XCTAssertEqual(fit, .init(columns: 5, width: 100))
+    }
+
+    func testTheHighlightedThumbnailGrowsWithinTheGap() {
+        // Small enough, it takes the whole tenth; large, only what the gap leaves, about its center.
+        XCTAssertEqual(OverviewLayout.grown(CGRect(x: 100, y: 100, width: 400, height: 200), gap: 36), CGRect(x: 80, y: 90, width: 440, height: 220))
+        let large = CGRect(x: 100, y: 100, width: 800, height: 1000)
+        let grown = OverviewLayout.grown(large, gap: 36)
+        XCTAssertEqual(grown.height, 1064)
+        XCTAssertEqual(grown.midX, large.midX)
+        XCTAssertLessThan(large.minX - grown.minX, 36)
+        XCTAssertEqual(OverviewLayout.grown(large, gap: 0), large)
+    }
+
+    @MainActor
+    func testOnlyAMovingPointerTakesTheHighlight() throws {
+        func entry(_ index: Int) -> OverviewEntry {
+            OverviewEntry(candidate: TabSearchCandidate(
+                workspaceID: "w", workspace: "w", hibernated: false, index: index, title: "t\(index)", subtitle: "",
+                folder: nil, beacon: [], lead: "", color: nil, sessionIDs: []
+            ), terminal: nil)
+        }
+        let view = OverviewView(frame: NSRect(x: 0, y: 0, width: 1700, height: 1900))
+        var pointer = NSPoint(x: 5, y: 5)
+        view.pointer = { pointer }
+        view.present(entries: (0..<3).map(entry), events: [], current: ("w", 1), terminal: CGSize(width: 1400, height: 1800))
+        view.layoutSubtreeIfNeeded()
+        func tiles(in view: NSView) -> [OverviewTile] { view.subviews.flatMap { ($0 as? OverviewTile).map { [$0] } ?? tiles(in: $0) } }
+        let all = tiles(in: view)
+        XCTAssertEqual(all.map(\.isHighlighted), [false, true, false])
+        XCTAssertGreaterThan(all[1].frame.width, all[0].frame.width)
+        XCTAssertGreaterThan(all[0].frame.width, 560)
+        for (a, b) in [(0, 1), (1, 2), (0, 2)] { XCTAssertFalse(all[a].frame.intersects(all[b].frame)) }
+        all[0].onHover?()
+        XCTAssertTrue(all[1].isHighlighted)
+        pointer.x += 1
+        all[0].onHover?()
+        XCTAssertEqual(all.map(\.isHighlighted), [true, false, false])
+        XCTAssertGreaterThan(all[0].frame.width, all[1].frame.width)
+        view.debugKey("right")
+        all[0].onHover?()
+        XCTAssertTrue(all[1].isHighlighted)
+        view.stop()
+    }
+
+    @MainActor
+    func testEventsThatArriveWhileOpenAreFilteredToo() {
+        func entry(_ index: Int, task: String = "") -> OverviewEntry {
+            OverviewEntry(candidate: TabSearchCandidate(
+                workspaceID: "w", workspace: "w", hibernated: false, index: index, title: "t\(index)", subtitle: task,
+                folder: nil, beacon: ["t\(index)", task], lead: "", color: nil, sessionIDs: ["s\(index)"]
+            ), terminal: nil)
+        }
+        func event(session: String) -> BridgeEvent {
+            BridgeEvent(
+                id: session, key: "codes.bridgeai.anchor/review.requested", publisher: "anchor", name: "review.requested",
+                body: "{}", time: Date(), sessionID: session, transcript: "", toolUseID: "", cwd: nil, branch: nil, subagent: false
+            )
+        }
+        let view = OverviewView(frame: NSRect(x: 0, y: 0, width: 1700, height: 1900))
+        view.present(entries: [entry(0), entry(1), entry(2, task: "review")], events: [], current: ("w", 1), terminal: CGSize(width: 1400, height: 900))
+        func tiles(in view: NSView) -> [OverviewTile] { view.subviews.flatMap { ($0 as? OverviewTile).map { [$0] } ?? tiles(in: $0) } }
+        func shown() -> [String] { tiles(in: view).filter { !$0.isHidden }.compactMap { $0.result?.candidate.title } }
+        func highlighted() -> [String] { tiles(in: view).filter { !$0.isHidden && $0.isHighlighted }.compactMap { $0.result?.candidate.title } }
+
+        // With nothing typed, an event leaves the pictures and the highlight alone.
+        view.debugKey("right")
+        view.updateEvents([event(session: "s1")])
+        XCTAssertEqual(shown(), ["t0", "t1", "t2"])
+        XCTAssertEqual(highlighted(), ["t2"])
+
+        view.field.stringValue = "requested"
+        view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        XCTAssertEqual(shown(), ["t1"])
+        // A tab that starts to match ahead of the highlighted one doesn't take its highlight.
+        view.updateEvents([event(session: "s0"), event(session: "s1")])
+        XCTAssertEqual(shown(), ["t0", "t1"])
+        XCTAssertEqual(highlighted(), ["t1"])
+        view.stop()
     }
 
     func testArrowsMoveAcrossTheGridAndWorkspaces() {

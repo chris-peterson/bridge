@@ -371,6 +371,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
         sidebar.onSelect = { [weak self] index in self?.store.select(index) }
         sidebar.onClose = { [weak self] index in self?.closeTab(index: index) }
+        sidebar.onDuplicate = { [weak self] index in self?.duplicateTab(index: index) }
         sidebar.onRename = { [weak self] index in self?.rename(index: index) }
         sidebar.onMove = { [weak self] from, to in self?.store.move(from: from, to: to) }
         sidebar.onNewTab = { [weak self] in self?.newTab() }
@@ -656,18 +657,28 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Opens beside the current tab, in the current tab's directory.
+    /// Opens after the last tab, or at `index`, in the current tab's directory unless given one.
     @discardableResult
-    func newTab(in startDirectory: String? = nil) -> TabSession? {
+    func newTab(in startDirectory: String? = nil, at index: Int? = nil) -> TabSession? {
         let directory = startDirectory ?? store.selected?.pane?.cwd
         let id = Zellij.newTabID()
         let tab = TabSession(id: id, sessionName: Zellij.sessionName(forTab: id), style: style)
         attach(tab)
         // At the end, beside the new tab row it's opened from (TAB-02).
-        store.insert(tab)
+        store.insert(tab, at: index)
         if let zellij { tab.start(with: zellij, in: directory) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.probePanes(selectedOnly: true) }
         return tab
+    }
+
+    /// Opens a tab just below this one, in its focused pane's directory (TAB-17).
+    func duplicateTab(index: Int) {
+        guard store.tabs.indices.contains(index) else { return }
+        let tab = store.tabs[index]
+        tab.currentPaneDirectory { [weak self] directory in
+            guard let self, let position = self.store.index(of: tab) else { return }
+            self.newTab(in: directory ?? FileManager.default.homeDirectoryForCurrentUser.path, at: position + 1)
+        }
     }
 
     /// ⌘W: closes the selected tab, asking first only while an agent runs in it, since ending
@@ -1500,9 +1511,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         window?.makeFirstResponder(view.field)
     }
 
+    /// Recent events as they arrive, for search and the overview to find tabs by.
     func updateSearch(events: [BridgeEvent]) {
-        guard searchOpen else { return }
-        search?.updateEvents(events)
+        if searchOpen { search?.updateEvents(events) }
+        if overviewOpen { overview?.updateEvents(events) }
     }
 
     /// The tabs as they now stand, their directories read again, keeping what's typed.
@@ -1523,6 +1535,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         search.field.stringValue = query
         search.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
     }
+
+    /// For the debug hook, which right-clicks them: a tab's row, and a search result's.
+    func debugTabRow(_ index: Int) -> NSView? { sidebar.card(at: index) }
+    func debugSearchRow(_ index: Int) -> NSView? { searchOpen ? search?.row(at: index) : nil }
 
     private func makeSearch() -> TabSearchView {
         let view = TabSearchView(frame: .zero)
@@ -1557,12 +1573,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         closeSettings()
         view.frame = root.bounds
         view.isHidden = false
-        let shape = terminalFrame.size
         view.present(
             entries: entries,
             events: events,
             current: store.selected == nil ? nil : (workspaceID, store.selectedIndex),
-            aspect: shape.height > 0 ? shape.width / shape.height : 0
+            terminal: terminalFrame.size
         )
         window?.makeFirstResponder(view.field)
     }
