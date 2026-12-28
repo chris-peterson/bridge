@@ -17,7 +17,10 @@ enum TabAction: Equatable {
     case previousPane
     case focusPane(Zellij.Direction)
     case clearScrollback
-    case findInScrollback
+    /// ⌘F finds in the focused pane; ⌘G and ⇧⌘G step through the matches (SHORTCUT-13).
+    case find
+    case findNext
+    case findPrevious
     case renameTab
     case renameWorkspace
     case newWorkspace
@@ -49,6 +52,7 @@ enum Shortcuts {
     static let tab: UInt16 = 48
     static let keyK: UInt16 = 40
     static let keyF: UInt16 = 3
+    static let keyG: UInt16 = 5
     static let keyT: UInt16 = 17
     static let keyW: UInt16 = 13
     static let keyD: UInt16 = 2
@@ -93,7 +97,9 @@ enum Shortcuts {
         case (leftArrow, [.command, .option]): return .focusPane(.left)
         case (rightArrow, [.command, .option]): return .focusPane(.right)
         case (keyK, [.command]): return .clearScrollback
-        case (keyF, [.command]): return .findInScrollback
+        case (keyF, [.command]): return .find
+        case (keyG, [.command]): return .findNext
+        case (keyG, [.command, .shift]): return .findPrevious
         // F2 renames, as in Finder's list and most editors; Shift widens it to the workspace.
         case (f2, []): return .renameTab
         case (f2, [.shift]): return .renameWorkspace

@@ -97,8 +97,7 @@ struct Zellij {
         run(["--session", session, "action", "write", "12"])
     }
 
-    /// ⌘F: the focused pane's scrollback in the user's editor, which has its own search.
-    /// zellij's search mode draws its field in the status bar, which Bridge hides.
+    /// The focused pane's scrollback in the user's editor, from the Tab menu.
     func editScrollback(session: String) {
         run(["--session", session, "action", "edit-scrollback"])
     }

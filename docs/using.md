@@ -93,7 +93,8 @@ one has the keyboard.
 | ⌘[ / ⌘] | Previous / next pane |
 | ⌥⌘ arrows | The pane in that direction |
 | ⌘K | Clear the focused pane and its scrollback |
-| ⌘F | Open the focused pane's scrollback in your editor, to search it |
+| ⌘F | Find text in the focused pane and its scrollback; `/` does too while you're scrolled back |
+| Return or ⌘G / ⇧Return or ⇧⌘G | While finding: the match above / below |
 
 ### Finding and showing
 

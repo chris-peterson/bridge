@@ -261,7 +261,7 @@ buttons would be.
 writes at launch from zellij's own default: each mode returns to Locked rather
 than Normal, and Option+G is the way in. Bridge's ⌘ keys cover what zellij's modes
 were needed for day to day: new tabs, splits, moving between panes (⌘[ ⌘] and
-⌥⌘ arrows), clearing (⌘K), and the scrollback (⌘F).
+⌥⌘ arrows), clearing (⌘K), and finding text (⌘F).
 
 zellij's default keys catch Ctrl+P, Ctrl+T, Ctrl+N, Ctrl+S, Ctrl+O, Ctrl+H,
 Ctrl+B, Ctrl+G, and Ctrl+Q before the shell or Claude Code sees them, which
@@ -276,11 +276,45 @@ The way in was zellij's own Ctrl+G at first, the one Ctrl key a locked tab still
 kept from its program, and Claude Code's key for writing a prompt in an editor.
 Option+G is free in zellij's preset and keeps the letter.
 
-⌘F opens the scrollback in the user's editor (`edit-scrollback`) rather than
-zellij's search mode, whose field is drawn in the bars Bridge hides.
-
 **Reopen when** zellij's keys are wanted without unlocking often enough to cost
-more than the collisions did, or zellij's search can draw without its bars.
+more than the collisions did.
+
+### ⌘F is Bridge's field over zellij's search
+
+**Decided:** ⌘F opens a small field over the terminal, and zellij does the
+searching: Bridge sends it the text, and it highlights the matches and scrolls to
+each. Bridge's preset binds a few keys of its own for this (Ctrl+Option+Shift and
+F5 to F11), which Bridge sends down the tab's terminal as a keyboard would.
+
+⌘F used to open the scrollback in the user's editor, which lost your place and the
+colors for what is usually a quick look. zellij has a search mode, but draws its
+field in the bars Bridge hides. Bridge can't search by itself, since its terminal
+view holds only what's on screen.
+
+- **Keys, not `zellij action`.** An action is a process of its own, which can land
+  in the middle of the typing, and there is none for stepping through matches.
+  zellij's own `n`, `p`, and Ctrl+C work only in the mode they're meant for: a
+  Ctrl+C sent once the search had ended would reach the program. Each of Bridge's
+  keys works in every mode and starts by entering search, so nothing typed in the
+  field can reach the program, and a zellij release that moves its own keys
+  doesn't break find. zellij reads the preset at each attach, so sessions an
+  earlier Bridge started have the keys too.
+- **Return goes up.** A search starts at the bottom, where the newest output is, so
+  the nearest match is above. It ignores case and wraps, as a browser's does.
+- **Only Escape goes back to the bottom.** Clicking a match to copy it would
+  otherwise scroll it away.
+- **`/` follows zellij's mode.** zellij puts a client in scroll mode while its pane
+  is scrolled back, and `zellij events` streams the changes, so Bridge keeps one
+  running for the tab showing and knows before the key is pressed. A pane scrolled
+  while another had the focus, or left scrolled by a click out of the field, isn't
+  reported, and `/` is typed there.
+
+There's no count of matches, since zellij doesn't give one. The field can cover a
+match at the right end of the terminal's top line; closing it, or going on to the
+next match, uncovers it.
+
+**Reopen when** zellij reports how many matches there are and which is current, or
+where a pane is scrolled to.
 
 ### The ⌘ keys follow the Mac's
 

@@ -157,7 +157,21 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     private(set) var paneTitle = "" { didSet { if paneTitle != oldValue { changed() } } }
     var pane: PaneInfo? { didSet { if pane != oldValue { changed() } } }
     private var zellij: Zellij?
-    private(set) var state: State = .pending { didSet { if state != oldValue { changed() } } }
+    private(set) var state: State = .pending {
+        didSet {
+            guard state != oldValue else { return }
+            followScroll()
+            changed()
+        }
+    }
+
+    /// Whether to follow the pane's scrolling, which takes a process: only the tab showing does.
+    var followsScroll = false { didSet { if followsScroll != oldValue { followScroll() } } }
+    private var scrollFeed: ScrollFeed?
+    /// The focused pane is scrolled back, as far as zellij says (`ClientModes`).
+    private(set) var scrolledBack = false
+    /// The text being found in the focused pane; nil while nothing is.
+    private var findText: String?
 
     var onChange: ((TabSession) -> Void)?
     /// The client exited; the owner decides between detached and ended.
@@ -232,8 +246,8 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     // MARK: Lifecycle
 
     func start(with zellij: Zellij, in directory: String? = nil) {
-        state = .running
         self.zellij = zellij
+        state = .running
         terminal.startProcess(
             executable: zellij.binary,
             args: Zellij.attachArguments(session: sessionName, keys: zellij.keys),
@@ -241,6 +255,44 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
             execName: "zellij",
             currentDirectory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path
         )
+    }
+
+    private func followScroll() {
+        let follow = followsScroll && state == .running
+        guard follow != (scrollFeed != nil) else { return }
+        scrollFeed?.stop()
+        scrollFeed = nil
+        scrolledBack = false
+        guard follow, let zellij else { return }
+        scrollFeed = ScrollFeed(zellij: zellij, session: sessionName) { [weak self] in self?.scrolledBack = $0 }
+    }
+
+    // MARK: Find (SHORTCUT-13)
+
+    /// Whether zellij has the keys to find with, and a pane to find in.
+    var canFind: Bool { state == .running && zellij?.keys != nil }
+
+    /// Highlights `text` in the focused pane, in place of what was being found.
+    func find(_ text: String) {
+        guard canFind else { return }
+        let text = FindKey.text(text)
+        guard text != findText else { return }
+        terminal.send(FindKey.edit(from: findText, to: text))
+        findText = text
+    }
+
+    /// Goes to the match above the current one, or below it.
+    func stepFind(older: Bool) {
+        guard canFind, let findText, !findText.isEmpty else { return }
+        terminal.send((older ? FindKey.older : .newer).bytes)
+    }
+
+    /// Clears the highlights and locks the tab again, at the bottom of the pane or where it is.
+    func endFind(atBottom: Bool) {
+        guard findText != nil else { return }
+        findText = nil
+        guard canFind else { return }
+        terminal.send((atBottom ? FindKey.finish : .leave).bytes)
     }
 
     /// Opens a file in the user's editor, and a folder in its default application (TAB-13).

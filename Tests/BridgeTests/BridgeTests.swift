@@ -29,7 +29,9 @@ final class ShortcutTests: XCTestCase {
 
     func testClearFindAndRenameKeys() {
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyK, modifiers: [.command]), .clearScrollback)
-        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyF, modifiers: [.command]), .findInScrollback)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyF, modifiers: [.command]), .find)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyG, modifiers: [.command]), .findNext)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyG, modifiers: [.command, .shift]), .findPrevious)
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.f2, modifiers: [.function]), .renameTab)
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.f2, modifiers: [.function, .shift]), .renameWorkspace)
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyP, modifiers: [.command, .shift]), .searchCommands)
@@ -280,6 +282,17 @@ final class ZellijTests: XCTestCase {
         XCTAssertTrue(preset.contains(#"bind "Enter" "Esc" { SwitchToMode "Locked"; }"#))
     }
 
+    func testThePresetBindsTheKeysFindUses() {
+        let dump = ["keybinds {", "    locked {", "    }", "}", "mousebinds {", "    shared {", "    }", "}"].joined(separator: "\n")
+        let lines = ZellijKeys.preset(fromDefault: dump).components(separatedBy: "\n")
+        // In every mode, inside keybinds, and nowhere else.
+        XCTAssertEqual(lines, ["keybinds {", "    locked {", "    }"] + FindKey.bindings + ["}", "mousebinds {", "    shared {", "    }", "}"])
+        XCTAssertEqual(FindKey.bindings.first, "    shared {")
+        XCTAssertTrue(FindKey.bindings.contains(#"        bind "Ctrl Alt Shift F7" { SwitchToMode "EnterSearch"; Search "up"; }"#))
+        XCTAssertEqual(FindKey.older.bytes, Array("\u{1b}[18;8~".utf8))
+        XCTAssertEqual(Set(FindKey.allCases.map(\.bytes)).count, FindKey.allCases.count)
+    }
+
     func testAttachCreatesOrResurrectsAndAlwaysDetachesOnForceClose() {
         let arguments = Zellij.attachArguments(session: "bridge-x")
         XCTAssertEqual(Array(arguments.prefix(5)), ["attach", "--create", "bridge-x", "options", "--on-force-close"])
@@ -333,6 +346,78 @@ final class ZellijTests: XCTestCase {
         let id = Zellij.newTabID()
         XCTAssertEqual(id.count, 6)
         XCTAssertFalse(id.contains { "l1o0".contains($0) })
+    }
+}
+
+final class DebugHookTests: XCTestCase {
+    func testAnActionsArgumentIsWhatFollowsItsFirstColon() {
+        func split(_ action: String) -> [String]? { DebugHook.split(action).map { [$0.name, $0.argument] } }
+        XCTAssertEqual(split("press:cmd+f"), ["press", "cmd+f"])
+        XCTAssertEqual(split("js:a ? b : c"), ["js", "a ? b : c"])
+        XCTAssertEqual(split("type::"), ["type", ":"])
+        // An empty name hands naming back to the app.
+        XCTAssertEqual(split("rename:"), ["rename", ""])
+        XCTAssertNil(split("search"))
+    }
+}
+
+final class FindTests: XCTestCase {
+    private func bytes(_ parts: Any...) -> [UInt8] {
+        parts.flatMap { ($0 as? FindKey)?.bytes ?? Array(($0 as! String).utf8) }
+    }
+
+    func testAFindStartsOverUnlessTheEndOfItsTextChanged() {
+        XCTAssertEqual(FindKey.edit(from: nil, to: "need"), bytes(FindKey.restart, "need", FindKey.options))
+        XCTAssertEqual(FindKey.edit(from: "need", to: "needle"), bytes(FindKey.resume, "le", FindKey.options))
+        XCTAssertEqual(FindKey.edit(from: "needle", to: "need"), bytes(FindKey.resume, "\u{7f}\u{7f}", FindKey.options))
+        XCTAssertEqual(FindKey.edit(from: "needle", to: "noodle"), bytes(FindKey.restart, "noodle", FindKey.options))
+    }
+
+    func testAnEmptyFindSearchesForNothing() {
+        XCTAssertEqual(FindKey.edit(from: nil, to: ""), FindKey.restart.bytes)
+        XCTAssertEqual(FindKey.edit(from: "needle", to: ""), FindKey.restart.bytes)
+    }
+
+    func testEveryEditPutsZellijInSearchFirst() {
+        // Else the text would reach the program after a scroll or a click left search.
+        for (old, new) in [(nil, "a"), ("a", "ab"), ("ab", "a"), ("ab", "x"), ("a", "")] as [(String?, String)] {
+            let sent = FindKey.edit(from: old, to: new)
+            XCTAssertTrue(sent.starts(with: FindKey.restart.bytes) || sent.starts(with: FindKey.resume.bytes))
+        }
+        for key in FindKey.allCases where key != .options {
+            XCTAssertTrue(FindKey.bindings.contains { $0.contains("F\(key.rawValue)\" { SwitchToMode \"EnterSearch\";") })
+        }
+    }
+
+    func testDeletingAnAccentCountsWhatZellijDeletes() {
+        // One character, two scalars: the letter and its accent.
+        XCTAssertEqual(FindKey.edit(from: "ne\u{301}", to: "n"), bytes(FindKey.resume, "\u{7f}\u{7f}", FindKey.options))
+        XCTAssertEqual(FindKey.edit(from: "e", to: "e\u{301}"), bytes(FindKey.resume, "\u{301}", FindKey.options))
+    }
+
+    func testControlCharactersNeverReachZellij() {
+        XCTAssertEqual(FindKey.text("one\r\ntwo\t\u{1b}[20;8~\u{3}é"), "onetwo[20;8~é")
+    }
+
+    func testAPaneIsScrolledBackWhileZellijSaysSo() {
+        var modes = ClientModes()
+        XCTAssertFalse(modes.scrolledBack)
+        modes.read(#"{"event":"initial_state","clients":[{"client_id":1,"pane_id":"terminal_0","mode":"locked"}]}"#)
+        XCTAssertFalse(modes.scrolledBack)
+        modes.read(#"{"event":"mode_changed","client_id":1,"mode":"scroll","previous_mode":"locked"}"#)
+        XCTAssertTrue(modes.scrolledBack)
+        modes.read("not json")
+        XCTAssertTrue(modes.scrolledBack)
+        modes.read(#"{"event":"mode_changed","client_id":1,"mode":"locked","previous_mode":"scroll"}"#)
+        XCTAssertFalse(modes.scrolledBack)
+    }
+
+    func testAnotherClientOnTheSessionMustBeScrolledBackToo() {
+        var modes = ClientModes()
+        modes.read(#"{"event":"initial_state","clients":[{"client_id":1,"mode":"scroll"},{"client_id":3,"mode":"locked"}]}"#)
+        XCTAssertFalse(modes.scrolledBack)
+        modes.read(#"{"event":"client_detached","client_id":3}"#)
+        XCTAssertTrue(modes.scrolledBack)
     }
 }
 

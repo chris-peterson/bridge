@@ -9,7 +9,8 @@ import Foundation
 /// the bundled zellij's default, dumped as it runs, with every way back to Normal pointed at
 /// Locked instead, except in Locked itself, which is the way in. zellij's own key for that is
 /// Ctrl+G, the one key Locked would still keep from the program, and the one that opens a Claude
-/// Code prompt in an editor; Option+G, which zellij leaves free, takes its place.
+/// Code prompt in an editor; Option+G, which zellij leaves free, takes its place. The preset
+/// also binds the keys Bridge finds text with (`FindKey`).
 enum ZellijKeys {
     static let url = Paths.appSupport.appendingPathComponent("zellij-keys.kdl")
 
@@ -17,12 +18,18 @@ enum ZellijKeys {
     static func preset(fromDefault dump: String) -> String {
         var lines: [String] = []
         var block: String?
+        var inKeybinds = false
         for line in dump.components(separatedBy: "\n") {
             // A mode's block opens four spaces in and closes at the same depth.
             if line.hasPrefix("    "), !line.hasPrefix("     "), line.hasSuffix("{") {
                 block = line.trimmingCharacters(in: .whitespaces)
             } else if line == "    }" {
                 block = nil
+            }
+            if line == "keybinds {" { inKeybinds = true }
+            if line == "}", inKeybinds {
+                inKeybinds = false
+                lines += FindKey.bindings
             }
             if line == #"    name "Default""# {
                 lines.append(#"    name "Bridge""#)

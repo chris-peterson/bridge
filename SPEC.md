@@ -432,9 +432,25 @@ pane in that direction.
 
 #### `SHORTCUT-13`
 When the user presses ⌘K, the system shall clear the focused pane and its
-scrollback, then send it Ctrl+L so its program draws itself again. When the user presses ⌘F, the system shall open the focused pane's
-scrollback in the user's editor (zellij's `edit-scrollback`) to search there,
-since zellij's own search draws its field in the bars Bridge hides (ZELLIJ-04).
+scrollback, then send it Ctrl+L so its program draws itself again.
+
+When the user presses ⌘F, the system shall open a find field over the terminal's
+top right with the keyboard in it, holding the text last found there, selected.
+As the text changes, the system shall have zellij highlight its matches in the
+focused pane and its scrollback, whatever their case. Return and ⌘G shall go to
+the match before (up), and ⇧Return and ⇧⌘G to the match after, wrapping at either
+end, with the pane scrolling to each; ⌘G and ⇧⌘G shall open the field first when
+it's closed. Nothing typed in the field shall reach the program in the pane.
+
+Escape shall close the field, clear the highlights, return the pane to its
+bottom, and give the keyboard back to the program. When the keyboard leaves the
+field any other way (a click in the terminal, another tab or pane, search), the
+system shall close it and clear the highlights, leaving the pane where it is.
+Either way the tab shall be locked again (ZELLIJ-07).
+
+While zellij reports the pane scrolled back, `/` shall open the field too;
+otherwise it is typed. The Tab menu shall offer the focused pane's scrollback in
+the user's editor (zellij's `edit-scrollback`), without a key.
 
 #### `SHORTCUT-14`
 When the user presses F2, the system shall rename the selected tab, opening its
@@ -859,7 +875,8 @@ The system shall start each new tab's session locked, so every key reaches the
 program in the pane, Ctrl+G included, and Option+G unlocks zellij's own keys: at launch it shall
 write a keys preset to its state folder from zellij's default preset (`zellij
 setup --dump-keybinds default`), with each way back to Normal mode pointed at
-Locked, except the one in Locked, and zellij's Ctrl+G moved to Option+G, and attach new sessions with `--default-mode
+Locked, except the one in Locked, zellij's Ctrl+G moved to Option+G, and the keys
+the system finds text with (SHORTCUT-13) added, and attach new sessions with `--default-mode
 locked --keybinds-preset <that file>`. If zellij can't dump its default preset,
 tabs shall start as the user's zellij config says.
 

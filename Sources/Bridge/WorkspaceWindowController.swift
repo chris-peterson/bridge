@@ -100,6 +100,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The jump overlay's own width, before it's fitted to the terminal.
     private var jumpWidth: CGFloat = 0
     private var search: TabSearchView?
+    private var findBar: FindBar?
+    /// The tab being found in, while the find field is open; it can outlast the selection.
+    private var findTab: TabSession?
+    /// What was last found here, ready to find again.
+    private var lastFind = ""
     private var overview: OverviewView?
     /// Settings, over the terminal (SETTINGS-04).
     private var settingsCard: SettingsCard?
@@ -417,6 +422,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         nameOverlay.frame = nameOverlayFrame
         layoutSearch()
         layoutSettings()
+        layoutFind()
         overview?.frame = full
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
@@ -559,8 +565,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private func showSelected() {
         guard let window else { return }
         let selected = store.selected
+        if findTab !== selected { closeFind(refocus: false) }
         for tab in store.tabs {
             tab.terminal.isHidden = tab !== selected
+            tab.followsScroll = tab === selected
         }
         // With zellij running and no tab, the last one ended and the close question is up.
         placeholder.stringValue = zellij != nil && store.isEmpty ? "" : placeholder.stringValue
@@ -705,6 +713,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private func closeForReopen(_ tab: TabSession) {
         // Its session may have ended by itself while the question was up.
         guard store.index(of: tab) != nil else { return }
+        if findTab === tab { closeFind() }
         let entry = tab.stateEntry
         tab.markEnded()
         tab.terminal.terminate()
@@ -784,6 +793,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The client left on its own: the user detached (the session lives) or quit zellij (it
     /// ended). A quitting server lingers for a moment, so look twice before calling it detached.
     private func clientExited(_ tab: TabSession) {
+        if findTab === tab { closeFind() }
         guard let zellij else { return }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             func alive() -> Bool {
@@ -856,6 +866,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     /// Ends every client so each session is left detached, waiting for the next launch.
     func detachAll(then done: @escaping () -> Void) {
+        closeFind()
         let running = store.tabs.filter { $0.state == .running }
         running.forEach { $0.detachForQuit() }
         let closed = deleteClosedTabs()
@@ -1124,13 +1135,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             }
             finishNumber()
         }
-        if !searchOpen, let tab = store.selected, tab.state == .detached, event.keyCode == 36 || event.keyCode == 76,
+        if !searchOpen, !findOpen, let tab = store.selected, tab.state == .detached, event.keyCode == 36 || event.keyCode == 76,
            event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
             reattach(tab)
             return true
         }
         guard let action = Shortcuts.action(keyCode: event.keyCode, modifiers: event.modifierFlags) else {
-            return false
+            guard startsFind(event) else { return false }
+            showFind()
+            return true
         }
         // Any other shortcut puts the overview away first, then does what it does here; a tab's
         // number puts it away once the number is typed (OVERVIEW-05).
@@ -1177,8 +1190,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             moveFocus(direction)
         case .clearScrollback:
             clearScrollback()
-        case .findInScrollback:
-            findInScrollback()
+        case .find:
+            showFind()
+        case .findNext:
+            stepFind(older: true)
+        case .findPrevious:
+            stepFind(older: false)
         case .renameTab:
             rename()
         case .renameWorkspace:
@@ -1424,6 +1441,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             NSSound.beep()
             return
         }
+        closeFind()
         let session = tab.sessionName
         paneQueue.async {
             let cwd = zellij.focusedPane(session: session)?.cwd
@@ -1434,6 +1452,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// ⌘] and ⌘[: the next or previous pane of the selected tab (SHORTCUT-12).
     func focusPane(next: Bool) {
         guard let zellij, let tab = store.selected, tab.state == .running else { return }
+        closeFind()
         let session = tab.sessionName
         paneQueue.async { zellij.focusPane(session: session, next: next) }
     }
@@ -1441,6 +1460,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// ⌥⌘ arrows: the pane beside the focused one (SHORTCUT-12).
     func moveFocus(_ direction: Zellij.Direction) {
         guard let zellij, let tab = store.selected, tab.state == .running else { return }
+        closeFind()
         let session = tab.sessionName
         paneQueue.async { zellij.moveFocus(session: session, direction: direction) }
     }
@@ -1448,15 +1468,87 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// ⌘K: clears the focused pane, its scrollback with it (SHORTCUT-13).
     func clearScrollback() {
         guard let zellij, let tab = store.selected, tab.state == .running else { NSSound.beep(); return }
+        closeFind()
         let session = tab.sessionName
         paneQueue.async { zellij.clear(session: session) }
     }
 
-    /// ⌘F: the focused pane's scrollback in the user's editor, to search there (SHORTCUT-13).
-    func findInScrollback() {
+    /// The focused pane's scrollback in the user's editor, from the Tab menu (SHORTCUT-13).
+    func editScrollback() {
         guard let zellij, let tab = store.selected, tab.state == .running else { NSSound.beep(); return }
+        closeFind()
         let session = tab.sessionName
         paneQueue.async { zellij.editScrollback(session: session) }
+    }
+
+    // MARK: Find
+
+    var findOpen: Bool { findTab != nil }
+
+    /// ⌘F: a field over the terminal that finds in the focused pane (SHORTCUT-13), holding what
+    /// was last found, selected, so typing replaces it.
+    func showFind() {
+        if findOpen, let editor = findBar?.field.currentEditor() { return editor.selectAll(nil) }
+        guard let tab = store.selected, tab.canFind else { NSSound.beep(); return }
+        closeSearch()
+        closeSettings()
+        let bar = findBar ?? makeFindBar()
+        bar.field.stringValue = lastFind
+        bar.isHidden = false
+        findTab = tab
+        layoutFind()
+        tab.find(lastFind)
+        window?.makeFirstResponder(bar.field)
+    }
+
+    /// Return and ⌘G go up, to the match before: a search starts at the bottom, where the
+    /// newest output is.
+    private func stepFind(older: Bool) {
+        if !findOpen { showFind() }
+        findTab?.stepFind(older: older)
+    }
+
+    /// Ends the search. Escape goes back to the bottom of the pane; anything else, such as a
+    /// click to select what was found, leaves the pane where it is.
+    func closeFind(atBottom: Bool = false, refocus: Bool = true) {
+        guard let tab = findTab else { return }
+        // First, since hiding the field ends its editing, which comes back here.
+        findTab = nil
+        tab.endFind(atBottom: atBottom)
+        findBar?.isHidden = true
+        if refocus, let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
+    }
+
+    /// `/` finds, as in vim and less, but only while the pane is scrolled back: at the bottom it
+    /// starts paths in the shell and commands in Claude Code.
+    private func startsFind(_ event: NSEvent) -> Bool {
+        guard event.characters == "/", event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+              let tab = store.selected, tab.canFind, tab.scrolledBack else { return false }
+        return window?.firstResponder === tab.terminal
+    }
+
+    private func makeFindBar() -> FindBar {
+        let bar = FindBar(frame: .zero)
+        bar.isHidden = true
+        bar.onText = { [weak self] text in
+            self?.lastFind = text
+            self?.findTab?.find(text)
+        }
+        bar.onStep = { [weak self] older in self?.stepFind(older: older) }
+        bar.onFinish = { [weak self] in self?.closeFind(atBottom: true) }
+        bar.onLeave = { [weak self] in self?.closeFind(refocus: false) }
+        root.addSubview(bar, positioned: .below, relativeTo: toast)
+        findBar = bar
+        return bar
+    }
+
+    /// In the card's top right, clear of the calendar button and its key, which ⌘G brings in.
+    private func layoutFind() {
+        guard let findBar, !findBar.isHidden else { return }
+        let right = calendarEnabled ? calendarHint.frame.minX - 6 : card.frame.maxX - Self.calendarCornerInset
+        let width = min(FindBar.width, right - card.frame.minX - 20)
+        findBar.frame = NSRect(x: right - width, y: card.frame.maxY - Self.calendarCornerInset - FindBar.height,
+                               width: width, height: FindBar.height)
     }
 
     // MARK: beacon
@@ -1663,6 +1755,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         // An open search keeps the keyboard; handing it to the terminal would end the search.
         if searchOpen, let search { window?.makeFirstResponder(search.field); return }
+        // As an open find does, its field still the one being typed in.
+        if findOpen { return }
         if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
     }
 

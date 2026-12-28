@@ -851,7 +851,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(renameTab)
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(title: "Clear", keyEquivalent: "k") { controller.clearScrollback() })
-        menu.addItem(ActionMenuItem(title: "Find in Scrollback", keyEquivalent: "f") { controller.findInScrollback() })
+        menu.addItem(ActionMenuItem(title: "Find", keyEquivalent: "f") { controller.perform(.find) })
+        menu.addItem(ActionMenuItem(title: "Find Next", keyEquivalent: "g") { controller.perform(.findNext) })
+        let findPrevious = ActionMenuItem(title: "Find Previous", keyEquivalent: "g") { controller.perform(.findPrevious) }
+        findPrevious.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(findPrevious)
+        menu.addItem(ActionMenuItem(title: "Open Scrollback in Editor") { controller.editScrollback() })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(title: "Split Right", keyEquivalent: "d") { controller.split(.right) })
         let splitDown = ActionMenuItem(title: "Split Down", keyEquivalent: "d") { controller.split(.down) }

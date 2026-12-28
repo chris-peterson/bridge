@@ -12,6 +12,8 @@ import AppKit
 /// cmdHover:<column>,<row> and cmdClick:<column>,<row> (the pointer over, or a click on, that cell of the terminal from 0,0, ⌘ held; cmdHover takes its own snapshot).
 /// drop:<column>,<row>,<path> (a file dropped on that cell, from past the drag itself, which only the pointer can make).
 /// tabContext:<n> and searchContext:<n> (a right-click on the nth tab, or search result, from 0: photographs its menu over the window, logs its items, and puts it away; a `,<item>` after chooses that item instead; ctrlTabContext:<n> and ctrlSearchContext:<n> do it with a ⌃-click).
+/// front (raises the window without taking the keyboard: macOS stops drawing one that others cover, so its terminal photographs stale).
+/// press:<key> (a key event through the key monitor to whatever has the keyboard, as `press:cmd+shift+g`, `press:return`, `press:escape`, `press:delete`, or `press:/`) and type:<text> (the same for each character).
 /// A snapshot of the front window lands in the state folder as `snapshot.png`.
 @MainActor
 final class DebugHook: NSObject {
@@ -31,6 +33,12 @@ final class DebugHook: NSObject {
             suspensionBehavior: .deliverImmediately
         )
         Log.info("debug hook on")
+    }
+
+    /// An action's name and what follows its first colon; nil for an action without one.
+    nonisolated static func split(_ action: String) -> (name: String, argument: String)? {
+        let parts = action.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        return parts.count == 2 ? (parts[0], parts[1]) : nil
     }
 
     @objc private func received(_ note: Notification) {
@@ -56,17 +64,22 @@ final class DebugHook: NSObject {
             return
         default: break
         }
-        if action.hasPrefix("calendarClock:"), let minutes = Double(action.dropFirst(14)) {
+        let split = Self.split(action)
+        switch split?.name {
+        case "calendarClock":
+            guard let minutes = split.flatMap({ Double($0.argument) }) else { return }
             CalendarFeed.shared.clockOffset = minutes * 60
             CalendarFeed.shared.changed()
             return app.checkMeetings()
-        }
-        if action.hasPrefix("focus:"), let index = Int(action.dropFirst(6)), app.windows.indices.contains(index) {
+        case "focus":
+            guard let index = split.flatMap({ Int($0.argument) }), app.windows.indices.contains(index) else { return }
             return app.focus(app.windows[index])
+        default: break
         }
         guard let controller = app.current else { return }
         switch action {
         case "snapshot": snapshot(controller.window)
+        case "front": controller.window?.orderFrontRegardless()
         case "newTab": controller.newTab()
         case "closeTab": controller.closeTab()
         case "next": controller.perform(.next)
@@ -105,60 +118,79 @@ final class DebugHook: NSObject {
                 Log.info("window frame: \(window.frame) screen: \(window.screen?.frame ?? .zero) full-screen: \(window.styleMask.contains(.fullScreen))")
             }
         default:
-            if action.hasPrefix("select:"), let index = Int(action.dropFirst(7)) {
-                controller.perform(.select(index))
-            } else if action.hasPrefix("cmdKey:"), let digit = Int(action.dropFirst(7)) {
-                // ⌘ and the digit as the keyboard would send them, through the key monitor.
-                postKeys(digit, to: controller.window)
-            } else if action.hasPrefix("number:"), let digit = Int(action.dropFirst(7)) {
-                // As ⌘ and the digit would, waiting for another past nine tabs.
-                controller.typeNumber(digit)
-            } else if action.hasPrefix("js:") {
-                controller.debugPanel(evaluate: String(action.dropFirst(3)))
-            } else if action.hasPrefix("event:"), let index = Int(action.dropFirst(6)) {
-                controller.debugPanel(open: index)
-            } else if action.hasPrefix("search:") {
-                if !controller.searchOpen { app.searchTabs(from: controller) }
-                controller.debugSearch(String(action.dropFirst(7)))
-            } else if action.hasPrefix("overview:") {
-                if !controller.overviewOpen { app.overview(from: controller) }
-                controller.debugOverview(String(action.dropFirst(9)))
-            } else if action.hasPrefix("overviewKey:") {
-                controller.debugOverview(key: String(action.dropFirst(12)))
-            } else if action.hasPrefix("rename:") {
-                // As the Rename Workspace sheet does: an empty name hands naming back to the app.
-                let name = String(action.dropFirst(7))
-                controller.named = !name.isEmpty
-                if !name.isEmpty { controller.name = name }
-                controller.onRenamed?()
-            } else if action.hasPrefix("frame:") {
-                let parts = action.dropFirst(6).split(separator: ",").compactMap { Double($0) }
-                if parts.count == 4 { controller.window?.setFrame(NSRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3]), display: true) }
-            } else if action.hasPrefix("cmdHover:") {
-                // SwiftTerm underlines a link only once it has seen ⌘ go down. Photographed at once:
-                // the next pointer refresh finds the real ⌘ up and drops the underline.
-                let terminal = controller.store.selected?.terminal
-                if let down = commandKey(down: true, in: controller.window) { terminal?.flagsChanged(with: down) }
-                commandPointer(action.dropFirst(9), [.mouseMoved], in: controller)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                    self?.snapshot(controller.window)
-                    if let up = self?.commandKey(down: false, in: controller.window) { terminal?.flagsChanged(with: up) }
-                }
-            } else if action.hasPrefix("cmdClick:") {
-                commandPointer(action.dropFirst(9), [.leftMouseDown, .leftMouseUp], in: controller)
-            } else if action.hasPrefix("drop:") {
-                let parts = action.dropFirst(5).split(separator: ",", maxSplits: 2)
-                if parts.count == 3, let terminal = controller.store.selected?.terminal, let point = point(parts[0], parts[1], in: terminal) {
-                    terminal.drop([String(parts[2])], at: point)
-                }
-            } else if let context = action.firstMatch(of: #/^(ctrl)?(tab|search)Context:(\d+)(?:,(.+))?$/#.ignoresCase()), let index = Int(context.3) {
-                let row = context.2.lowercased() == "tab" ? controller.debugTabRow(index) : controller.debugSearchRow(index)
-                if let row { openContextMenu(on: row, control: context.1 != nil, choosing: context.4.map(String.init)) }
-            } else if action.hasPrefix("ctrl:"), let letter = action.dropFirst(5).first?.asciiValue {
-                // Types Ctrl+<letter> into the selected tab, as the keyboard would.
-                controller.store.selected?.terminal.send([letter & 0x1f])
-            }
+            if let split { received(split.name, split.argument, app: app, controller: controller) }
         }
+    }
+
+    /// The actions that take an argument, `name:argument`, on the front window.
+    private func received(_ name: String, _ argument: String, app: AppDelegate, controller: WorkspaceWindowController) {
+        let number = Int(argument)
+        let terminal = controller.store.selected?.terminal
+        switch name {
+        case "select":
+            if let number { controller.perform(.select(number)) }
+        case "cmdKey":
+            // ⌘ and the digit as the keyboard would send them, through the key monitor.
+            if let number { postKeys(number, to: controller.window) }
+        case "press":
+            press(argument, in: controller.window)
+        case "type":
+            for character in argument { press(String(character), in: controller.window) }
+        case "number":
+            // As ⌘ and the digit would, waiting for another past nine tabs.
+            if let number { controller.typeNumber(number) }
+        case "js":
+            controller.debugPanel(evaluate: argument)
+        case "event":
+            if let number { controller.debugPanel(open: number) }
+        case "search":
+            if !controller.searchOpen { app.searchTabs(from: controller) }
+            controller.debugSearch(argument)
+        case "overview":
+            if !controller.overviewOpen { app.overview(from: controller) }
+            controller.debugOverview(argument)
+        case "overviewKey":
+            controller.debugOverview(key: argument)
+        case "rename":
+            // As the Rename Workspace sheet does: an empty name hands naming back to the app.
+            controller.named = !argument.isEmpty
+            if !argument.isEmpty { controller.name = argument }
+            controller.onRenamed?()
+        case "frame":
+            let parts = argument.split(separator: ",").compactMap { Double($0) }
+            if parts.count == 4 { controller.window?.setFrame(NSRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3]), display: true) }
+        case "cmdHover":
+            // SwiftTerm underlines a link only once it has seen ⌘ go down. Photographed at once:
+            // the next pointer refresh finds the real ⌘ up and drops the underline.
+            if let down = commandKey(down: true, in: controller.window) { terminal?.flagsChanged(with: down) }
+            commandPointer(argument, [.mouseMoved], in: controller)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                self?.snapshot(controller.window)
+                if let up = self?.commandKey(down: false, in: controller.window) { terminal?.flagsChanged(with: up) }
+            }
+        case "cmdClick":
+            commandPointer(argument, [.leftMouseDown, .leftMouseUp], in: controller)
+        case "drop":
+            let parts = argument.split(separator: ",", maxSplits: 2)
+            if parts.count == 3, let terminal, let point = point(parts[0], parts[1], in: terminal) {
+                terminal.drop([String(parts[2])], at: point)
+            }
+        case "tabContext": openContextMenu(argument, on: controller.debugTabRow, control: false)
+        case "ctrlTabContext": openContextMenu(argument, on: controller.debugTabRow, control: true)
+        case "searchContext": openContextMenu(argument, on: controller.debugSearchRow, control: false)
+        case "ctrlSearchContext": openContextMenu(argument, on: controller.debugSearchRow, control: true)
+        case "ctrl":
+            // Types Ctrl+<letter> into the selected tab, as the keyboard would.
+            if let letter = argument.first?.asciiValue { terminal?.send([letter & 0x1f]) }
+        default: break
+        }
+    }
+
+    /// Opens the menu of the row `<n>` or `<n>,<item>` names, and chooses that item.
+    private func openContextMenu(_ argument: String, on row: (Int) -> NSView?, control: Bool) {
+        let parts = argument.split(separator: ",", maxSplits: 1).map(String.init)
+        guard let index = parts.first.flatMap({ Int($0) }), let view = row(index) else { return }
+        openContextMenu(on: view, control: control, choosing: parts.count == 2 ? parts[1] : nil)
     }
 
     /// Right-clicks the middle of a view, so its menu opens as the pointer would open it. A
@@ -195,7 +227,7 @@ final class DebugHook: NSObject {
     @objc private func menuOpened(_ note: Notification) { openedMenu = note.object as? NSMenu }
 
     /// Hands the selected terminal mouse events on a cell, as `cmdHover` and `cmdClick` ask.
-    private func commandPointer(_ cell: Substring, _ types: [NSEvent.EventType], in controller: WorkspaceWindowController) {
+    private func commandPointer(_ cell: String, _ types: [NSEvent.EventType], in controller: WorkspaceWindowController) {
         let parts = cell.split(separator: ",")
         guard parts.count == 2, let window = controller.window, let terminal = controller.store.selected?.terminal,
               let point = point(parts[0], parts[1], in: terminal) else { return }
@@ -230,6 +262,28 @@ final class DebugHook: NSObject {
         let text = "\(digit)"
         for event in [key(.flagsChanged, .command, 55, ""), key(.keyDown, .command, code, text), key(.keyUp, .command, code, text)] {
             if let event { NSApp.postEvent(event, atStart: false) }
+        }
+    }
+
+    /// Posts one key, down and up, with the modifiers named before it (`cmd+shift+g`). Its key
+    /// code is right only where Bridge or AppKit reads it.
+    private func press(_ combination: String, in window: NSWindow?) {
+        guard let window else { return }
+        let names = combination.count == 1 ? [combination] : combination.components(separatedBy: "+")
+        guard let key = names.last else { return }
+        let modifiers: [String: NSEvent.ModifierFlags] = ["cmd": .command, "shift": .shift, "opt": .option, "ctrl": .control]
+        let flags = names.dropLast().reduce(into: NSEvent.ModifierFlags()) { $0.formUnion(modifiers[$1] ?? []) }
+        let named: [String: (UInt16, String)] = ["return": (36, "\r"), "escape": (53, "\u{1b}"), "delete": (51, "\u{7f}")]
+        let codes: [String: UInt16] = [
+            "f": Shortcuts.keyF, "g": Shortcuts.keyG, "k": Shortcuts.keyK, "p": Shortcuts.keyP, "/": Shortcuts.slash,
+            "[": Shortcuts.leftBracket, "]": Shortcuts.rightBracket,
+        ]
+        let (code, text) = named[key] ?? (codes[key] ?? .max, key)
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
+                                               isARepeat: false, keyCode: code) else { continue }
+            NSApp.postEvent(event, atStart: false)
         }
     }
 
