@@ -391,14 +391,14 @@ the menu items crowd out what's searched for more often.
 workspace, grouped by workspace, with a filter at the top that takes the
 keyboard. It replaces macOS's own ⌘\`, which moved to the app's next window.
 
-Search (⌘P) finds a tab by what you remember of it; the overview finds it by
-what it looks like, which is how a tab is often remembered: the one with the
+Search (⌘P) finds a tab by what you remember of it; Exposé finds it by what it
+looks like, which is how a tab is often remembered: the one with the
 split, the one with the long build log. Mission Control shows windows, and a
 Bridge window shows one tab of many, so it can't do this. ⌘\` was taken because
-it's the key the Mac already teaches for "my other windows", and the overview
+it's the key the Mac already teaches for "my other windows", and Exposé
 reaches every workspace's tabs, a superset of cycling the windows. The filter
-follows the minimize-keystrokes tenet and ranks as search does, so typing narrows
-the pictures to the tabs ⌘P would list. Closed workspaces are left out: they
+follows the minimize-keystrokes tenet: typing narrows the pictures to the tabs ⌘P
+would list, with the highlight on the one it would list first. Closed workspaces are left out: they
 have no client drawing, so there's nothing to picture, and search lists them.
 
 Each picture is drawn by SwiftTerm's `TerminalRenderView` from the tab's
@@ -409,16 +409,24 @@ capture can't see a tab that isn't showing. Moving each tab's own terminal view
 into the grid, scaled, was passed over: the views would need to be shrunk or
 reparented without resizing the zellij clients behind them.
 
-The pictures fill the window. They were held to 560 points wide at first, which
-on a large or tall window left a third of it empty around text too small to read.
-The highlighted picture grows by up to a tenth, since the one you're considering
-is the one worth reading, and a size difference is found faster than a border.
-It grows only into the gap, which is wide for that, so nothing beside it is
-covered or moved, and it's redrawn at the larger size rather than stretched, so its text stays
-sharp. A picture growing or shrinking under a still pointer doesn't take the
-highlight from the keyboard.
+The pictures fill the window, in a plain grid: left to right, then down, in the
+sidebar's order, so a tab is where its place in the sidebar says it is. They were
+held to 560 points wide at first, which on a large or tall window left a third of
+it empty around text too small to read.
+A partial last row starts at the left edge rather than being centered, and
+filtering takes pictures away without reordering the rest.
 
-**Reopen when** ⌘\` is wanted back for cycling windows, or the overview should
+Only a border marks the highlighted picture. For a while it also grew by a tenth,
+to be easier to read, but the grid shifting under each move of the pointer or
+arrows was messier than the size was worth. The highlight moves only when you do
+something: the pointer takes it by crossing onto another picture, so one left
+lying over the window when Exposé opens doesn't, even when it's nudged.
+
+It's called Exposé, after the Mac's own view of every window at once, in the menu,
+the docs, and the spec; the code drops the accent. It was "the overview" at first,
+which said less about what it looks like.
+
+**Reopen when** ⌘\` is wanted back for cycling windows, or Exposé should
 include closed workspaces, which would mean keeping a last picture of each
 tab.
 

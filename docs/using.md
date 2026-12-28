@@ -69,7 +69,7 @@ Full Screen** button drops in below the menu bar.
 ## Keys
 
 Hold ⌘ and each control shows its own key. A key that isn't listed here goes to
-the tab. Escape closes the overview, search, settings, and the side panel when
+the tab. Escape closes Exposé, search, settings, and the side panel when
 one has the keyboard.
 
 ### Tabs and workspaces
@@ -102,7 +102,7 @@ one has the keyboard.
 |:---|:---|
 | ⌘P or F1 | Search tabs, directories, pages, and commands |
 | ⇧⌘P | Search commands |
-| ⌘\` | Overview: every open tab at once |
+| ⌘\` | Exposé: every open tab at once |
 | ⌘I | Show or hide the session page |
 | ⌘J | Show or hide the calendar |
 | ⌘/ | Pin or hide the sidebar |
@@ -118,18 +118,18 @@ one has the keyboard.
 The size you pick with ⌘= and ⌘- lasts until ⌘0 or quitting; `config.kdl`
 keeps the sizes Bridge starts at.
 
-## The overview
+## Exposé
 
 ⌘\` covers the window with every tab of every open workspace at once, each a live
-picture of its terminal with its panes, grouped by workspace with the window
-you're in first. The pictures are as large as fit. The tab you're in is highlighted,
-drawn a little larger than the rest; the arrows (Tab and ⇧Tab too) or the pointer
-move the highlight, and Return or a click goes to the tab, bringing its
-window forward. Type to narrow the pictures to the tabs search would find.
+picture of its terminal with its panes. They run left to right, then down, in the
+sidebar's order, grouped by workspace with the window you're in first, and are as
+large as fit. The tab you're in is highlighted. The arrows (Tab and ⇧Tab too) move
+the highlight, as does pointing at another picture, and Return or a click goes to
+the tab, bringing its window forward. Type to narrow the pictures to the tabs search would find.
 The ⌘ number under a picture goes to that tab as it does anywhere; past nine
-tabs, ⌘1 holds the overview open on tab 1 for half a second in case ⌘0 follows.
+tabs, ⌘1 holds Exposé open on tab 1 for half a second in case ⌘0 follows.
 Escape, ⌘\` again, or a click outside the pictures puts it away. It takes ⌘\` from
-macOS's next-window key: the overview reaches every workspace's tabs instead.
+macOS's next-window key: Exposé reaches every workspace's tabs instead.
 
 ## Searching tabs
 

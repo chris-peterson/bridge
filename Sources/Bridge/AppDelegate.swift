@@ -154,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Keeps the recent events at hand for search and the overview to find tabs by, from the
+    /// Keeps the recent events at hand for search and Exposé to find tabs by, from the
     /// first time either opens.
     private func watchEvents() {
         guard eventsToken == nil else { return }
@@ -165,16 +165,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// ⌘`: every tab of every open workspace at once, over `controller`'s window, or put away
-    /// when it's showing (OVERVIEW-01). Choosing one goes to it as search does (SEARCH-04).
-    func overview(from controller: WorkspaceWindowController) {
-        if controller.overviewOpen { controller.closeOverview(); return }
+    /// when it's showing (EXPOSE-01). Choosing one goes to it as search does (SEARCH-04).
+    func expose(from controller: WorkspaceWindowController) {
+        if controller.exposeOpen { controller.closeExpose(); return }
         watchEvents()
         let entries = searchCandidates(front: controller).filter { !$0.hibernated }.map { candidate in
             let owner = windows.first { $0.workspaceID == candidate.workspaceID }
             let tab = owner.flatMap { $0.store.tabs.indices.contains(candidate.index) ? $0.store.tabs[candidate.index] : nil }
-            return OverviewEntry(candidate: candidate, terminal: tab?.terminal)
+            return ExposeEntry(candidate: candidate, terminal: tab?.terminal)
         }
-        controller.showOverview(entries: entries, events: recentEvents) { [weak self] result in
+        controller.showExpose(entries: entries, events: recentEvents) { [weak self] result in
             self?.go(to: result)
         }
     }
@@ -304,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .newWorkspace: self?.newWorkspace()
             case .searchTabs: self?.searchTabs(from: controller)
             case .searchCommands: self?.searchTabs(from: controller, commandsOnly: true)
-            case .overview: self?.overview(from: controller)
+            case .expose: self?.expose(from: controller)
             case .fontBigger: self?.adjustFont(by: 1)
             case .fontSmaller: self?.adjustFont(by: -1)
             case .fontReset: self?.adjustFont(by: nil)
@@ -786,8 +786,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         search.representedObject = "search"
         view.addItem(search)
-        view.addItem(ActionMenuItem(title: "Overview", keyEquivalent: "`") { [weak self] in
-            if let current = self?.current { self?.overview(from: current) }
+        view.addItem(ActionMenuItem(title: "Exposé", keyEquivalent: "`") { [weak self] in
+            if let current = self?.current { self?.expose(from: current) }
         })
         view.addItem(.separator())
         view.addItem(ActionMenuItem(title: "Bigger", keyEquivalent: "=") { [weak self] in self?.adjustFont(by: 1) })

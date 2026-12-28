@@ -42,7 +42,7 @@ flowchart TD
 | **Calendar**<br>`Calendar.swift` | Reads the day's meetings from macOS's calendar store through EventKit, and finds each one's Zoom link |
 | **Search**<br>`TabSearch.swift`<br>`TabSearchView.swift`<br>`Zoxide.swift`<br>`MenuCommands.swift` | The ⌘P palette: ranks every tab across workspaces, beacon and the tab's own text first, events second; then zoxide's directories and the menu bar's items, with the side panel's pages pinned at the bottom. ⇧⌘P lists the menu items alone |
 | **Find**<br>`Find.swift` | ⌘F's field over the terminal, the keys that have zellij search for its text, and the feed of zellij's modes that says when a pane is scrolled back |
-| **Overview**<br>`OverviewView.swift`<br>`Overview.swift` | ⌘\`'s grid of every open tab, each drawn small and live by SwiftTerm's `TerminalRenderView` from its terminal's content snapshot, with a filter that ranks as search does |
+| **Exposé**<br>`ExposeView.swift`<br>`Expose.swift` | ⌘\`'s grid of every open tab, each drawn small and live by SwiftTerm's `TerminalRenderView` from its terminal's content snapshot, with a filter that finds what search does |
 | **Settings card**<br>`SettingsCard.swift` | ⌘,'s card over the terminal, holding the side panel's settings page in its own web view |
 | **State and settings**<br>`State.swift`<br>`KDL.swift`<br>`Settings.swift`<br>`TerminalFonts.swift` | `state.kdl` and `config.kdl`, the KDL reader and writer, applying a saved settings change, and the fonts the settings page offers |
 | **Channel**<br>`Environment.swift`<br>`scripts/bundle.sh` | Release or dev: the app's name, state folder, and session prefix |

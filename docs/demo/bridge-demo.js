@@ -5,7 +5,7 @@
  *   <bridge-settings-count>What a page without scripts says instead.</bridge-settings-count>
  *
  * These are drawings, not recordings. The sizes and colors are the app's own at its default
- * settings (Theme.swift, TabCardView.swift, TabSearchView.swift, OverviewView.swift, and the CSS in
+ * settings (Theme.swift, TabCardView.swift, TabSearchView.swift, ExposeView.swift, and the CSS in
  * SidePanelPage.swift), so a change to how one of those looks belongs here too.
  *
  * A scene is a starting state and a list of beats. A beat says what happens (`say`), the shortcut
@@ -111,7 +111,7 @@
         { say: 'Let go, and the hints are gone.', set: s => { s.cmd = false; s.toast = null; } },
       ],
     },
-    overview: {
+    expose: {
       still: 1,
       height: 600,
       start: () => {
@@ -122,10 +122,10 @@
       },
       beats: [
         { say: 'Four tabs, and you can’t remember which one you want.' },
-        { say: '⌘` shows them all at once, live.', keys: ['⌘', '`'], hold: 3600, set: s => { s.overview = 0; } },
-        { say: 'The arrows move between them.', keys: ['→'], set: s => { s.overview = 1; } },
-        { say: '↓ goes down a row.', keys: ['↓'], hold: 1500, set: s => { s.overview = 3; } },
-        { say: 'Return goes to the one you’re on.', keys: ['⏎'], set: s => { s.overview = null; go(s, 3); } },
+        { say: '⌘` shows them all at once, live.', keys: ['⌘', '`'], hold: 3600, set: s => { s.expose = 0; } },
+        { say: 'The arrows move between them.', keys: ['→'], set: s => { s.expose = 1; } },
+        { say: '↓ goes down a row.', keys: ['↓'], hold: 1500, set: s => { s.expose = 3; } },
+        { say: 'Return goes to the one you’re on.', keys: ['⏎'], set: s => { s.expose = null; go(s, 3); } },
       ],
     },
     familiar: {
@@ -289,12 +289,11 @@
 .hit b { font-weight: 500; } .hit small { display: block; font-size: 12.5px; color: #a9adc1; line-height: 16px; } .hit em { font-style: normal; font-size: 12px; color: #7f83a0; }
 .rows hr { border: 0; border-top: 1px solid rgba(255,255,255,.07); margin: 4px -6px; }
 
-.overview { position: absolute; inset: 0; z-index: 5; background: #1e1f29; visibility: hidden; opacity: 0; transition: opacity .12s; }
-.overview.on { visibility: visible; opacity: 1; }
+.expose { position: absolute; inset: 0; z-index: 5; background: #1e1f29; visibility: hidden; opacity: 0; transition: opacity .12s; }
+.expose.on { visibility: visible; opacity: 1; }
 .filter { width: min(420px, 60%); height: 36px; margin: 24px auto; border-radius: 18px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.045); display: flex; align-items: center; padding: 0 16px; font-size: 14px; color: #7f83a0; }
-.pics { display: grid; justify-content: center; gap: 16px 36px; }
-.pic { width: var(--w); transition: transform .14s ease-out; }
-.pic.on { transform: scale(1.1); }
+.pics { display: grid; justify-content: center; gap: 16px 24px; }
+.pic { width: var(--w); }
 .shot { position: relative; height: var(--h); border-radius: 7px; overflow: hidden; background: #282a36; border: 1px solid rgba(255,255,255,.1); }
 .pic.on .shot { box-shadow: 0 0 0 2.5px #dcdde2; }
 .shot .panes { right: auto; bottom: auto; transform-origin: 0 0; }
@@ -394,7 +393,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
                 <div class="over find"></div>
                 <div class="over settings"></div>
               </div>
-              <div class="overview"></div>
+              <div class="expose"></div>
             </div>
             <div class="keys"></div>
             <svg class="pointer" viewBox="0 0 30 30"><path d="M6 3v19l4.6-4.3 3 7 3.4-1.5-3-6.8h6.5z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -604,9 +603,9 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
       if (s.settings) this.fill('.settings', this.settings(s));
       this.$('.settings').classList.toggle('on', !!s.settings);
 
-      const overview = s.overview != null;
-      if (overview) this.fill('.overview', this.pictures(s));
-      this.$('.overview').classList.toggle('on', overview);
+      const expose = s.expose != null;
+      if (expose) this.fill('.expose', this.pictures(s));
+      this.$('.expose').classList.toggle('on', expose);
     }
 
     /* Only what changed is replaced, so a pulsing dot keeps its rhythm. */
@@ -653,7 +652,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
       const rows = Math.ceil(s.tabs.length / 2);
       const height = (this.size.h - 104) / rows - 60;
       const k = height / full;
-      return `<div class="filter">Filter tabs</div><div class="pics" style="--w:${card * k}px;--h:${height}px;grid-template-columns:repeat(2,${card * k}px)">${s.tabs.map((t, i) => `<div class="pic ${i === s.overview ? 'on' : ''}">
+      return `<div class="filter">Filter tabs</div><div class="pics" style="--w:${card * k}px;--h:${height}px;grid-template-columns:repeat(2,${card * k}px)">${s.tabs.map((t, i) => `<div class="pic ${i === s.expose ? 'on' : ''}">
         <div class="shot"><div class="panes" style="width:${card}px;height:${full}px;transform:scale(${k})">${t.panes.map(p => `<div class="pane">${p.map(l => `<div class="line">${l}</div>`).join('')}</div>`).join('')}</div></div>
         <div class="cap"><i class="dot ${t.color || ''}"></i><div><b>${esc([t.lead, t.title].filter(Boolean).join(' '))}</b><small>${esc(t.sub)}</small></div><em>⌘${i + 1}</em></div></div>`).join('')}</div>`;
     }

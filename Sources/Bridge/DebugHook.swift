@@ -5,7 +5,7 @@ import AppKit
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
 /// front: snapshot, newTab, select:<n>, number:<digit> (⌘ and the digit), cmdKey:<digit> and cmdUp (⌘ and the digit as key events, and letting go of ⌘), next, previous, togglePin, reveal, hide,
 /// command, idle, splitRight, splitDown, nextPane, previousPane, ctrl:<letter>, escape, newWorkspace, focus:<n>,
-/// settings, session, search (⌘P), search:<query>, overview (⌘`), overview:<query>, overviewKey:<up|down|left|right|return>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
+/// settings, session, search (⌘P), search:<query>, expose (⌘`), expose:<query>, exposeKey:<up|down|left|right|return>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
 /// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeTab (⌘W), reopenTab (⇧⌘T), tabMenu (the Tab menu's items, logged), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
 /// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, exitButton and exitButtonHide (the Exit Full Screen button, WORKSPACE-07), renameTab (the session page's name field, as a double-click on a tab opens it), windowFrame (logged).
@@ -99,7 +99,7 @@ final class DebugHook: NSObject {
         case "calendarHover": controller.debugCalendarHover(true)
         case "calendarLeave": controller.debugCalendarHover(false)
         case "search": app.searchTabs(from: controller)
-        case "overview": app.overview(from: controller)
+        case "expose": app.expose(from: controller)
         case "panelClose": controller.closePanel()
         case "panelSnapshot": controller.debugPanel(snapshot: Paths.appSupport.appendingPathComponent("panel.png"))
         case "back": controller.debugPanel(open: nil)
@@ -146,11 +146,11 @@ final class DebugHook: NSObject {
         case "search":
             if !controller.searchOpen { app.searchTabs(from: controller) }
             controller.debugSearch(argument)
-        case "overview":
-            if !controller.overviewOpen { app.overview(from: controller) }
-            controller.debugOverview(argument)
-        case "overviewKey":
-            controller.debugOverview(key: argument)
+        case "expose":
+            if !controller.exposeOpen { app.expose(from: controller) }
+            controller.debugExpose(argument)
+        case "exposeKey":
+            controller.debugExpose(key: argument)
         case "rename":
             // As the Rename Workspace sheet does: an empty name hands naming back to the app.
             controller.named = !argument.isEmpty

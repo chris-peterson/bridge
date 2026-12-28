@@ -458,9 +458,9 @@ session page with the name field ready (TAB-08); ⇧F2 shall rename the
 workspace.
 
 #### `SHORTCUT-15`
-When the user presses ⌘`, the system shall open the overview (OVERVIEW-01), or
-close it when it's open. While the overview is open, any other shortcut shall
-close it, then do what it does.
+When the user presses ⌘`, the system shall open Exposé (EXPOSE-01), or close it
+when it's open. While Exposé is open, any other shortcut shall close it, then do
+what it does.
 
 #### `SHORTCUT-16`
 The system shall keep the Mac's own keys: ⌘C, ⌘V, and ⌘A to copy, paste, and
@@ -557,45 +557,47 @@ menu with Go to Existing Tab, which does what Return does (SEARCH-04), and New
 Tab, which does what ⌘T does (SEARCH-08), dimmed for a tab without a directory,
 each beside its key.
 
-### `OVERVIEW`
-Every tab at once
+### `EXPOSE`
+Exposé: every tab at once, in a grid
 
-#### `OVERVIEW-01`
-When the user opens the overview, the system shall cover the window with a
-live picture of every tab in every open workspace, each tab's terminal drawn
-small with its panes as they stand and redrawn twice a second while it shows,
-grouped by workspace beneath each workspace's name when more than one is open,
-the front workspace first and each in sidebar order.
+#### `EXPOSE-01`
+When the user opens Exposé, the system shall cover the window with a grid of
+live pictures, one for every tab in every open workspace, each tab's terminal
+drawn small with its panes as they stand and redrawn twice a second while it
+shows. The pictures shall run left to right, then top to bottom, in sidebar
+order, grouped by workspace beneath each workspace's name when more than one is
+open, the front workspace first.
 
-#### `OVERVIEW-02`
-The system shall size the overview's pictures as large as lets every tab fit
-the window, no larger than the terminal itself, each workspace's tabs starting a
-row of their own; when even 200 points wide won't fit them, the pictures shall keep
-that width and the overview shall scroll.
+#### `EXPOSE-02`
+The system shall draw Exposé's pictures all one size, as large as lets every tab
+fit the window and no larger than the terminal itself, each workspace's tabs
+starting a row of their own and every row starting at the same left edge; when
+even 200 points wide won't fit them, the pictures shall keep that width and
+Exposé shall scroll.
 
-#### `OVERVIEW-03`
+#### `EXPOSE-03`
 The system shall show beneath each picture the tab's beacon dot and lead, its
 title, and its task or folder, and the front workspace's tabs their ⌘ number;
-a filter at the top shall take the keyboard as the overview opens and narrow
-the pictures to the tabs search would list for what's typed (SEARCH-02).
+a filter at the top shall take the keyboard as Exposé opens and narrow the
+pictures to the tabs search would list for what's typed (SEARCH-02), those left
+staying in sidebar order.
 
-#### `OVERVIEW-04`
-While the overview is open, the system shall highlight the selected tab, or the
-first tab once something is typed; the arrows shall move the highlight to the
-picture in that direction (← and → only while nothing is typed), Tab and ⇧Tab
-to the next and previous, and the pointer, once it moves, to the picture under
-it. The highlighted picture shall grow by a tenth, or by as much less as keeps it
-within the gap around it, its text redrawn at that size, easing there unless
-macOS is set to reduce motion. Return or a
-click on a picture shall go to that tab as SEARCH-04 does; Escape, ⌘`, or a
-click outside the pictures shall close the overview and return the keyboard to
-the terminal.
+#### `EXPOSE-04`
+When Exposé opens, the system shall highlight the selected tab's picture with a
+border, and once something is typed, the tab search would list first. The arrows
+shall move the highlight to the picture in that direction (← and → only while
+nothing is typed), and Tab and ⇧Tab to the next and previous. The pointer shall
+move it only by crossing onto a picture it wasn't already over: where it rests
+when Exposé opens, or when pictures move beneath it, changes nothing. Moving the
+highlight shall not resize or move any picture. Return or a click on a picture
+shall go to that tab as SEARCH-04 does; Escape, ⌘`, or a click outside the
+pictures shall close Exposé and return the keyboard to the terminal.
 
-#### `OVERVIEW-05`
-While the overview is open, when the user types a front workspace tab's number
-with ⌘ held, the system shall go to that tab as SHORTCUT-01 does, closing the
-overview once the number is typed; while the number waits for its next digit,
-the overview shall stay open with its highlight on the tab typed so far.
+#### `EXPOSE-05`
+While Exposé is open, when the user types a front workspace tab's number with ⌘
+held, the system shall go to that tab as SHORTCUT-01 does, closing Exposé once
+the number is typed; while the number waits for its next digit, Exposé shall
+stay open with its highlight on the tab typed so far.
 
 ### `SESSION`
 The session page

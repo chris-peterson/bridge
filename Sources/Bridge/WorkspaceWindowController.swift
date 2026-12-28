@@ -105,7 +105,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private var findTab: TabSession?
     /// What was last found here, ready to find again.
     private var lastFind = ""
-    private var overview: OverviewView?
+    private var expose: ExposeView?
     /// Settings, over the terminal (SETTINGS-04).
     private var settingsCard: SettingsCard?
     /// Tabs ⌘W closed, newest last: their sessions ended but kept for zellij to resurrect, so
@@ -423,7 +423,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         layoutSearch()
         layoutSettings()
         layoutFind()
-        overview?.frame = full
+        expose?.frame = full
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
         topEdge.isHidden = !inFullScreen
@@ -1083,8 +1083,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         typedNumber = typed
         for number in numbers { perform(.select(number - 1)) }
         guard let typed else { return }
-        // The overview stays up while a number waits, its highlight on the tab typed so far.
-        overview?.highlightFront(index: typed - 1)
+        // Exposé stays up while a number waits, its highlight on the tab typed so far.
+        expose?.highlightFront(index: typed - 1)
         numberTimer = Timer.scheduledTimer(withTimeInterval: TabNumber.wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.finishNumber() }
         }
@@ -1145,9 +1145,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             showFind()
             return true
         }
-        // Any other shortcut puts the overview away first, then does what it does here; a tab's
-        // number puts it away once the number is typed (OVERVIEW-05).
-        if overviewOpen, action != .overview, !action.isNumber { closeOverview() }
+        // Any other shortcut puts Exposé away first, then does what it does here; a tab's
+        // number puts it away once the number is typed (EXPOSE-05).
+        if exposeOpen, action != .expose, !action.isNumber { closeExpose() }
         // While search is open, ⌘T and ⌘N open the highlighted result's directory (SEARCH-08).
         if searchOpen, let search, action == .newTab || action == .newWorkspace {
             search.chooseHighlighted(action == .newTab ? .newTab : .newWorkspace)
@@ -1161,7 +1161,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         switch action {
         case .select(let index):
             guard store.tabs.indices.contains(index) else { NSSound.beep(); return }
-            closeOverview()
+            closeExpose()
             store.select(index)
             peek()
         case .number(let digit):
@@ -1200,7 +1200,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             rename()
         case .renameWorkspace:
             renameWorkspace()
-        case .reopenTab, .newWorkspace, .searchTabs, .searchCommands, .overview, .fontBigger, .fontSmaller, .fontReset:
+        case .reopenTab, .newWorkspace, .searchTabs, .searchCommands, .expose, .fontBigger, .fontSmaller, .fontReset:
             onAppAction?(action, self)
         case .toggleSettings:
             toggleSettings()
@@ -1603,10 +1603,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         window?.makeFirstResponder(view.field)
     }
 
-    /// Recent events as they arrive, for search and the overview to find tabs by.
+    /// Recent events as they arrive, for search and Exposé to find tabs by.
     func updateSearch(events: [BridgeEvent]) {
         if searchOpen { search?.updateEvents(events) }
-        if overviewOpen { overview?.updateEvents(events) }
+        if exposeOpen { expose?.updateEvents(events) }
     }
 
     /// The tabs as they now stand, their directories read again, keeping what's typed.
@@ -1649,16 +1649,16 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         search.frame = NSRect(x: (card.frame.midX - width / 2).rounded(), y: card.frame.maxY - 56 - height, width: width, height: height)
     }
 
-    // MARK: Overview
+    // MARK: Exposé
 
-    var overviewOpen: Bool { overview.map { !$0.isHidden } ?? false }
+    var exposeOpen: Bool { expose.map { !$0.isHidden } ?? false }
 
-    /// Shows the overview (OVERVIEW-01) over the whole window, with the keyboard in its filter
+    /// Shows Exposé (EXPOSE-01) over the whole window, with the keyboard in its filter
     /// and the selected tab highlighted.
-    func showOverview(entries: [OverviewEntry], events: [BridgeEvent], onChoose: @escaping (TabSearchResult) -> Void) {
-        let view = overview ?? makeOverview()
+    func showExpose(entries: [ExposeEntry], events: [BridgeEvent], onChoose: @escaping (TabSearchResult) -> Void) {
+        let view = expose ?? makeExpose()
         view.onChoose = { [weak self] result in
-            self?.closeOverview()
+            self?.closeExpose()
             onChoose(result)
         }
         closeSearch()
@@ -1674,29 +1674,29 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         window?.makeFirstResponder(view.field)
     }
 
-    func closeOverview() {
-        guard let overview, !overview.isHidden else { return }
-        overview.stop()
-        overview.isHidden = true
+    func closeExpose() {
+        guard let expose, !expose.isHidden else { return }
+        expose.stop()
+        expose.isHidden = true
         if let selected = store.selected { window?.makeFirstResponder(selected.terminal) }
     }
 
     /// For the debug hook, which can't type: filters as if `query` were typed.
-    func debugOverview(_ query: String) {
-        guard let overview else { return }
-        overview.field.stringValue = query
-        overview.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+    func debugExpose(_ query: String) {
+        guard let expose else { return }
+        expose.field.stringValue = query
+        expose.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
     }
 
-    func debugOverview(key: String) { overview?.debugKey(key) }
+    func debugExpose(key: String) { expose?.debugKey(key) }
 
-    private func makeOverview() -> OverviewView {
-        let view = OverviewView(frame: root.bounds)
+    private func makeExpose() -> ExposeView {
+        let view = ExposeView(frame: root.bounds)
         view.isHidden = true
-        view.onDismiss = { [weak self] in self?.closeOverview() }
+        view.onDismiss = { [weak self] in self?.closeExpose() }
         // Under the Exit Full Screen button and the Dev frame, over everything else.
         root.addSubview(view, positioned: .below, relativeTo: devFrame ?? exitFullScreen)
-        overview = view
+        expose = view
         return view
     }
 

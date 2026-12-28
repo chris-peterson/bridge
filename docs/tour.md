@@ -45,7 +45,7 @@ two-key trip back to the last tab.
 - **One search for everything.** Tabs come first, then folders from
   [zoxide](https://github.com/ajeetdsouza/zoxide), then the menu bar's commands.
   ⇧⌘P searches the commands alone.
-- **Lists have filters.** The [overview](using.md?id=the-overview) and
+- **Lists have filters.** [Exposé](using.md?id=exposé) and
   [settings](settings.md) open with the keyboard in theirs.
 
 [Searching tabs](using.md?id=searching-tabs) lists all that it looks through.
@@ -64,8 +64,8 @@ hidden the rest of the time.
 
 ### See every tab at once
 
-<bridge-demo scene="overview">
-The overview draws every tab's terminal live. The arrows move, Return goes, and
+<bridge-demo scene="expose">
+Exposé draws every tab's terminal live. The arrows move, Return goes, and
 typing narrows the pictures.
 </bridge-demo>
 

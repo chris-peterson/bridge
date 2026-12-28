@@ -1,9 +1,9 @@
 import Foundation
 
-/// The overview's arithmetic (OVERVIEW-02, OVERVIEW-04): how large the thumbnails can be with
-/// every tab in view, and where an arrow key moves the highlight. Kept apart from the view so
+/// Exposé's arithmetic (EXPOSE-02, EXPOSE-04): how large the thumbnails can be with every
+/// tab in view, and where an arrow key moves the highlight. Kept apart from the view so
 /// it can be tested without one.
-enum OverviewLayout {
+enum ExposeLayout {
     /// The thumbnails' size and how many sit in a row.
     struct Fit: Equatable {
         let columns: Int
@@ -25,8 +25,7 @@ enum OverviewLayout {
 
     /// The widest thumbnails that put every tab in `area`, the tabs of each workspace (one count
     /// per entry of `sections`) starting a row of their own, no wider than `maxWidth`. When even
-    /// `minWidth` won't fit them all, as many columns as keep them that wide, and the overview
-    /// scrolls.
+    /// `minWidth` won't fit them all, as many columns as keep them that wide, and Exposé scrolls.
     static func fit(sections: [Int], area: CGSize, metrics m: Metrics) -> Fit {
         let counts = sections.filter { $0 > 0 }
         guard let widest = counts.max(), area.width > 0 else { return Fit(columns: 1, width: m.minWidth) }
@@ -43,18 +42,6 @@ enum OverviewLayout {
         let columns = max(1, min(widest, Int((area.width + m.gap) / (m.minWidth + m.gap))))
         let width = min(m.maxWidth, (area.width - m.gap * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down)
         return Fit(columns: columns, width: max(1, width))
-    }
-
-    /// The most the highlighted thumbnail grows, as a share of its size.
-    static let growth: CGFloat = 0.1
-
-    /// The frame of the highlighted thumbnail, grown about its center (OVERVIEW-04): by `growth`,
-    /// or less where that would take it past the gap around it, over another tab.
-    static func grown(_ frame: CGRect, gap: CGFloat) -> CGRect {
-        let longest = max(frame.width, frame.height)
-        guard longest > 0 else { return frame }
-        let each = min(growth / 2, max(0, gap - 4) / longest)
-        return frame.insetBy(dx: -(frame.width * each).rounded(), dy: -(frame.height * each).rounded())
     }
 
     static func rows(for count: Int, columns: Int) -> Int {
@@ -95,8 +82,11 @@ enum OverviewLayout {
     }
 
     /// The results grouped by workspace, the workspaces in `order` (the front one first), each
-    /// keeping the order search ranked its tabs in.
+    /// workspace's in the sidebar's order however search ranked them, so filtering takes pictures
+    /// away without shuffling the rest (EXPOSE-01).
     static func sections(_ results: [TabSearchResult], order: [String]) -> [[TabSearchResult]] {
-        order.map { id in results.filter { $0.candidate.workspaceID == id } }.filter { !$0.isEmpty }
+        order.map { id in
+            results.filter { $0.candidate.workspaceID == id }.sorted { $0.candidate.index < $1.candidate.index }
+        }.filter { !$0.isEmpty }
     }
 }

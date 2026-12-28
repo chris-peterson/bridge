@@ -30,7 +30,7 @@ enum TabAction: Equatable {
     case searchTabs
     case searchCommands
     /// ⌘` shows every tab of every open workspace at once (SHORTCUT-15).
-    case overview
+    case expose
     case fontBigger
     case fontSmaller
     case fontReset
@@ -110,9 +110,9 @@ enum Shortcuts {
         // F1 too, a key on its own; macOS sends it with the function flag, which mods drops.
         case (keyP, [.command]), (f1, []): return .searchTabs
         case (keyP, [.command, .shift]): return .searchCommands
-        // ⌘`, which macOS gives to moving between an app's windows; the overview reaches every
+        // ⌘`, which macOS gives to moving between an app's windows; Exposé reaches every
         // workspace's tabs instead.
-        case (grave, [.command]): return .overview
+        case (grave, [.command]): return .expose
         // ⌘= and ⌘+ (⇧⌘=) both grow the font, as in Terminal and browsers.
         case (equals, [.command]), (equals, [.command, .shift]): return .fontBigger
         case (minus, [.command]): return .fontSmaller

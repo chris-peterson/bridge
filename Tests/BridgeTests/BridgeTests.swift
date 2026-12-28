@@ -53,8 +53,8 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.f1, modifiers: [.function, .shift]))
     }
 
-    func testCommandGraveOpensTheOverview() {
-        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.grave, modifiers: [.command]), .overview)
+    func testCommandGraveOpensExpose() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.grave, modifiers: [.command]), .expose)
         XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.grave, modifiers: [.command, .shift]))
         XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.grave, modifiers: []))
     }
@@ -110,10 +110,10 @@ final class ShortcutTests: XCTestCase {
     }
 
     func testOnlyATabNumberIsANumber() {
-        // The overview stays open for a tab's number and closes for every other shortcut.
+        // Exposé stays open for a tab's number and closes for every other shortcut.
         XCTAssertTrue(TabAction.number(1).isNumber)
         XCTAssertFalse(TabAction.select(0).isNumber)
-        XCTAssertFalse(TabAction.overview.isNumber)
+        XCTAssertFalse(TabAction.expose.isNumber)
     }
 
     func testPastNineADigitThatBeginsATabNumberWaits() {
@@ -1527,77 +1527,110 @@ final class TerminalFontsTests: XCTestCase {
     }
 }
 
-final class OverviewLayoutTests: XCTestCase {
-    private let metrics = OverviewLayout.Metrics(aspect: 2, caption: 0, header: 0, gap: 0, maxWidth: 1000, minWidth: 100)
+final class ExposeLayoutTests: XCTestCase {
+    private let metrics = ExposeLayout.Metrics(aspect: 2, caption: 0, header: 0, gap: 0, maxWidth: 1000, minWidth: 100)
 
     func testOneTabTakesTheWidestThumbnailThatFits() {
-        let fit = OverviewLayout.fit(sections: [1], area: CGSize(width: 800, height: 300), metrics: metrics)
+        let fit = ExposeLayout.fit(sections: [1], area: CGSize(width: 800, height: 300), metrics: metrics)
         XCTAssertEqual(fit, .init(columns: 1, width: 600))
     }
 
     func testFourTabsInAWideAreaSitInTwoRowsOfTwo() {
         // One row of four: 200 wide. Two rows of two: 400 wide, 200 tall each, fits 400.
-        let fit = OverviewLayout.fit(sections: [4], area: CGSize(width: 800, height: 400), metrics: metrics)
+        let fit = ExposeLayout.fit(sections: [4], area: CGSize(width: 800, height: 400), metrics: metrics)
         XCTAssertEqual(fit, .init(columns: 2, width: 400))
     }
 
     func testEachWorkspaceStartsARowOfItsOwn() {
         // Two workspaces of one tab: two rows even at two columns, so one column is as good.
-        XCTAssertEqual(OverviewLayout.grid(sections: [1, 1], columns: 2), [[0], [1]])
-        XCTAssertEqual(OverviewLayout.grid(sections: [3, 2], columns: 2), [[0, 1], [2], [3, 4]])
+        XCTAssertEqual(ExposeLayout.grid(sections: [1, 1], columns: 2), [[0], [1]])
+        XCTAssertEqual(ExposeLayout.grid(sections: [3, 2], columns: 2), [[0, 1], [2], [3, 4]])
     }
 
     func testTooManyTabsKeepTheMinimumWidthAndScroll() {
-        let fit = OverviewLayout.fit(sections: [40], area: CGSize(width: 500, height: 100), metrics: metrics)
+        let fit = ExposeLayout.fit(sections: [40], area: CGSize(width: 500, height: 100), metrics: metrics)
         XCTAssertEqual(fit, .init(columns: 5, width: 100))
     }
 
-    func testTheHighlightedThumbnailGrowsWithinTheGap() {
-        // Small enough, it takes the whole tenth; large, only what the gap leaves, about its center.
-        XCTAssertEqual(OverviewLayout.grown(CGRect(x: 100, y: 100, width: 400, height: 200), gap: 36), CGRect(x: 80, y: 90, width: 440, height: 220))
-        let large = CGRect(x: 100, y: 100, width: 800, height: 1000)
-        let grown = OverviewLayout.grown(large, gap: 36)
-        XCTAssertEqual(grown.height, 1064)
-        XCTAssertEqual(grown.midX, large.midX)
-        XCTAssertLessThan(large.minX - grown.minX, 36)
-        XCTAssertEqual(OverviewLayout.grown(large, gap: 0), large)
+    @MainActor
+    private func tiles(in view: NSView) -> [ExposeTile] {
+        view.subviews.flatMap { ($0 as? ExposeTile).map { [$0] } ?? tiles(in: $0) }
     }
 
+    /// Exposé over `count` tabs of one workspace, the one at `current` selected.
     @MainActor
-    func testOnlyAMovingPointerTakesTheHighlight() throws {
-        func entry(_ index: Int) -> OverviewEntry {
-            OverviewEntry(candidate: TabSearchCandidate(
+    private func expose(_ count: Int, current: Int, size: CGSize = CGSize(width: 1700, height: 1000), pointer: @escaping () -> NSPoint?) -> ExposeView {
+        let view = ExposeView(frame: NSRect(origin: .zero, size: size))
+        view.pointer = pointer
+        let entries = (0..<count).map { index in
+            ExposeEntry(candidate: TabSearchCandidate(
                 workspaceID: "w", workspace: "w", hibernated: false, index: index, title: "t\(index)", subtitle: "",
                 folder: nil, beacon: [], lead: "", color: nil, sessionIDs: []
             ), terminal: nil)
         }
-        let view = OverviewView(frame: NSRect(x: 0, y: 0, width: 1700, height: 1900))
-        var pointer = NSPoint(x: 5, y: 5)
-        view.pointer = { pointer }
-        view.present(entries: (0..<3).map(entry), events: [], current: ("w", 1), terminal: CGSize(width: 1400, height: 1800))
+        view.present(entries: entries, events: [], current: ("w", current), terminal: CGSize(width: 1400, height: 900))
         view.layoutSubtreeIfNeeded()
-        func tiles(in view: NSView) -> [OverviewTile] { view.subviews.flatMap { ($0 as? OverviewTile).map { [$0] } ?? tiles(in: $0) } }
+        return view
+    }
+
+    @MainActor
+    func testPicturesFillLeftToRightThenDownAllOneSize() {
+        let view = expose(5, current: 4) { nil }
+        defer { view.stop() }
+        let frames = tiles(in: view).map(\.frame)
+        XCTAssertEqual(tiles(in: view).map(\.isHighlighted), [false, false, false, false, true])
+        XCTAssertEqual(Set(frames.map(\.width)).count, 1)
+        // Three in the first row, and the last two under the first two rather than centered.
+        XCTAssertEqual(Set(frames[0...2].map(\.minY)).count, 1)
+        XCTAssertLessThan(frames[0].minX, frames[1].minX)
+        XCTAssertLessThan(frames[1].minX, frames[2].minX)
+        XCTAssertGreaterThan(frames[3].minY, frames[0].maxY)
+        XCTAssertEqual(frames[3].minX, frames[0].minX)
+        XCTAssertEqual(frames[4].minX, frames[1].minX)
+    }
+
+    @MainActor
+    func testOnlyCrossingOntoAnotherPictureTakesTheHighlight() {
+        var pointer: NSPoint?
+        let view = expose(3, current: 1) { pointer }
+        defer { view.stop() }
         let all = tiles(in: view)
-        XCTAssertEqual(all.map(\.isHighlighted), [false, true, false])
-        XCTAssertGreaterThan(all[1].frame.width, all[0].frame.width)
-        XCTAssertGreaterThan(all[0].frame.width, 560)
-        for (a, b) in [(0, 1), (1, 2), (0, 2)] { XCTAssertFalse(all[a].frame.intersects(all[b].frame)) }
-        all[0].onHover?()
-        XCTAssertTrue(all[1].isHighlighted)
-        pointer.x += 1
-        all[0].onHover?()
-        XCTAssertEqual(all.map(\.isHighlighted), [true, false, false])
-        XCTAssertGreaterThan(all[0].frame.width, all[1].frame.width)
-        view.debugKey("right")
-        all[0].onHover?()
-        XCTAssertTrue(all[1].isHighlighted)
-        view.stop()
+        let frames = all.map(\.frame)
+        func over(_ index: Int, _ offset: CGFloat = 0) -> NSPoint {
+            view.convert(NSPoint(x: all[index].bounds.midX + offset, y: all[index].bounds.midY), from: all[index])
+        }
+        func highlighted() -> Int? { all.firstIndex(where: \.isHighlighted) }
+
+        // The pointer was over the first picture as Exposé opened: moving within it does nothing.
+        pointer = over(0)
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+        pointer = over(0, 15)
+        view.pointerMoved()
+        XCTAssertEqual(highlighted(), 1)
+        // Crossing onto another takes the highlight, and moves nothing.
+        pointer = over(2)
+        view.pointerMoved()
+        XCTAssertEqual(highlighted(), 2)
+        XCTAssertEqual(all.map(\.frame), frames)
+        // The arrows take it from there, and the pointer still has to leave the picture it's on.
+        view.debugKey("left")
+        pointer = over(2, 15)
+        view.pointerMoved()
+        XCTAssertEqual(highlighted(), 1)
+        // Off the pictures, the highlight stays; back onto the same one is a hover again.
+        pointer = NSPoint(x: 1, y: 1)
+        view.pointerMoved()
+        XCTAssertEqual(highlighted(), 1)
+        pointer = over(2)
+        view.pointerMoved()
+        XCTAssertEqual(highlighted(), 2)
     }
 
     @MainActor
     func testEventsThatArriveWhileOpenAreFilteredToo() {
-        func entry(_ index: Int, task: String = "") -> OverviewEntry {
-            OverviewEntry(candidate: TabSearchCandidate(
+        func entry(_ index: Int, task: String = "") -> ExposeEntry {
+            ExposeEntry(candidate: TabSearchCandidate(
                 workspaceID: "w", workspace: "w", hibernated: false, index: index, title: "t\(index)", subtitle: task,
                 folder: nil, beacon: ["t\(index)", task], lead: "", color: nil, sessionIDs: ["s\(index)"]
             ), terminal: nil)
@@ -1608,9 +1641,8 @@ final class OverviewLayoutTests: XCTestCase {
                 body: "{}", time: Date(), sessionID: session, transcript: "", toolUseID: "", cwd: nil, branch: nil, subagent: false
             )
         }
-        let view = OverviewView(frame: NSRect(x: 0, y: 0, width: 1700, height: 1900))
+        let view = ExposeView(frame: NSRect(x: 0, y: 0, width: 1700, height: 1900))
         view.present(entries: [entry(0), entry(1), entry(2, task: "review")], events: [], current: ("w", 1), terminal: CGSize(width: 1400, height: 900))
-        func tiles(in view: NSView) -> [OverviewTile] { view.subviews.flatMap { ($0 as? OverviewTile).map { [$0] } ?? tiles(in: $0) } }
         func shown() -> [String] { tiles(in: view).filter { !$0.isHidden }.compactMap { $0.result?.candidate.title } }
         func highlighted() -> [String] { tiles(in: view).filter { !$0.isHidden && $0.isHighlighted }.compactMap { $0.result?.candidate.title } }
 
@@ -1627,30 +1659,37 @@ final class OverviewLayoutTests: XCTestCase {
         view.updateEvents([event(session: "s0"), event(session: "s1")])
         XCTAssertEqual(shown(), ["t0", "t1"])
         XCTAssertEqual(highlighted(), ["t1"])
+
+        // Search lists t2 first, matched by its own text; it keeps its place after t0 and t1,
+        // matched by their events, and takes the highlight.
+        view.field.stringValue = "review"
+        view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        XCTAssertEqual(shown(), ["t0", "t1", "t2"])
+        XCTAssertEqual(highlighted(), ["t2"])
         view.stop()
     }
 
     func testArrowsMoveAcrossTheGridAndWorkspaces() {
         let sections = [3, 2]
         // [[0, 1], [2], [3, 4]]
-        XCTAssertEqual(OverviewLayout.move(1, .down, sections: sections, columns: 2), 2)
-        XCTAssertEqual(OverviewLayout.move(2, .down, sections: sections, columns: 2), 3)
-        XCTAssertEqual(OverviewLayout.move(4, .up, sections: sections, columns: 2), 2)
-        XCTAssertEqual(OverviewLayout.move(2, .right, sections: sections, columns: 2), 3)
-        XCTAssertEqual(OverviewLayout.move(0, .left, sections: sections, columns: 2), 0)
-        XCTAssertEqual(OverviewLayout.move(4, .right, sections: sections, columns: 2), 4)
-        XCTAssertEqual(OverviewLayout.move(0, .up, sections: sections, columns: 2), 0)
+        XCTAssertEqual(ExposeLayout.move(1, .down, sections: sections, columns: 2), 2)
+        XCTAssertEqual(ExposeLayout.move(2, .down, sections: sections, columns: 2), 3)
+        XCTAssertEqual(ExposeLayout.move(4, .up, sections: sections, columns: 2), 2)
+        XCTAssertEqual(ExposeLayout.move(2, .right, sections: sections, columns: 2), 3)
+        XCTAssertEqual(ExposeLayout.move(0, .left, sections: sections, columns: 2), 0)
+        XCTAssertEqual(ExposeLayout.move(4, .right, sections: sections, columns: 2), 4)
+        XCTAssertEqual(ExposeLayout.move(0, .up, sections: sections, columns: 2), 0)
     }
 
-    func testSectionsFollowTheWorkspaceOrder() {
+    func testSectionsFollowTheWorkspaceAndSidebarOrder() {
         func result(_ workspace: String, _ index: Int) -> TabSearchResult {
             TabSearchResult(candidate: TabSearchCandidate(
                 workspaceID: workspace, workspace: workspace, hibernated: false, index: index, title: "t", subtitle: "",
                 folder: nil, beacon: [], lead: "", color: nil, sessionIDs: []
             ), event: nil)
         }
-        let sections = OverviewLayout.sections([result("b", 0), result("a", 1), result("a", 0)], order: ["a", "b", "c"])
+        let sections = ExposeLayout.sections([result("b", 0), result("a", 1), result("a", 0)], order: ["a", "b", "c"])
         XCTAssertEqual(sections.map { $0.map(\.candidate.workspaceID) }, [["a", "a"], ["b"]])
-        XCTAssertEqual(sections[0].map(\.candidate.index), [1, 0])
+        XCTAssertEqual(sections[0].map(\.candidate.index), [0, 1])
     }
 }
