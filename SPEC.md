@@ -328,7 +328,7 @@ resizable by dragging its edge between 190 and 440 points wide.
 #### `SIDEBAR-02`
 While the sidebar is hidden, the system shall show a rail on the window's left
 edge with one tick per tab, each gray unless beacon reports its session working
-or blocked.
+or blocked, and the selected tab's longer and brighter than the rest.
 
 #### `SIDEBAR-03`
 While the sidebar is hidden, when the pointer rests on the rail, the system shall
@@ -362,8 +362,9 @@ Settings… and the calendar the corner button of CALENDAR-11.
 
 #### `SIDEBAR-08`
 The system shall draw the window as one flat surface with the terminal as a card
-on it, mark the selected tab with a faint wash, and use no color in the chrome
-other than beacon's, and Bridge Dev's marks (BUILD-05).
+on it, mark the selected tab with a wash brighter than a hovered tab's, a white
+bar down its left edge, and a heavier title, and use no color in the chrome other
+than beacon's, and Bridge Dev's marks (BUILD-05).
 
 #### `SIDEBAR-09`
 While the sidebar is hidden, when the pointer rests in the window's top-left

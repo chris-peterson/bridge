@@ -22,7 +22,8 @@ enum Theme {
     /// The window around the terminal, sidebar included: one flat surface. The chrome's only
     /// color is beacon's, so a session that wants you is the loudest thing on screen.
     static let chrome = NSColor(hex: 0x1e1f29)
-    /// The selected tab's row, and a hovered one's.
+    /// The selected tab's row, a highlighted search result's, and a hovered tab's.
+    static let selectedWash = NSColor.white.withAlphaComponent(0.14)
     static let wash = NSColor.white.withAlphaComponent(0.065)
     static let hoverWash = NSColor.white.withAlphaComponent(0.035)
     static let hairline = NSColor.white.withAlphaComponent(0.07)

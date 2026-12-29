@@ -495,6 +495,22 @@ guessed; an × says the panel goes away, as it does on a tab and on settings.
 
 **Reopen when** the header needs that corner for something else.
 
+### The selected tab stands out by brightness, not color
+
+**Decided:** the selected tab's row has a brighter wash, a white bar down its
+left edge, and a semibold title. With the sidebar hidden, its tick on the rail is
+twice as long as the others, and nearly white unless its session is working or
+blocked, when it keeps that color.
+
+A wash of 6.5% white with a medium title was too close to the rows around it, and
+to a hovered one, to find at a glance. An accent color would have been the usual
+fix, but color belongs to a session's state, and a colored row would compete with
+the red or orange dot of a session that wants you. The bar repeats the rail's
+tick, so the same mark says "here" with the sidebar in view or away.
+
+**Reopen when** the bar is mistaken for a session's state, or draws the eye ahead
+of a blocked tab.
+
 ### The sidebar has no footer; the calendar waits in the terminal's corner
 
 **Decided:** the sidebar's footer, with its calendar and settings buttons, is

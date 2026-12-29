@@ -12,8 +12,9 @@ struct CardModel: Equatable {
     var extraSessions = 0
 }
 
-/// One tab in the sidebar: a row, not a card. Only beacon's dot has color; the selected row
-/// is a faint wash, and the shortcut shows only while ⌘ is held.
+/// One tab in the sidebar: a row, not a card. Only beacon's dot has color, so the selected row
+/// stands out by brightness: a wash, a bar down its left edge, and a heavier title. The shortcut
+/// shows only while ⌘ is held.
 @MainActor
 final class TabCardView: NSView {
     /// The tab title's size in points: the interface's text size (SETTINGS-09), which follows the
@@ -32,6 +33,8 @@ final class TabCardView: NSView {
     var onContextMenu: ((Bool) -> Void)?
 
     private let dot = CALayer()
+    /// The selected row's, as wide as the hidden sidebar's ticks (`RailView`), which it matches.
+    private let bar = CALayer()
     private let titleField = NSTextField(labelWithString: "")
     private let subtitleField = NSTextField(labelWithString: "")
     private let hintField = NSTextField(labelWithString: "")
@@ -53,6 +56,9 @@ final class TabCardView: NSView {
         dot.cornerRadius = 3.5
         dot.shadowOffset = .zero
         layer?.addSublayer(dot)
+        bar.backgroundColor = Theme.foreground.cgColor
+        bar.cornerRadius = RailView.tickWidth / 2
+        layer?.addSublayer(bar)
 
         for field in [titleField, subtitleField, hintField] {
             field.lineBreakMode = .byTruncatingTail
@@ -84,6 +90,10 @@ final class TabCardView: NSView {
         let trailing: CGFloat = 34
         let titleHeight = (18 * k).rounded()
         dot.position = CGPoint(x: 13.5, y: line1Y + titleHeight / 2)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        bar.frame = CGRect(x: 3, y: (9 * k).rounded(), width: RailView.tickWidth, height: bounds.height - (9 * k).rounded() * 2)
+        CATransaction.commit()
         titleField.frame = NSRect(x: textX, y: line1Y, width: width - textX - trailing, height: titleHeight)
         subtitleField.frame = NSRect(x: textX, y: (25 * k).rounded(), width: width - textX - 12, height: (16 * k).rounded())
         subtitleField.isHidden = !hasSubtitle
@@ -101,8 +111,9 @@ final class TabCardView: NSView {
         hintField.font = .monospacedDigitSystemFont(ofSize: 11 * k, weight: .regular)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = (m.selected ? Theme.wash : hovering || menuOpen ? Theme.hoverWash : .clear).cgColor
+        layer?.backgroundColor = (m.selected ? Theme.selectedWash : hovering || menuOpen ? Theme.hoverWash : .clear).cgColor
 
+        bar.isHidden = !m.selected
         dot.isHidden = m.color == nil
         if let color = m.color {
             dot.backgroundColor = color.hue.withAlphaComponent(color == .idle ? 0.55 : 1).cgColor
@@ -119,7 +130,7 @@ final class TabCardView: NSView {
             title.append(NSAttributedString(string: m.lead + " ", attributes: [.font: NSFont.systemFont(ofSize: 11.5 * k)]))
         }
         title.append(NSAttributedString(string: m.title, attributes: [
-            .font: NSFont.systemFont(ofSize: Self.textSize, weight: m.selected ? .medium : .regular),
+            .font: NSFont.systemFont(ofSize: Self.textSize, weight: m.selected ? .semibold : .regular),
             .foregroundColor: m.selected ? Theme.foreground : Theme.secondaryText,
         ]))
         if m.extraSessions > 0 {
@@ -290,6 +301,7 @@ final class RailView: NSView {
     }
 
     static let top: CGFloat = 52
+    static let tickWidth: CGFloat = 3
 
     var ticks: [Tick] = [] { didSet { if ticks != oldValue { needsDisplay = true } } }
     var onHover: ((Bool) -> Void)?
@@ -299,16 +311,16 @@ final class RailView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         var y = Self.top
-        let width: CGFloat = 3
+        let width = Self.tickWidth
         let x = (bounds.width - width) / 2
         for tick in ticks {
-            let height: CGFloat = tick.selected ? 18 : 12
+            let height: CGFloat = tick.selected ? 24 : 12
             let color: NSColor
             switch tick.color {
             case let beacon? where beacon != .idle:
                 color = beacon.hue.withAlphaComponent(tick.selected ? 1 : 0.8)
             default:
-                color = NSColor.white.withAlphaComponent(tick.selected ? 0.5 : 0.14)
+                color = NSColor.white.withAlphaComponent(tick.selected ? 0.9 : 0.14)
             }
             color.setFill()
             NSBezierPath(roundedRect: NSRect(x: x, y: y, width: width, height: height), xRadius: 1.5, yRadius: 1.5).fill()

@@ -233,7 +233,8 @@
 .cmd .key { opacity: 1; }
 .tabs { position: absolute; left: 8px; right: 8px; top: 36px; }
 .tab { position: relative; height: 64px; margin-bottom: 2px; padding: 8px 12px 0 26px; border-radius: 7px; color: #a9adc1; }
-.tab.sel { background: rgba(255,255,255,.065); color: #f8f8f2; font-weight: 500; }
+.tab.sel { background: rgba(255,255,255,.14); color: #f8f8f2; font-weight: 600; }
+.tab.sel::before { content: ''; position: absolute; left: 3px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: #f8f8f2; }
 .tab .t { display: flex; align-items: center; height: 25px; }
 .tab .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab .key { font-weight: 400; }
@@ -252,7 +253,7 @@
 .rail { position: absolute; left: 5px; top: 52px; display: grid; gap: 5px; opacity: 0; transition: opacity .2s; }
 .unpinned .rail { opacity: 1; }
 .rail i { width: 3px; height: 12px; border-radius: 2px; background: rgba(255,255,255,.14); }
-.rail i.sel { height: 18px; background: rgba(255,255,255,.5); }
+.rail i.sel { height: 24px; background: rgba(255,255,255,.9); }
 .rail i.working { background: rgba(255,184,108,.8); } .rail i.working.sel { background: #ffb86c; }
 .rail i.blocked { background: #ff5555; }
 
