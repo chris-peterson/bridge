@@ -877,6 +877,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.keyEquivalentModifierMask = [.command, .option]
             menu.addItem(item)
         }
+        let resize = NSMenuItem(title: "Resize Pane", action: nil, keyEquivalent: "")
+        let dividers = NSMenu(title: resize.title)
+        for (title, direction, key) in [
+            ("Move Divider Up", Zellij.Direction.up, NSUpArrowFunctionKey), ("Move Divider Down", .down, NSDownArrowFunctionKey),
+            ("Move Divider Left", .left, NSLeftArrowFunctionKey), ("Move Divider Right", .right, NSRightArrowFunctionKey),
+        ] {
+            let item = ActionMenuItem(title: title, keyEquivalent: String(Character(UnicodeScalar(key)!))) { controller.resizePane(direction) }
+            item.keyEquivalentModifierMask = [.command, .control]
+            dividers.addItem(item)
+        }
+        resize.submenu = dividers
+        menu.addItem(resize)
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(title: "Previous Tab", keyEquivalent: String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))) {
             controller.perform(.previous)

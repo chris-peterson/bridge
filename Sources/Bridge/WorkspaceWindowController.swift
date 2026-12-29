@@ -101,6 +101,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// The workspace's name over the card while the sidebar is hidden (WORKSPACE-05).
     private let nameOverlay = WorkspaceNameOverlay(frame: .zero)
     private var jumpShown = 0
+    private var isResizingPane = false
     /// The jump overlay's own width, before it's fitted to the terminal.
     private var jumpWidth: CGFloat = 0
     private var search: TabSearchView?
@@ -1226,6 +1227,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             stepPaneOrTab(next: false)
         case .focusPane(let direction):
             moveFocus(direction)
+        case .resizePane(let direction):
+            resizePane(direction)
         case .clearScrollback:
             clearScrollback()
         case .find:
@@ -1524,6 +1527,23 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         closeFind()
         let session = tab.sessionName
         paneQueue.async { zellij.moveFocus(session: session, direction: direction) }
+    }
+
+    /// ⌃⌘ arrows: moves the focused pane's divider that way (SHORTCUT-17). A held key repeats
+    /// faster than zellij may answer, so a press that finds one under way is dropped, and the
+    /// divider stops when the key comes up.
+    func resizePane(_ direction: Zellij.Direction) {
+        guard let zellij, let tab = store.selected, tab.state == .running, !isResizingPane else { return }
+        closeFind()
+        isResizingPane = true
+        let session = tab.sessionName
+        paneQueue.async { [weak self] in
+            zellij.resizePane(session: session, direction: direction)
+            DispatchQueue.main.async {
+                self?.isResizingPane = false
+                tab.trackPanes()
+            }
+        }
     }
 
     /// ⌘K: clears the focused pane, its scrollback with it (SHORTCUT-13).

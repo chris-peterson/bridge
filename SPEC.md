@@ -223,6 +223,15 @@ click, the system shall show that pane's name in its middle for a moment, as
 SIDEBAR-04 shows a tab's: the folder a shell is in, or the title of the program
 running there, or the program's own name where it sets no title.
 
+#### `TAB-21`
+While the pointer is on a divider between a tab's panes, the system shall show a
+resize pointer and, once it has rested there a moment, a bar along the part of
+the divider that moves as one. When the user drags the divider, the system shall
+resize the panes on both sides as the pointer moves, leaving the focus where it
+is, as far as zellij allows; when the user double-clicks it, the system shall
+give the panes nearest it on either side the same room, to within a cell. The
+system shall offer no divider to drag while a floating pane shows.
+
 ### `STATE`
 Sessions' and workspaces' lifecycle, and what Bridge keeps on disk
 
@@ -480,6 +489,13 @@ what it does.
 The system shall keep the Mac's own keys: ⌘C, ⌘V, and ⌘A to copy, paste, and
 select all; ⌘H and ⌥⌘H to hide Bridge or the other apps; ⌘M to minimize; and ⌃⌘F
 for full screen.
+
+#### `SHORTCUT-17`
+When the user presses ⌃⌘ and an arrow in a split tab, the system shall move the
+focused pane's divider a step in that direction: the one on that side of the pane,
+or where it has no neighbor there, the one on its other side. While the keys are
+held, the system shall keep moving it, and stop when they come up. The Tab menu
+shall offer the four moves under Resize Pane.
 
 ### `SEARCH`
 Search

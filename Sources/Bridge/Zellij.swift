@@ -90,6 +90,16 @@ struct Zellij {
         run(Self.moveFocusArguments(session: session, direction: direction))
     }
 
+    static func resizePaneArguments(session: String, direction: Direction) -> [String] {
+        ["--session", session, "action", "resize", "increase", direction.rawValue]
+    }
+
+    /// ⌃⌘ arrows: moves the focused pane's divider a step in `direction`. zellij grows the pane
+    /// that way, or where it has no neighbor there, moves its far divider the same way instead.
+    func resizePane(session: String, direction: Direction) {
+        run(Self.resizePaneArguments(session: session, direction: direction))
+    }
+
     /// ⌘K: clears the focused pane's scrollback and screen, as zellij's `clear` action does,
     /// then sends Ctrl+L so the program in it draws itself again (a shell, its prompt).
     func clear(session: String) {
@@ -233,13 +243,14 @@ struct PaneInfo: Equatable {
 extension Zellij {
     func focusedPane(session: String) -> PaneInfo? { panes(session: session)?.focused }
 
-    /// The focused pane, and where each pane in view is.
-    func panes(session: String) -> (focused: PaneInfo?, layout: PaneLayout?)? {
-        let clients = run(["--session", session, "action", "list-clients"], timeout: 3)
+    /// The focused pane, and where each pane in view is. Naming the client's pane, where it's
+    /// known, saves asking for it.
+    func panes(session: String, client: String? = nil) -> (focused: PaneInfo?, layout: PaneLayout?)? {
+        let clients = client.map { "CLIENT_ID ZELLIJ_PANE_ID\n1 \($0)" } ?? run(["--session", session, "action", "list-clients"], timeout: 3).output
         let panes = run(["--session", session, "action", "list-panes", "--all", "--json"], timeout: 3)
         guard panes.status == 0 else { return nil }
-        return (Self.focusedPane(json: panes.output, preferring: Self.clientPaneID(clients.output)),
-                PaneLayout(json: panes.output, client: PaneLayout.clientPane(clients.output)))
+        return (Self.focusedPane(json: panes.output, preferring: Self.clientPaneID(clients)),
+                PaneLayout(json: panes.output, client: PaneLayout.clientPane(clients)))
     }
 
     /// The first client's pane from `list-clients`, e.g. `terminal_3` → 3.

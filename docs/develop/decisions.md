@@ -365,6 +365,28 @@ already there.
 **Reopen when** zellij dims panes itself, or the blur costs something noticeable
 under heavy output.
 
+### Dividers resize panes
+
+**Decided:** a divider between panes drags, evens out on a double-click, and moves
+with ⌃⌘ and an arrow, as in iTerm2 and Ghostty.
+
+zellij already resized panes by dragging, but only from the divider's own cell,
+and with its hints off nothing said so. Bridge puts a view over each divider with
+the pointer and the bar that say it moves, and sends zellij the drag it would have
+had from a terminal, so zellij still decides how far panes can go. The bar covers
+the part that moves together, which in a two-by-two split is half of a line that
+looks like one. It waits a moment, so crossing a divider shows nothing.
+
+zellij rounds panes to whole cells its own way, so at some sizes a divider rests a
+row short of the pointer, and an evened pair can differ by a row. Correcting it
+from Bridge would mean guessing at that rounding.
+
+An arrow moves the divider, rather than growing or shrinking the pane, so the same
+key does the same thing on screen from either side of it.
+
+**Reopen when** zellij reports a resize as it happens, which would spare Bridge
+from asking where the panes are during a drag.
+
 ### Tab search is a palette
 
 **Decided:** ⌘P opens tab search as a palette over the terminal, across every

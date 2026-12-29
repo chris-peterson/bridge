@@ -17,6 +17,8 @@ enum TabAction: Equatable {
     case nextPaneOrTab
     case previousPaneOrTab
     case focusPane(Zellij.Direction)
+    /// ⌃⌘ and an arrow move the focused pane's divider (SHORTCUT-17).
+    case resizePane(Zellij.Direction)
     case clearScrollback
     /// ⌘F finds in the focused pane; ⌘G and ⇧⌘G step through the matches (SHORTCUT-13).
     case find
@@ -97,6 +99,11 @@ enum Shortcuts {
         case (downArrow, [.command, .option]): return .focusPane(.down)
         case (leftArrow, [.command, .option]): return .focusPane(.left)
         case (rightArrow, [.command, .option]): return .focusPane(.right)
+        // As in iTerm2 and Ghostty.
+        case (upArrow, [.command, .control]): return .resizePane(.up)
+        case (downArrow, [.command, .control]): return .resizePane(.down)
+        case (leftArrow, [.command, .control]): return .resizePane(.left)
+        case (rightArrow, [.command, .control]): return .resizePane(.right)
         case (keyK, [.command]): return .clearScrollback
         case (keyF, [.command]): return .find
         case (keyG, [.command]): return .findNext

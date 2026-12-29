@@ -32,6 +32,9 @@ project and task; without, the focused pane's title and folder.
 - **Split** the focused pane with ⌘D (right) or ⇧⌘D (down). The new pane opens
   in the same folder. The panes you aren't in [fade back a little](settings.md?id=inactive-panes),
   and moving between panes from the keyboard shows the name of the one you land on in its middle.
+- **Resize** panes by dragging the divider between them, or with ⌃⌘ and an arrow,
+  which moves the focused pane's divider that way. Double-click a divider to give
+  both sides the same room.
 - **Open a file** a program printed by ⌘-clicking its path, such as the title of
   a diff in revdiff. It opens in VS Code, or the
   [editor you set](settings.md?id=editor), at the line for a path like `src/main.swift:12`. The path needs a slash in it: a bare `main.swift` isn't
@@ -93,6 +96,7 @@ one has the keyboard.
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
 | ⌘[ / ⌘] | Previous / next pane, or the previous / next tab when this one isn't split |
 | ⌥⌘ arrows | The pane in that direction |
+| ⌃⌘ arrows | Move the focused pane's divider in that direction |
 | ⌘K | Clear the focused pane and its scrollback |
 | ⌘F | Find text in the focused pane and its scrollback; `/` does too while you're scrolled back |
 | Return or ⌘G / ⇧Return or ⇧⌘G | While finding: the match above / below |

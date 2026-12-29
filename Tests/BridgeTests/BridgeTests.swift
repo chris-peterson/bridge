@@ -24,6 +24,8 @@ final class ShortcutTests: XCTestCase {
     func testOptionCommandArrowsMoveBetweenPanesByDirection() {
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.upArrow, modifiers: [.command, .option, .function]), .focusPane(.up))
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.leftArrow, modifiers: [.command, .option, .function]), .focusPane(.left))
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.leftArrow, modifiers: [.command, .control, .function]), .resizePane(.left))
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.downArrow, modifiers: [.command, .control, .function]), .resizePane(.down))
         XCTAssertEqual(Zellij.moveFocusArguments(session: "bridge-x", direction: .right), ["--session", "bridge-x", "action", "move-focus", "right"])
     }
 
@@ -320,6 +322,7 @@ final class ZellijTests: XCTestCase {
     func testFocusesTheNextOrPreviousPaneOfTheSession() {
         XCTAssertEqual(Zellij.focusPaneArguments(session: "bridge-x", next: true), ["--session", "bridge-x", "action", "focus-next-pane"])
         XCTAssertEqual(Zellij.focusPaneArguments(session: "bridge-x", next: false), ["--session", "bridge-x", "action", "focus-previous-pane"])
+        XCTAssertEqual(Zellij.resizePaneArguments(session: "bridge-x", direction: .left), ["--session", "bridge-x", "action", "resize", "increase", "left"])
     }
 
     func testOwnsOnlyItsChannelsTabSessions() {
@@ -456,6 +459,42 @@ final class PaneLayoutTests: XCTestCase {
         let rects = layout.panes.map { layout.rect(of: $0, cell: CGSize(width: 8, height: 16), origin: CGPoint(x: 8, y: 6), in: CGSize(width: 190, height: 175)) }
         XCTAssertEqual(rects[0], CGRect(x: 0, y: 0, width: 90, height: 175))
         XCTAssertEqual(rects[1], CGRect(x: 94, y: 0, width: 96, height: 175))
+    }
+
+    func testADividerIsThePartThatMovesTogether() throws {
+        // One pane beside two: the column between moves all three, the row only those two.
+        let three = try XCTUnwrap(layout([
+            pane(0, columns: 59, rows: 40, focused: true), pane(1, x: 60, columns: 60, rows: 19), pane(2, x: 60, y: 20, columns: 60, rows: 20),
+        ])).dividers
+        XCTAssertEqual(three, [
+            PaneDivider(axis: .column, before: ["terminal_0"], after: ["terminal_1", "terminal_2"], position: 59, span: 0..<40, anchor: 9, middle: 59),
+            PaneDivider(axis: .row, before: ["terminal_1"], after: ["terminal_2"], position: 19, span: 60..<120, anchor: 90, middle: 19),
+        ])
+        // Two beside two: each half of the column moves by itself, though they line up.
+        let four = try XCTUnwrap(layout([
+            pane(0, columns: 59, rows: 19, focused: true), pane(1, x: 60, columns: 60, rows: 19),
+            pane(2, y: 20, columns: 59, rows: 20), pane(3, x: 60, y: 20, columns: 60, rows: 20),
+        ])).dividers.filter { $0.axis == .column }
+        XCTAssertEqual(four.map(\.span), [0..<19, 20..<40])
+        // One pane between two takes both, whichever comes first.
+        let joined = try XCTUnwrap(layout([
+            pane(0, columns: 59, rows: 19, focused: true), pane(1, y: 20, columns: 59, rows: 20), pane(2, x: 60, columns: 60, rows: 40),
+        ])).dividers.filter { $0.axis == .column }
+        XCTAssertEqual(joined.map(\.before), [["terminal_0", "terminal_1"]])
+    }
+
+    func testNoDividerShowsUnderAFloatingPaneOrBesideOneAlone() {
+        XCTAssertEqual(layout([pane(0, focused: true)])?.dividers, [])
+        let floating = [pane(0, focused: true), pane(1, x: 11), pane(2, focused: true, floats: true)]
+        XCTAssertEqual(layout(floating, client: "terminal_2")?.dividers, [])
+        XCTAssertEqual(layout(floating, client: "terminal_0")?.dividers.count, 1)
+    }
+
+    func testMovingADividerIsADragOnItsCell() throws {
+        let divider = PaneDivider(axis: .column, before: ["terminal_0"], after: ["terminal_1"], position: 59, span: 0..<40, anchor: 20, middle: 59)
+        XCTAssertEqual(divider.press + divider.drag(to: 44) + divider.release(at: 44), "\u{1b}[<0;60;21M\u{1b}[<32;45;21M\u{1b}[<0;45;21m")
+        let row = PaneDivider(axis: .row, before: ["terminal_0"], after: ["terminal_1"], position: 19, span: 0..<120, anchor: 60, middle: 19)
+        XCTAssertEqual(row.drag(to: 25), "\u{1b}[<32;61;26M")
     }
 
     func testAPaneIsNamedByWhatRunsInIt() {

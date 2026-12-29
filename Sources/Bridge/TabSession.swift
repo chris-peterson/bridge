@@ -16,7 +16,14 @@ final class BridgeTerminalView: LocalProcessTerminalView {
     /// Pastes dropped files' paths into the pane at a cell of the terminal.
     var dropFiles: (_ paths: [String], _ column: Int, _ row: Int) -> Void = { _, _, _ in }
 
-    /// A click or a drag ended, which may have moved a divider between panes.
+    /// The dividers between its panes, each under a view that moves it (TAB-21).
+    var dividers: [PaneDivider] = [] { didSet { placeDividers() } }
+    private(set) var dividerViews: [PaneDividerView] = []
+    /// A divider is being moved, and one was let go.
+    var onDividerMove: () -> Void = {}
+    var onDividerEnd: () -> Void = {}
+
+    /// A click or a drag ended, which may have moved a divider where two cross.
     var onRelease: () -> Void = {}
     /// When the pointer last pressed, in seconds since startup.
     private(set) var lastPress: TimeInterval = 0
@@ -128,6 +135,27 @@ final class BridgeTerminalView: LocalProcessTerminalView {
         return CGSize(width: far / (CGFloat(columns) + 0.5), height: getOptimalFrameSize().height / CGFloat(grid.rows))
     }
 
+    /// Keeps the view of a divider that only moved, since it may be the one being dragged.
+    private func placeDividers() {
+        guard let cell = dividers.isEmpty ? .zero : cellSize else { return }
+        var spare = dividerViews
+        dividerViews = dividers.map { divider in
+            let view: PaneDividerView
+            if let index = spare.firstIndex(where: { $0.divider.isSame(as: divider) }) {
+                view = spare.remove(at: index)
+            } else {
+                view = PaneDividerView(divider)
+                view.send = { [weak self] in self?.send(txt: $0) }
+                view.onMove = { [weak self] in self?.onDividerMove() }
+                view.onEnd = { [weak self] in self?.onDividerEnd() }
+                addSubview(view)
+            }
+            view.place(divider, cell: cell, height: bounds.height)
+            return view
+        }
+        spare.forEach { $0.removeFromSuperview() }
+    }
+
     // MARK: Dropped files (TAB-15)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -175,11 +203,15 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     private(set) var paneTitle = "" { didSet { if paneTitle != oldValue { changed() } } }
     var pane: PaneInfo? { didSet { if pane != oldValue { changed() } } }
     /// Where its panes are, as last heard; nil until zellij says.
-    private(set) var layout: PaneLayout?
+    private(set) var layout: PaneLayout? { didSet { terminal.dividers = layout?.dividers ?? [] } }
     /// Counts what was asked or heard of the panes, so an answer overtaken by a switch is dropped.
     private(set) var layoutTurn = 0
     /// Panes that opened and haven't had the focus yet.
     private var openedPanes: Set<String> = []
+    /// Whether zellij is being asked where the panes are as they're resized, and is to be asked
+    /// again once it answers.
+    private var isTracking = false
+    private var tracksAgain = false
     private var zellij: Zellij?
     private(set) var state: State = .pending {
         didSet {
@@ -217,6 +249,8 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         terminal.onRelease = { [weak self] in
             if let self, let layout = self.layout, layout.panes.count > 1 { self.refreshLayout() }
         }
+        terminal.onDividerMove = { [weak self] in self?.trackPanes() }
+        terminal.onDividerEnd = { [weak self] in self?.refreshLayout() }
         terminal.takesDrop = { [weak self] in self?.state == .running && self?.zellij != nil }
         terminal.dropFiles = { [weak self] paths, column, row in
             guard let self, let zellij = self.zellij else { return }
@@ -330,6 +364,26 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let panes = zellij.panes(session: session) else { return }
                 DispatchQueue.main.async { self?.show(panes, asOf: turn) }
+            }
+        }
+    }
+
+    /// Keeps up with panes being resized: asks where they are as often as zellij answers. Only
+    /// the focused pane's place changes, so zellij isn't asked for the focus.
+    func trackPanes() {
+        guard !isTracking else { return tracksAgain = true }
+        guard state == .running, let zellij, let focused = layout?.focused else { return }
+        isTracking = true
+        tracksAgain = false
+        layoutTurn += 1
+        let turn = layoutTurn, session = sessionName
+        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+            let panes = zellij.panes(session: session, client: focused)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isTracking = false
+                if let panes { self.show(panes, asOf: turn) }
+                if self.tracksAgain { self.trackPanes() }
             }
         }
     }

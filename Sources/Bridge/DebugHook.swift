@@ -4,7 +4,7 @@ import AppKit
 /// rights or Accessibility. Only Bridge Dev listens. Post the distributed notification
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
 /// front: snapshot, newTab, select:<n>, number:<digit> (⌘ and the digit), cmdKey:<digit> and cmdUp (⌘ and the digit as key events, and letting go of ⌘), next, previous, togglePin, reveal, hide,
-/// command, idle, splitRight, splitDown, nextPane and previousPane (the Tab menu's; press:cmd+] is the key), ctrl:<letter>, escape, newWorkspace, focus:<n>,
+/// command, idle, splitRight, splitDown, nextPane and previousPane (the Tab menu's; press:cmd+] is the key), drag:<column>,<row>,<column>,<row> and doubleClick:<column>,<row> (on what lies at a cell of the terminal), ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// settings, session, search (⌘P), search:<query>, expose (⌘`), expose:<query>, exposeKey:<up|down|left|right|return>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
 /// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeTab (⌘W), reopenTab (⇧⌘T), tabMenu (the Tab menu's items, logged), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
@@ -170,6 +170,8 @@ final class DebugHook: NSObject {
             }
         case "cmdClick":
             commandPointer(argument, [.leftMouseDown, .leftMouseUp], in: controller)
+        case "drag", "doubleClick":
+            pointer(argument, doubleClicks: name == "doubleClick", in: controller)
         case "drop":
             let parts = argument.split(separator: ",", maxSplits: 2)
             if parts.count == 3, let terminal, let point = point(parts[0], parts[1], in: terminal) {
@@ -243,6 +245,42 @@ final class DebugHook: NSObject {
         }
     }
 
+    /// Drags from one cell of the terminal to another, `<column>,<row>,<column>,<row>`, writing
+    /// `snapshot.png` before letting go, or double-clicks a cell. Whatever view lies there gets
+    /// the events directly, since a window that isn't in front keeps the first click.
+    private func pointer(_ argument: String, doubleClicks: Bool, in controller: WorkspaceWindowController) {
+        let cells = argument.split(separator: ",")
+        guard cells.count == (doubleClicks ? 2 : 4), let window = controller.window, let terminal = controller.store.selected?.terminal,
+              let start = point(cells[0], cells[1], in: terminal), let end = point(cells[cells.count - 2], cells[cells.count - 1], in: terminal) else { return }
+        let target = window.contentView?.superview?.hitTest(terminal.convert(start, to: nil))
+        func send(_ type: NSEvent.EventType, _ progress: CGFloat, clicks: Int = 1) {
+            let point = NSPoint(x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress)
+            guard let event = NSEvent.mouseEvent(with: type, location: terminal.convert(point, to: nil), modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) else { return }
+            switch type {
+            case .leftMouseDown: target?.mouseDown(with: event)
+            case .leftMouseUp: target?.mouseUp(with: event)
+            default: target?.mouseDragged(with: event)
+            }
+        }
+        Log.info("\(doubleClicks ? "double-click" : "drag") on \(target.map { String(describing: type(of: $0)) } ?? "nothing")")
+        send(.leftMouseDown, 0)
+        if doubleClicks {
+            send(.leftMouseUp, 0)
+            send(.leftMouseDown, 0, clicks: 2)
+            return send(.leftMouseUp, 0, clicks: 2)
+        }
+        let steps = 20
+        for step in 1...steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.016 * Double(step)) { send(.leftMouseDragged, CGFloat(step) / CGFloat(steps)) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+            self?.snapshot(window)
+            send(.leftMouseUp, 1)
+        }
+    }
+
     /// The middle of a cell of the terminal, from 0,0.
     private func point(_ column: Substring, _ row: Substring, in terminal: BridgeTerminalView) -> NSPoint? {
         guard let column = Double(column), let row = Double(row) else { return nil }
@@ -273,7 +311,9 @@ final class DebugHook: NSObject {
         guard let key = names.last else { return }
         let modifiers: [String: NSEvent.ModifierFlags] = ["cmd": .command, "shift": .shift, "opt": .option, "ctrl": .control]
         let flags = names.dropLast().reduce(into: NSEvent.ModifierFlags()) { $0.formUnion(modifiers[$1] ?? []) }
-        let named: [String: (UInt16, String)] = ["return": (36, "\r"), "escape": (53, "\u{1b}"), "delete": (51, "\u{7f}")]
+        let named: [String: (UInt16, String)] = ["return": (36, "\r"), "escape": (53, "\u{1b}"), "delete": (51, "\u{7f}"),
+                                               "up": (Shortcuts.upArrow, "\u{f700}"), "down": (Shortcuts.downArrow, "\u{f701}"),
+                                               "left": (Shortcuts.leftArrow, "\u{f702}"), "right": (Shortcuts.rightArrow, "\u{f703}")]
         let codes: [String: UInt16] = [
             "f": Shortcuts.keyF, "g": Shortcuts.keyG, "k": Shortcuts.keyK, "p": Shortcuts.keyP, "/": Shortcuts.slash,
             "[": Shortcuts.leftBracket, "]": Shortcuts.rightBracket,
