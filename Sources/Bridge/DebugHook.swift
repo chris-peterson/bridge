@@ -4,7 +4,7 @@ import AppKit
 /// rights or Accessibility. Only Bridge Dev listens. Post the distributed notification
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
 /// front: snapshot, newTab, select:<n>, number:<digit> (⌘ and the digit), cmdKey:<digit> and cmdUp (⌘ and the digit as key events, and letting go of ⌘), next, previous, togglePin, reveal, hide,
-/// command, idle, splitRight, splitDown, nextPane, previousPane, ctrl:<letter>, escape, newWorkspace, focus:<n>,
+/// command, idle, splitRight, splitDown, nextPane and previousPane (the Tab menu's; press:cmd+] is the key), ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// settings, session, search (⌘P), search:<query>, expose (⌘`), expose:<query>, exposeKey:<up|down|left|right|return>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
 /// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeTab (⌘W), reopenTab (⇧⌘T), tabMenu (the Tab menu's items, logged), closeWorkspace, discardWorkspace, reopen, hibernate, discard,

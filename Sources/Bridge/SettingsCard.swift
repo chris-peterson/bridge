@@ -8,7 +8,7 @@ import AppKit
 final class SettingsCard: NSView {
     static let width: CGFloat = 560
     /// Tall enough for every setting and the note beneath them without scrolling.
-    static let maxHeight: CGFloat = 780
+    static let maxHeight: CGFloat = 960
 
     let page = SidePanel(frame: .zero)
     private let clip = NSView()

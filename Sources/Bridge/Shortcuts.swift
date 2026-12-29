@@ -13,8 +13,9 @@ enum TabAction: Equatable {
     case toggleSidebar
     case splitRight
     case splitDown
-    case nextPane
-    case previousPane
+    /// ⌘] and ⌘[ move between a split tab's panes, and between tabs otherwise (SHORTCUT-12).
+    case nextPaneOrTab
+    case previousPaneOrTab
     case focusPane(Zellij.Direction)
     case clearScrollback
     /// ⌘F finds in the focused pane; ⌘G and ⇧⌘G step through the matches (SHORTCUT-13).
@@ -90,8 +91,8 @@ enum Shortcuts {
         case (slash, [.command]): return .toggleSidebar
         case (keyD, [.command]): return .splitRight
         case (keyD, [.command, .shift]): return .splitDown
-        case (rightBracket, [.command]): return .nextPane
-        case (leftBracket, [.command]): return .previousPane
+        case (rightBracket, [.command]): return .nextPaneOrTab
+        case (leftBracket, [.command]): return .previousPaneOrTab
         case (upArrow, [.command, .option]): return .focusPane(.up)
         case (downArrow, [.command, .option]): return .focusPane(.down)
         case (leftArrow, [.command, .option]): return .focusPane(.left)

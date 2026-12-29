@@ -14,7 +14,8 @@ set it.
 </bridge-demo>
 
 Change a setting right on the page: pick a font, step the font size, slide the
-interface scale, flip the calendar on, or name your editor. Each change is written into `config.kdl` and applied at once.
+interface scale, set how far inactive panes fade, flip the calendar on, or name
+your editor. Each change is written into `config.kdl` and applied at once.
 
 ## The config file
 
@@ -28,6 +29,7 @@ its default the first time:
 calendar false
 editor "code --goto"
 font "JetBrainsMono-Regular" ligatures=true size=15
+inactive-panes blur=0.5 dim=0.3 outline=true
 interface scale=1.2
 ```
 
@@ -77,6 +79,18 @@ panel, sized as a share of the terminal's font: `0.9` makes it 90% of the font
 size, `1.5` half again as big, from 0.5 to 2. Without it, 1.2, a little larger
 than the terminal. The settings page's slider stops at every 10%. There's one
 font size, so ⌘= and ⌘- move the interface with the terminal.
+
+## Inactive panes
+
+```text
+inactive-panes blur=<points> dim=<ratio> outline=<true or false>
+```
+
+How a split tab sets back the panes you aren't typing in. `dim` fades them toward
+the background, from 0 (not at all) to 0.8; `blur` softens them, from 0 to 4
+points; `outline` draws a thin line around each. Without the line, `blur=0.5
+dim=0.3 outline=true`: set back, but still easy to read. `blur=0 dim=0
+outline=false` leaves every pane alike.
 
 ## Calendar
 

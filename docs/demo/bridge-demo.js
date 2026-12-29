@@ -162,8 +162,8 @@
     },
     settings: {
       still: 1,
-      height: 840,
-      names: ['Terminal font', 'Font size', 'Ligatures', 'Interface scale', 'Calendar page (⌘J)', 'Editor (⌘-click)'],
+      height: 1075,
+      names: ['Terminal font', 'Font size', 'Ligatures', 'Interface scale', 'Inactive pane dimming', 'Inactive pane blur', 'Inactive pane outline', 'Calendar page (⌘J)', 'Editor (⌘-click)'],
       start: () => ({ ...agents(), size: 15 }),
       beats: [
         { say: 'The text is a little small.' },
@@ -194,7 +194,6 @@
   const PIN = 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z';
   const svg = (size, body, extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${body}</svg>`;
   const ICONS = {
-    pin: svg(16, `<path d="M12 17v5" stroke-width="2.2"/><path d="${PIN}" fill="currentColor"/>`),
     pinOutline: svg(14, `<path d="M12 17v5"/><path d="${PIN}"/>`),
     plus: svg(17, '<path d="M12 4v16M4 12h16"/>'),
     calendar: svg(16, '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17"/>'),
@@ -262,15 +261,19 @@
 .panes { position: absolute; inset: 0; display: flex; font: var(--size, 15px)/1.42 'JetBrains Mono', Menlo, monospace; color: #f8f8f2; }
 .pane { flex: 1; min-width: 0; padding: 10px 10px; overflow: hidden; }
 .pane + .pane { border-left: 1px solid #50fa7b; }
+/* The panes without the focus, set back as inactive-panes does by default. */
+.pane.away { position: relative; }
+.pane.away::after { content: ""; position: absolute; inset: 0 3px 0 0; border-radius: 6px; background: rgba(40,42,54,.3); backdrop-filter: blur(.5px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.pane + .pane.away::after { inset: 0 0 0 3px; }
 .line { min-height: 1.42em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .line b { font-weight: 500; }
 .playing .line.fresh { animation: print .01s linear both; animation-delay: var(--wait); }
 @keyframes print { from { opacity: 0; } }
 .cursor::after { content: ""; display: inline-block; width: .6em; height: 1.2em; margin-left: 1px; vertical-align: -.22em; background: #f8f8f2; }
 
-.toast { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 16px 0 8px; border-radius: 17px; background: #44475a; border: 1px solid rgba(255,255,255,.07); font-size: 14px; font-weight: 500; white-space: nowrap; opacity: 0; transition: opacity .18s; }
+.toast { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 16px; height: 64px; padding: 0 31px 0 28px; border-radius: 32px; background: #44475a; border: 1px solid rgba(255,255,255,.07); font-size: 24px; font-weight: 500; white-space: nowrap; opacity: 0; transition: opacity .18s; }
 .toast.on { opacity: 1; }
-.toast kbd { font: 600 13px -apple-system, system-ui, sans-serif; padding: 2px 7px; border-radius: 5px; border: 1px solid rgba(169,173,193,.35); background: rgba(255,255,255,.06); }
+.toast kbd { font: 600 23px -apple-system, system-ui, sans-serif; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(169,173,193,.35); background: rgba(255,255,255,.06); }
 .corner { position: absolute; top: 10px; display: flex; align-items: center; gap: 7px; opacity: 0; transition: opacity .12s; color: #a9adc1; }
 .corner.right { right: 10px; } .corner.left-top { left: 10px; }
 .cmd .corner.right, .cmd.unpinned .corner.left-top { opacity: 1; }
@@ -384,7 +387,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
             <div class="window">
               <div class="lights"><i></i><i></i><i></i></div>
               <div class="rail"></div>
-              <div class="side"><div class="pin"><span class="key">⌘/</span>${ICONS.pin}</div><div class="tabs"></div></div>
+              <div class="side"><div class="pin"><span class="key">⌘/</span>${ICONS.close}</div><div class="tabs"></div></div>
               <div class="card">
                 <div class="panes"></div>
                 <div class="corner left-top"><span>${ICONS.pinOutline}⌘/</span></div>
@@ -624,6 +627,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
       while (box.children.length < tab.panes.length) box.append(Object.assign(document.createElement('div'), { className: 'pane' }));
       tab.panes.forEach((lines, p) => {
         const pane = box.children[p];
+        pane.classList.toggle('away', p !== (tab.focus || 0));
         while (pane.children.length > lines.length) pane.lastChild.remove();
         let wait = 0;
         lines.forEach((line, i) => {
@@ -665,6 +669,9 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
         [`<div class="ctl"><i>−</i> ${s.size} pt <i class="plus">+</i></div>`, font],
         ['<div class="toggle lit"></div>', font],
         ['<span style="color:#f8f8f2">120%</span>', 'Default', '<div class="slide"><i></i></div>'],
+        ['<div class="ctl"><i>−</i> 30% <i class="plus">+</i></div>', 'Default'],
+        ['<div class="ctl"><i>−</i> 0.5 pt <i class="plus">+</i></div>', 'Default'],
+        ['<div class="toggle lit"></div>', 'Default'],
         ['<div class="toggle"></div>', 'Default'],
         ['<div class="ctl" style="font:15px ui-monospace,Menlo,monospace">code --goto</div>', 'Default'],
       ];

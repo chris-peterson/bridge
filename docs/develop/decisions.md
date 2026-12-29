@@ -20,9 +20,9 @@ produce are in [the spec](/SPEC.md).
   while it's short.
 - **Minimize reliance on the mouse.** A hint names its shortcut, so the next time
   takes a key rather than the pointer. Holding ⌘ shows each control's key beside
-  it, in every state the control has: the sidebar's pin shows `⌘/` while the
-  sidebar is pinned and its own pill while it's hidden, the calendar's button
-  comes into its corner with `⌘J`, and an open page's pin shows its key. Holding ⌘
+  it, in every state the control has: the sidebar's × shows `⌘/` while the
+  sidebar is pinned and a pill with a pin does while it's hidden, the calendar's button
+  comes into its corner with `⌘J`, and an open page's × shows its key. Holding ⌘
   is how the keyboard is learned, so a control that hides when unpinned still
   answers it.
 - **Intuitive behaviors.** A key does what the Mac and the browser already taught
@@ -97,7 +97,7 @@ fix (zellij-org/zellij#6077), not yet in a release.
 Pane frames are off as well. A frame's title is whatever the pane's program
 sets, which for a shell is `user@host:~`, repeated over every pane of a split;
 without frames, a one-column divider separates the panes and its color marks
-the focused one. ⌘] and ⌘[ move between panes, as in iTerm2.
+the focused one, along with [how Bridge sets back the others](#inactive-panes-are-set-back-by-bridge).
 
 zellij's hints are off too: the mode's keys it showed in a corner while a mode
 was on, and the help text that followed the pointer over panes. Both drew the
@@ -333,11 +333,37 @@ number, and with two tabs labeled them ⌘1 and ⌘9. Selecting the first digit'
 tab at once and moving on when a second came was weighed and passed over: the
 tab flashes by on the way. The other
 keys are what browsers, Terminal, iTerm2, Finder, and VS Code already taught.
+⌘[ ⌘] move between panes, as in iTerm2 and Ghostty, but in a tab that isn't split,
+where those do nothing, they move between tabs. Once they reach a split tab they
+stay in it, going around its panes; ⇧⌘[ ⇧⌘] always change tabs.
 Moving tabs from the keyboard was left out: dragging covers it and it hasn't
 been wanted.
 
 **Reopen when** someone keeps more than eight tabs and reaches for the ones past
 eight often.
+
+### Inactive panes are set back by Bridge
+
+**Decided:** in a split tab, Bridge fades, slightly blurs, and outlines every pane
+but the focused one, each of the three a setting. Moving to another pane from the
+keyboard names it in its middle, and switching tabs names the tab in the middle
+of the terminal, both large.
+
+zellij has no dimming of its own, only the divider's color, and draws all its
+panes into one terminal. So Bridge lays a view over the terminal, cut to the
+panes `list-panes` places, and `zellij events` says when the focus moves or a
+pane comes or goes. It says nothing of a resize, so Bridge asks again when the
+terminal's size changes, when the mouse is let go, and with the pane probe every
+three seconds, which is as late as a resize from zellij's own keys can show.
+
+The defaults stay readable, since a split is often there to watch the other
+pane. The label was small and near the top at first, for tabs alone, where it was
+easy to miss. It sits where you're looking now, so it's opaque, gone in about a
+second, and lets clicks through. A click on a pane shows none: the pointer is
+already there.
+
+**Reopen when** zellij dims panes itself, or the blur costs something noticeable
+under heavy output.
 
 ### Tab search is a palette
 
@@ -434,12 +460,16 @@ tab.
 
 ### The sidebar pins from its top right
 
-**Decided:** a pin at the sidebar's top right, level with the traffic lights,
-pins and unpins it, in place of a sidebar button in the footer.
+**Decided:** a button at the sidebar's top right, level with the traffic lights,
+pins and hides it, in place of a sidebar button in the footer. It shows what a
+click does: a pin while the sidebar floats, an × once it's pinned. The side
+panel, which is only ever open or closed, has the × alone.
 
 The footer's sidebar button sat with the page buttons, though it changed the
 window rather than the side panel. A pin reads as what it does, keep this open,
-and the top right of the tabs is free in both states.
+and the top right of the tabs is free in both states. A filled pin stood for
+pinned at first, on both panels, but it named the state and left the click to be
+guessed; an × says the panel goes away, as it does on a tab and on settings.
 
 **Reopen when** the header needs that corner for something else.
 
@@ -454,7 +484,7 @@ Settings is opened rarely and already has two ways in, so a button for it cost
 the tabs a row every day. The calendar earns a button, but one that shows all
 the time is chrome over the work; hidden in the corner beside where its panel
 opens, it is a hover away, and still shows itself when a meeting needs you
-(CALENDAR-09). Once the calendar is open, the panel's own pin puts it away, so
+(CALENDAR-09). Once the calendar is open, the panel's own × puts it away, so
 the button would only be a second way to the same place.
 
 **Reopen when** a second page wants a corner button, or the hover is missed

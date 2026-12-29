@@ -160,7 +160,7 @@ final class SidePanel: NSView, WKNavigationDelegate {
         if page != .session && page != .calendar { focusFilter() }
     }
 
-    /// While ⌘ is held, the page shows the key that toggles it beside its pin (SESSION-10).
+    /// While ⌘ is held, the page shows the key that toggles it beside its × (SESSION-10).
     func setCommandHeld(_ held: Bool) {
         call("bridge.commandHeld", held)
     }

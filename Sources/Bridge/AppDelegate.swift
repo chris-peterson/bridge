@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastWindow = saved?.lastWindow
         style = settings.style
         applyTextSizes()
+        applyInactivePanes()
         Editor.command = settings.config.editorCommand
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settings.watch()
@@ -282,6 +283,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         TabCardView.textSize = size
         SidePanel.zoom = size / Interface.panelTextSize
     }
+
+    /// Before the windows restyle, so they draw their panes with it.
+    private func applyInactivePanes() { PaneShadeView.look = InactivePanes(settings.config) }
 
     // MARK: Workspaces
 
@@ -915,6 +919,7 @@ extension AppDelegate: SidePanelHost {
         style = settings.style.resized(by: fontStep)
         Editor.command = settings.config.editorCommand
         applyTextSizes()
+        applyInactivePanes()
         for controller in windows {
             controller.applyStyle(style)
             controller.setCalendarEnabled(settings.config.calendarOn)

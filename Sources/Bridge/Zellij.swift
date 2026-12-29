@@ -231,11 +231,15 @@ struct PaneInfo: Equatable {
 }
 
 extension Zellij {
-    func focusedPane(session: String) -> PaneInfo? {
+    func focusedPane(session: String) -> PaneInfo? { panes(session: session)?.focused }
+
+    /// The focused pane, and where each pane in view is.
+    func panes(session: String) -> (focused: PaneInfo?, layout: PaneLayout?)? {
         let clients = run(["--session", session, "action", "list-clients"], timeout: 3)
         let panes = run(["--session", session, "action", "list-panes", "--all", "--json"], timeout: 3)
         guard panes.status == 0 else { return nil }
-        return Self.focusedPane(json: panes.output, preferring: Self.clientPaneID(clients.output))
+        return (Self.focusedPane(json: panes.output, preferring: Self.clientPaneID(clients.output)),
+                PaneLayout(json: panes.output, client: PaneLayout.clientPane(clients.output)))
     }
 
     /// The first client's pane from `list-clients`, e.g. `terminal_3` → 3.
@@ -262,6 +266,32 @@ extension Zellij {
             cwd: reported ?? (pane["pane_cwd"] as? String),
             title: (pane["title"] as? String) ?? ""
         )
+    }
+
+    /// How many panes ⌘] and ⌘[ can move between (SHORTCUT-12); 0 when zellij doesn't say.
+    func panesInReach(session: String) -> Int {
+        let panes = run(["--session", session, "action", "list-panes", "--all", "--json"], timeout: 3)
+        guard panes.status == 0 else { return 0 }
+        return Self.panesInReach(
+            json: panes.output,
+            preferring: Self.clientPaneID(run(["--session", session, "action", "list-clients"], timeout: 3).output)
+        )
+    }
+
+    /// The focused pane and those zellij moves between from it: the rest of its zellij tab,
+    /// floating panes apart from the others. The client's pane is asked for only when more than
+    /// one pane has a focus, which costs a second command.
+    static func panesInReach(json: String, preferring id: @autoclosure () -> Int?) -> Int {
+        guard let data = json.data(using: .utf8),
+              let panes = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return 0 }
+        func flag(_ pane: [String: Any], _ key: String) -> Bool { pane[key] as? Bool == true }
+        let terminals = panes.filter { !flag($0, "is_plugin") && !flag($0, "is_suppressed") }
+        var focused = terminals.filter { flag($0, "is_focused") }
+        if focused.count > 1, let id = id() { focused = terminals.filter { $0["id"] as? Int == id } }
+        guard let from = focused.first else { return 0 }
+        return terminals.count {
+            $0["tab_id"] as? Int == from["tab_id"] as? Int && flag($0, "is_floating") == flag(from, "is_floating")
+        }
     }
 
     /// The pane a file is dropped on (TAB-15), and a cell inside it to click.

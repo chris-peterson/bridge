@@ -16,6 +16,11 @@ final class BridgeTerminalView: LocalProcessTerminalView {
     /// Pastes dropped files' paths into the pane at a cell of the terminal.
     var dropFiles: (_ paths: [String], _ column: Int, _ row: Int) -> Void = { _, _, _ in }
 
+    /// A click or a drag ended, which may have moved a divider between panes.
+    var onRelease: () -> Void = {}
+    /// When the pointer last pressed, in seconds since startup.
+    private(set) var lastPress: TimeInterval = 0
+
     private var pressedCell: (column: Int, row: Int)?
     /// The escaped path a ⌘-click landed on, until it opens.
     private var clickedPath: String?
@@ -53,6 +58,7 @@ final class BridgeTerminalView: LocalProcessTerminalView {
     /// nothing at all past the space. Bridge reads the whole word off the row (TAB-13).
     override func mouseDown(with event: NSEvent) {
         pressedCell = cell(at: convert(event.locationInWindow, from: nil))
+        lastPress = ProcessInfo.processInfo.systemUptime
         super.mouseDown(with: event)
     }
 
@@ -64,6 +70,7 @@ final class BridgeTerminalView: LocalProcessTerminalView {
         }
         pressedCell = nil
         super.mouseUp(with: event)
+        onRelease()
         guard let path = clickedPath else { return }
         clickedPath = nil
         openPath(path) { NSWorkspace.shared.open(URL(fileURLWithPath: $0)) }
@@ -108,6 +115,17 @@ final class BridgeTerminalView: LocalProcessTerminalView {
         let rowStart = characterIndex(for: convert(NSPoint(x: 0, y: point.y), to: nil))
         let column = characterIndex(for: convert(point, to: nil)) - rowStart
         return (min(max(0, column), grid.cols - 1), min(max(0, rowStart / grid.cols), grid.rows - 1))
+    }
+
+    /// How large a cell is, which SwiftTerm keeps to itself: the height from the frame it asks
+    /// for, and the width, where that frame adds room for a scroller, from how many columns it
+    /// counts to a point far off to the right.
+    var cellSize: CGSize? {
+        guard let grid = terminalInputStateSnapshot()?.dimensions, grid.cols > 0, grid.rows > 0 else { return nil }
+        let far: CGFloat = 1_000_000, y = bounds.height - 1
+        let columns = characterIndex(for: convert(NSPoint(x: far, y: y), to: nil)) - characterIndex(for: convert(NSPoint(x: 0, y: y), to: nil))
+        guard columns > 0 else { return nil }
+        return CGSize(width: far / (CGFloat(columns) + 0.5), height: getOptimalFrameSize().height / CGFloat(grid.rows))
     }
 
     // MARK: Dropped files (TAB-15)
@@ -156,24 +174,33 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     var beacon: BeaconTabState? { didSet { if beacon != oldValue { changed() } } }
     private(set) var paneTitle = "" { didSet { if paneTitle != oldValue { changed() } } }
     var pane: PaneInfo? { didSet { if pane != oldValue { changed() } } }
+    /// Where its panes are, as last heard; nil until zellij says.
+    private(set) var layout: PaneLayout?
+    /// Counts what was asked or heard of the panes, so an answer overtaken by a switch is dropped.
+    private(set) var layoutTurn = 0
+    /// Panes that opened and haven't had the focus yet.
+    private var openedPanes: Set<String> = []
     private var zellij: Zellij?
     private(set) var state: State = .pending {
         didSet {
             guard state != oldValue else { return }
-            followScroll()
+            followSession()
             changed()
         }
     }
 
-    /// Whether to follow the pane's scrolling, which takes a process: only the tab showing does.
-    var followsScroll = false { didSet { if followsScroll != oldValue { followScroll() } } }
-    private var scrollFeed: ScrollFeed?
+    /// Whether to follow the session's scrolling and panes, which takes a process: only the tab
+    /// showing does.
+    var isShowing = false { didSet { if isShowing != oldValue { followSession() } } }
+    private var feed: SessionFeed?
     /// The focused pane is scrolled back, as far as zellij says (`ClientModes`).
     private(set) var scrolledBack = false
     /// The text being found in the focused pane; nil while nothing is.
     private var findText: String?
 
     var onChange: ((TabSession) -> Void)?
+    /// The panes moved, or the focus did: to a pane that was already there when `switched`.
+    var onLayout: ((_ tab: TabSession, _ switched: Bool) -> Void)?
     /// The client exited; the owner decides between detached and ended.
     var onClientExit: ((TabSession) -> Void)?
 
@@ -186,6 +213,10 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         terminal.processDelegate = self
         terminal.paneDirectory = { [weak self] in self?.pane?.cwd }
         terminal.openPath = { [weak self] link, openDefault in self?.openPath(link, openDefault: openDefault) }
+        // zellij says nothing of a pane resized.
+        terminal.onRelease = { [weak self] in
+            if let self, let layout = self.layout, layout.panes.count > 1 { self.refreshLayout() }
+        }
         terminal.takesDrop = { [weak self] in self?.state == .running && self?.zellij != nil }
         terminal.dropFiles = { [weak self] paths, column, row in
             guard let self, let zellij = self.zellij else { return }
@@ -257,14 +288,59 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         )
     }
 
-    private func followScroll() {
-        let follow = followsScroll && state == .running
-        guard follow != (scrollFeed != nil) else { return }
-        scrollFeed?.stop()
-        scrollFeed = nil
+    private func followSession() {
+        let follow = isShowing && state == .running
+        guard follow != (feed != nil) else { return }
+        feed?.stop()
+        feed = nil
         scrolledBack = false
         guard follow, let zellij else { return }
-        scrollFeed = ScrollFeed(zellij: zellij, session: sessionName) { [weak self] in self?.scrolledBack = $0 }
+        feed = SessionFeed(
+            zellij: zellij,
+            session: sessionName,
+            onScroll: { [weak self] in self?.scrolledBack = $0 },
+            onPanes: { [weak self] in self?.received($0) }
+        )
+    }
+
+    // MARK: Panes (TAB-19, TAB-20)
+
+    private func received(_ event: PaneEvent) {
+        switch event {
+        case .opened(let id):
+            openedPanes.insert(id)
+        case .focused(let id):
+            let isNew = openedPanes.remove(id) != nil
+            guard var next = layout, next.focused != id, next.panes.contains(where: { $0.id == id }) else { break }
+            next.focused = id
+            layout = next
+            onLayout?(self, !isNew)
+        case .changed:
+            break
+        }
+        refreshLayout()
+    }
+
+    /// Asks zellij where the panes are, once it has had `delay` to lay them out.
+    private func refreshLayout(after delay: TimeInterval = 0.05) {
+        layoutTurn += 1
+        let turn = layoutTurn, session = sessionName
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.layoutTurn == turn, self.state == .running, let zellij = self.zellij else { return }
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let panes = zellij.panes(session: session) else { return }
+                DispatchQueue.main.async { self?.show(panes, asOf: turn) }
+            }
+        }
+    }
+
+    /// Takes what zellij said of the panes when `layoutTurn` was `turn`.
+    func show(_ panes: (focused: PaneInfo?, layout: PaneLayout?), asOf turn: Int) {
+        guard layoutTurn == turn else { return }
+        if let focused = panes.focused { pane = focused }
+        guard let next = panes.layout else { return }
+        layout = next
+        onLayout?(self, false)
     }
 
     // MARK: Find (SHORTCUT-13)
@@ -337,7 +413,9 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
 
     // MARK: LocalProcessTerminalViewDelegate
 
-    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {
+        if isShowing { refreshLayout(after: 0.15) }
+    }
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
         paneTitle = Zellij.paneTitle(fromTerminalTitle: title)

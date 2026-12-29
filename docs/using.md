@@ -30,7 +30,8 @@ project and task; without, the focused pane's title and folder.
 - **Duplicate** or **close** any tab by right-clicking it. A duplicate opens just
   below the tab, in the same folder, as a fresh shell.
 - **Split** the focused pane with ⌘D (right) or ⇧⌘D (down). The new pane opens
-  in the same folder.
+  in the same folder. The panes you aren't in [fade back a little](settings.md?id=inactive-panes),
+  and moving between panes from the keyboard shows the name of the one you land on in its middle.
 - **Open a file** a program printed by ⌘-clicking its path, such as the title of
   a diff in revdiff. It opens in VS Code, or the
   [editor you set](settings.md?id=editor), at the line for a path like `src/main.swift:12`. The path needs a slash in it: a bare `main.swift` isn't
@@ -44,8 +45,8 @@ workspace's last tab, `exit` closes the window too.
 
 ## The sidebar
 
-Pin the sidebar beside the terminal, or hide it, with ⌘/ or the pin at its top
-right. Hidden, it leaves a thin rail on the left edge with a tick
+Pin the sidebar beside the terminal, or hide it, with ⌘/ or the button at its
+top right: an × while it's pinned, a pin while it isn't. Hidden, it leaves a thin rail on the left edge with a tick
 for each tab, gray unless beacon says that session is working or blocked, so a
 session that needs you still shows. Rest the pointer on the rail and the sidebar
 slides in over the terminal; rest it in the top-left corner and the window's
@@ -55,9 +56,9 @@ close, minimize, and zoom buttons come back on their own.
 - The **+** just below the last tab opens a new tab, as does double-clicking
   empty sidebar space.
 - Drag the pinned sidebar's edge to make it wider or narrower.
-- Switching tabs from the keyboard shows where you landed, centered near the
-  top of the terminal beside the sidebar (`⌘1 beacon`), for a moment; a hidden
-  sidebar stays hidden.
+- Switching tabs from the keyboard shows where you landed, in the middle of the
+  terminal beside the sidebar (`⌘1 beacon`), for a moment; a hidden sidebar stays
+  hidden.
 
 The sidebar has no other buttons. ⌘, opens [settings](settings.md). Once it's
 turned on, the [calendar](using.md?id=the-calendar) opens with ⌘J or from the
@@ -90,7 +91,7 @@ one has the keyboard.
 | Keys | Does |
 |:---|:---|
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
-| ⌘[ / ⌘] | Previous / next pane |
+| ⌘[ / ⌘] | Previous / next pane, or the previous / next tab when this one isn't split |
 | ⌥⌘ arrows | The pane in that direction |
 | ⌘K | Clear the focused pane and its scrollback |
 | ⌘F | Find text in the focused pane and its scrollback; `/` does too while you're scrolled back |

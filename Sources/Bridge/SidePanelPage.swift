@@ -71,8 +71,8 @@ header .grow { flex: 1; }
 .icon:hover { color: var(--text); background: var(--hover); }
 #back { display: none; align-items: center; gap: 2px; color: var(--text2); font-size: 13px; padding: 2px 8px 2px 2px; border-radius: 6px; margin-left: -6px; }
 #back:hover { color: var(--text); background: var(--hover); }
-/* The pin, lit like the sidebar's while it's pinned, and the page's key beside it while ⌘ is
-   held, as the sidebar's pin shows its own. */
+/* The ×, lit like the pinned sidebar's, and the page's key beside it while ⌘ is held, as the
+   sidebar's shows its own. */
 #close { color: var(--text); }
 #close-key { display: none; font-size: 12px; font-weight: 500; color: var(--text2); }
 body.command #close-key { display: inline; }
@@ -351,8 +351,8 @@ pre.well.clipped:not(.open)::after {
   <h1 id="heading">Session</h1>
   <span class="grow"></span>
   <span id="close-key"></span>
-  <button class="icon" id="close" title="Unpin">
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"><path d="M12 17v5" fill="none" stroke-width="2.2"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+  <button class="icon" id="close" title="Close">
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" pointer-events="none"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
   </button>
 </header>
 <main class="view" id="detail"></main>
@@ -364,7 +364,6 @@ pre.well.clipped:not(.open)::after {
 </main>
 <script>
 const post = m => window.webkit.messageHandlers.bridge.postMessage(m);
-const CLOSE_ICON = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" pointer-events="none"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>`;
 const COPY_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2V3.5A1.5 1.5 0 0 0 9 2H4A1.5 1.5 0 0 0 2.5 3.5V9A1.5 1.5 0 0 0 4 10.5h.3" stroke-linecap="round"/></svg>`;
 const CHECK_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-7"/></svg>`;
 /// A value with a copy button after it. `shown` is the value's own markup; `text` is what's copied.
@@ -580,12 +579,7 @@ function render() {
   document.body.className = `page-${state.page}${state.open && state.page === "session" ? " detail" : ""}${state.command ? " command" : ""}`;
   const key = { session: "I", calendar: "J", settings: "," }[state.page] || "";
   document.getElementById("close-key").textContent = key ? `⌘${key}` : "";
-  // Settings is a card over the terminal, closed with ×, where the panel's pages unpin.
-  const close = document.getElementById("close");
-  close.dataset.pin ??= close.innerHTML;
-  const card = state.page === "settings";
-  close.innerHTML = card ? CLOSE_ICON : close.dataset.pin;
-  close.title = card ? "Close (Esc)" : key ? `Unpin (⌘${key})` : "Unpin";
+  document.getElementById("close").title = state.page === "settings" ? "Close (Esc)" : key ? `Close (⌘${key})` : "Close";
   $("heading").textContent = { settings: "Settings", session: "Session", calendar: "Calendar" }[state.page] || "Session";
   if (state.page === "session") { state.open ? renderDetail() : renderSession(); }
   if (state.page === "calendar") renderCalendar();

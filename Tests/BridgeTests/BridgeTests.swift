@@ -72,9 +72,9 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(Shortcuts.action(keyCode: 2, modifiers: [.command, .option]))
     }
 
-    func testCommandBracketsMoveBetweenPanesLikeITerm() {
-        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.rightBracket, modifiers: [.command]), .nextPane)
-        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.leftBracket, modifiers: [.command]), .previousPane)
+    func testCommandBracketsMoveBetweenPanesOrTabs() {
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.rightBracket, modifiers: [.command]), .nextPaneOrTab)
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.leftBracket, modifiers: [.command]), .previousPaneOrTab)
         XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.rightBracket, modifiers: [.command, .option]))
     }
 
@@ -421,6 +421,75 @@ final class FindTests: XCTestCase {
     }
 }
 
+final class PaneLayoutTests: XCTestCase {
+    private func pane(
+        _ id: Int, x: Int = 0, y: Int = 0, columns: Int = 10, rows: Int = 10, tab: Int = 0, focused: Bool = false,
+        floats: Bool = false, fullscreen: Bool = false, selectable: Bool = true, suppressed: Bool = false
+    ) -> String {
+        """
+        {"id": \(id), "is_plugin": false, "is_suppressed": \(suppressed), "is_selectable": \(selectable), "is_focused": \(focused), "is_floating": \(floats),
+         "is_fullscreen": \(fullscreen), "is_collapsed": false, "tab_id": \(tab), "title": "p\(id)", "pane_x": \(x), "pane_y": \(y), "pane_columns": \(columns), "pane_rows": \(rows),
+         "pane_content_x": \(x), "pane_content_y": \(y), "pane_content_columns": \(columns), "pane_content_rows": \(rows)}
+        """
+    }
+
+    private func layout(_ panes: [String], client: String? = nil) -> PaneLayout? {
+        PaneLayout(json: "[\(panes.joined(separator: ","))]", client: client)
+    }
+
+    func testOnlyPanesInViewCount() {
+        let split = [pane(0, focused: true), pane(1), pane(2, tab: 1, focused: true), pane(3, selectable: false), pane(4, suppressed: true)]
+        XCTAssertEqual(layout(split)?.panes.map(\.id), ["terminal_0", "terminal_1"])
+        XCTAssertEqual(layout(split, client: "terminal_2")?.panes.map(\.id), ["terminal_2"])
+        // Floating panes are listed while they're put away, and each kind has its own focus.
+        let floating = [pane(0, focused: true), pane(1), pane(2, focused: true, floats: true)]
+        XCTAssertEqual(layout(floating, client: "terminal_0")?.panes.count, 2)
+        XCTAssertEqual(layout(floating, client: "terminal_2")?.panes.count, 3)
+        XCTAssertEqual(layout([pane(0, focused: true, fullscreen: true), pane(1)])?.panes.count, 1)
+        XCTAssertNil(layout([]))
+        XCTAssertNil(PaneLayout(json: "", client: nil))
+    }
+
+    func testAPaneTakesInTheMarginButNotTheDivider() throws {
+        // Two panes over twenty-one columns, the divider in the one between them.
+        let layout = try XCTUnwrap(layout([pane(0, focused: true), pane(1, x: 11)]))
+        let rects = layout.panes.map { layout.rect(of: $0, cell: CGSize(width: 8, height: 16), origin: CGPoint(x: 8, y: 6), in: CGSize(width: 190, height: 175)) }
+        XCTAssertEqual(rects[0], CGRect(x: 0, y: 0, width: 90, height: 175))
+        XCTAssertEqual(rects[1], CGRect(x: 94, y: 0, width: 96, height: 175))
+    }
+
+    func testAPaneIsNamedByWhatRunsInIt() {
+        func name(_ command: String?, _ title: String) -> String {
+            PaneLayout.name(of: ["pane_command": command as Any, "title": title, "pane_cwd": "/src/ledger"])
+        }
+        XCTAssertEqual(name("/bin/zsh", "me@mac:~/src/ledger"), "ledger")
+        XCTAssertEqual(name("-zsh", ""), "ledger")
+        XCTAssertEqual(name("claude --resume", "✳ Fix the totals"), "✳ Fix the totals")
+        XCTAssertEqual(name("/usr/bin/top -o cpu", "me@mac:~/src/ledger"), "top")
+        XCTAssertEqual(name("vim notes.md", "/src/ledger"), "vim")
+    }
+
+    func testReadsTheEventsThatMovePanes() {
+        XCTAssertEqual(PaneEvent(line: #"{"event":"pane_focused","client_id":1,"pane_id":"terminal_1","tab_id":0,"previous_pane_id":"terminal_0"}"#), .focused("terminal_1"))
+        XCTAssertEqual(PaneEvent(line: #"{"event":"pane_opened","pane":{"pane_id":"terminal_2","tab_id":0}}"#), .opened("terminal_2"))
+        XCTAssertEqual(PaneEvent(line: #"{"event":"pane_closed","pane_id":"terminal_2"}"#), .changed)
+        XCTAssertEqual(PaneEvent(line: #"{"event":"initial_state","clients":[]}"#), .changed)
+        XCTAssertNil(PaneEvent(line: #"{"event":"mode_changed","client_id":1,"mode":"scroll"}"#))
+        XCTAssertNil(PaneEvent(line: "not json"))
+    }
+
+    func testTheClientsPaneCanBeAPlugin() {
+        XCTAssertEqual(PaneLayout.clientPane("CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n1  plugin_5  N/A\n"), "plugin_5")
+        XCTAssertNil(PaneLayout.clientPane("CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n"))
+    }
+
+    func testInactivePanesAreKeptWithinBounds() throws {
+        XCTAssertEqual(InactivePanes(BridgeConfig()), .standard)
+        XCTAssertEqual(InactivePanes(try BridgeConfig.parse("inactive-panes blur=0 dim=7 outline=false")), InactivePanes(blur: 0, dim: 0.8, outline: false))
+        XCTAssertEqual(InactivePanes(try BridgeConfig.parse("inactive-panes dim=0")), InactivePanes(blur: 0.5, dim: 0, outline: true))
+    }
+}
+
 final class ZellijRunTests: XCTestCase {
     /// A command that shrugs off SIGTERM, as a wedged zellij client can, once crashed Bridge
     /// when its timeout read the status before it had exited.
@@ -680,7 +749,8 @@ final class StateFileTests: XCTestCase {
 
     func testSettingsReadTheFontLine() throws {
         XCTAssertEqual(try BridgeConfig.parse(BridgeConfig.template),
-                       BridgeConfig(fontName: "JetBrainsMono-Regular", fontSize: 15, ligatures: true, calendar: false, interfaceScale: 1.2, editor: "code --goto"))
+                       BridgeConfig(fontName: "JetBrainsMono-Regular", fontSize: 15, ligatures: true, calendar: false, interfaceScale: 1.2,
+                                    inactiveBlur: 0.5, inactiveDim: 0.3, inactiveOutline: true, editor: "code --goto"))
         let config = try BridgeConfig.parse("font \"SFMono-Regular\" size=13")
         XCTAssertEqual(config, BridgeConfig(fontName: "SFMono-Regular", fontSize: 13))
     }
@@ -1229,6 +1299,28 @@ final class FileDropTests: XCTestCase {
         XCTAssertNil(Zellij.dropTarget(json: "", column: 0, row: 0, preferring: nil))
     }
 
+    func testPanesInReachAreTheFocusedOnesNeighbors() {
+        func pane(_ id: Int, tab: Int = 0, focused: Bool = false, floats: Bool = false, plugin: Bool = false, suppressed: Bool = false) -> String {
+            """
+            {"id": \(id), "is_plugin": \(plugin), "is_suppressed": \(suppressed), "is_focused": \(focused), "is_floating": \(floats), "tab_id": \(tab)}
+            """
+        }
+        func reach(_ panes: [String], client: Int? = nil) -> Int {
+            Zellij.panesInReach(json: "[\(panes.joined(separator: ","))]", preferring: client)
+        }
+        // zellij's bars and a pane its scrollback's editor stands in for don't count.
+        XCTAssertEqual(reach([pane(0, focused: true), pane(1, plugin: true), pane(2, suppressed: true)]), 1)
+        XCTAssertEqual(reach([pane(0, focused: true), pane(1)]), 2)
+        // Each zellij tab has a focused pane, so the client's says which tab is showing.
+        let tabs = [pane(0, focused: true), pane(1), pane(2, tab: 1, focused: true)]
+        XCTAssertEqual(reach(tabs, client: 0), 2)
+        XCTAssertEqual(reach(tabs, client: 2), 1)
+        // A floating pane over a split, then the split with the floating pane put away.
+        XCTAssertEqual(reach([pane(0), pane(1), pane(2, focused: true, floats: true)]), 1)
+        XCTAssertEqual(reach([pane(0, focused: true), pane(1), pane(2, floats: true)]), 2)
+        XCTAssertEqual(Zellij.panesInReach(json: "", preferring: nil), 0)
+    }
+
     func testAPaneWithoutTheFocusIsClickedInsideItsDivider() {
         let json = """
             [{"id": 0, "is_plugin": false, "is_focused": true, "pane_x": 0, "pane_y": 0, "pane_columns": 41, "pane_rows": 20,
@@ -1354,10 +1446,12 @@ final class ConfigEditTests: XCTestCase {
 
     func testTheTemplateIsSortedWithoutComments() {
         let lines = BridgeConfig.template.split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines, ["calendar false", "editor \"code --goto\"", "font \"JetBrainsMono-Regular\" ligatures=true size=15", "interface scale=1.2"])
+        XCTAssertEqual(lines, ["calendar false", "editor \"code --goto\"", "font \"JetBrainsMono-Regular\" ligatures=true size=15", "inactive-panes blur=0.5 dim=0.3 outline=true", "interface scale=1.2"])
         XCTAssertEqual(lines, lines.sorted())
         let config = try? BridgeConfig.parse(BridgeConfig.template)
         XCTAssertEqual(config?.line(for: "font"), lines[2])
+        XCTAssertEqual(config?.line(for: "inactive-panes"), lines[3])
+        XCTAssertEqual(config.map(InactivePanes.init), .standard)
     }
 
     func testUncommentsACommentedLine() {
@@ -1387,6 +1481,13 @@ final class ConfigEditTests: XCTestCase {
         store.set("ligatures", to: true)
         store.set("interfaceScale", to: 1.5)
         store.set("interfaceScale", to: 1.2)
+        store.set("inactiveBlur", to: 9)
+        XCTAssertEqual(store.config.inactiveBlur, 4)
+        store.set("inactiveBlur", to: 0.5)
+        store.set("inactiveDim", to: 0.6)
+        store.set("inactiveDim", to: 0.3)
+        store.set("inactiveOutline", to: false)
+        store.set("inactiveOutline", to: true)
         store.set("fontName", to: "PTMono-Regular")
         store.set("fontName", to: "")
         store.set("editor", to: "zed")

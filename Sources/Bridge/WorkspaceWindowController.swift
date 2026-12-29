@@ -91,9 +91,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     static let minimumPanelWidth: CGFloat = 300
     /// The side panel's events and settings pages ask the app about sessions and settings.
     weak var panelHost: SidePanelHost?
-    private let toast = ToastView(frame: .zero)
-    /// The tab a keyboard jump landed on, over the terminal while the sidebar is hidden (SIDEBAR-04).
-    private let jumpOverlay = ToastView(frame: .zero)
+    private let toast = ToastView()
+    /// The tab or pane a key switched to, in the middle of it for a moment (SIDEBAR-04, TAB-20).
+    private let jumpOverlay = ToastView(scale: 2)
+    /// Whether that is a pane.
+    private var jumpToPane = false
+    /// Sets back the panes without the focus (TAB-19).
+    private let paneShade = PaneShadeView(frame: .zero)
     /// The workspace's name over the card while the sidebar is hidden (WORKSPACE-05).
     private let nameOverlay = WorkspaceNameOverlay(frame: .zero)
     private var jumpShown = 0
@@ -311,6 +315,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         placeholder.textColor = Theme.tertiaryText
         placeholder.alignment = .center
         card.addSubview(placeholder)
+        paneShade.isHidden = true
+        card.addSubview(paneShade)
 
         rail.onHover = { [weak self] inside in self?.railHover(inside) }
         root.addSubview(rail)
@@ -416,6 +422,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         for tab in store.tabs where tab.terminal.frame != content {
             tab.terminal.frame = content
         }
+        updatePaneShade()
         placeholder.frame = NSRect(x: 0, y: card.bounds.midY - 10, width: card.bounds.width, height: 20)
         toast.frame = toastFrame(width: toast.frame.width)
         jumpOverlay.frame = jumpFrame(width: jumpWidth)
@@ -510,6 +517,14 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     private var terminalFrame: NSRect { card.bounds.insetBy(dx: 8, dy: 6) }
 
+    /// Shades the selected tab's panes as it last heard they lie.
+    private func updatePaneShade(animated: Bool = false) {
+        paneShade.frame = card.bounds
+        let tab = store.selected.flatMap { $0.state == .running ? $0 : nil }
+        let frame = terminalFrame
+        paneShade.show(tab?.layout, cell: tab?.terminal.cellSize, origin: CGPoint(x: frame.minX, y: card.bounds.maxY - frame.maxY), animated: animated)
+    }
+
     private func floatingSidebarFrame(revealed: Bool) -> NSRect {
         let inset = Self.floatingInset
         let x = revealed ? inset : -sidebarWidth - 24
@@ -568,7 +583,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         if findTab !== selected { closeFind(refocus: false) }
         for tab in store.tabs {
             tab.terminal.isHidden = tab !== selected
-            tab.followsScroll = tab === selected
+            tab.isShowing = tab === selected
         }
         // With zellij running and no tab, the last one ended and the close question is up.
         placeholder.stringValue = zellij != nil && store.isEmpty ? "" : placeholder.stringValue
@@ -577,6 +592,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             window.makeFirstResponder(selected.terminal)
             sidebar.scrollToCard(at: store.selectedIndex)
         }
+        updatePaneShade()
     }
 
     // MARK: Tabs
@@ -619,11 +635,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     private func probe(_ targets: [TabSession], with zellij: Zellij, updated: (@MainActor () -> Void)? = nil) {
         for tab in targets where tab.state != .ended {
-            let session = tab.sessionName
+            let session = tab.sessionName, turn = tab.layoutTurn
             paneQueue.async {
-                let info = zellij.focusedPane(session: session)
+                let panes = zellij.panes(session: session)
                 DispatchQueue.main.async {
-                    if let info { tab.pane = info }
+                    if let panes { tab.show(panes, asOf: turn) }
                     updated?()
                 }
             }
@@ -634,8 +650,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         tab.terminal.frame = terminalFrame
         tab.terminal.autoresizingMask = []
         tab.terminal.isHidden = true
-        card.addSubview(tab.terminal)
+        card.addSubview(tab.terminal, positioned: .below, relativeTo: paneShade)
         tab.onClientExit = { [weak self] tab in self?.clientExited(tab) }
+        tab.onLayout = { [weak self] tab, switched in self?.layoutChanged(in: tab, switched: switched) }
     }
 
     func restore(_ entries: [AppState.Tab], selectedIndex: Int) {
@@ -1039,13 +1056,31 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         panel?.setCommandHeld(command)
     }
 
-    /// A keyboard switch names the tab it landed on, with its shortcut, centered near the top
-    /// of the terminal for a moment, whether the sidebar shows or not, and leaves a hidden
-    /// sidebar hidden.
+    /// A keyboard switch names the tab it landed on, with its shortcut, in the middle of the
+    /// terminal for a moment, whether the sidebar shows or not, and leaves a hidden sidebar
+    /// hidden.
     private func peek() {
         guard let tab = store.selected else { return }
         let index = store.selectedIndex
-        jumpWidth = jumpOverlay.show(tab.title, key: Shortcuts.hint(forIndex: index))
+        showJump(tab.title, key: Shortcuts.hint(forIndex: index), toPane: false)
+    }
+
+    /// A switch names the pane it landed on, unless a click made it: the pointer is already there.
+    private func layoutChanged(in tab: TabSession, switched: Bool) {
+        guard tab === store.selected else { return }
+        updatePaneShade(animated: switched)
+        // A pane that closed hands on its room just after its focus.
+        if jumpToPane { jumpOverlay.frame = jumpFrame(width: jumpWidth) }
+        guard switched, paneShade.focusedRect != nil, let pane = tab.layout?.focusedPane,
+              ProcessInfo.processInfo.systemUptime - tab.terminal.lastPress > 0.7 else { return }
+        showJump(pane.name, key: nil, toPane: true)
+    }
+
+    private func showJump(_ text: String, key: String?, toPane: Bool) {
+        // In the middle, it would land on whatever covers the terminal.
+        guard !settingsOpen, !searchOpen, !exposeOpen else { return }
+        jumpToPane = toPane
+        jumpWidth = jumpOverlay.show(text, key: key)
         jumpOverlay.frame = jumpFrame(width: jumpWidth)
         jumpShown += 1
         let shown = jumpShown
@@ -1058,10 +1093,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func jumpFrame(width: CGFloat) -> NSRect {
-        let visible = uncoveredCard
-        let width = min(visible.width - 40, width)
-        return NSRect(x: (visible.midX - width / 2).rounded(), y: card.frame.maxY - 56 - ToastView.height,
-                      width: width, height: ToastView.height)
+        var target = uncoveredCard
+        if jumpToPane, let pane = paneShade.focusedRect {
+            let shown = target.intersection(root.convert(pane, from: paneShade))
+            if !shown.isEmpty { target = shown }
+        }
+        let width = max(0, min(target.width - 40, width)), height = jumpOverlay.height
+        return NSRect(x: (target.midX - width / 2).rounded(), y: (target.midY - height / 2).rounded(), width: width, height: height)
     }
 
     /// The part of the card the sidebar leaves in view: all of it, unless a hidden sidebar has
@@ -1182,10 +1220,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             split(.right)
         case .splitDown:
             split(.down)
-        case .nextPane:
-            focusPane(next: true)
-        case .previousPane:
-            focusPane(next: false)
+        case .nextPaneOrTab:
+            stepPaneOrTab(next: true)
+        case .previousPaneOrTab:
+            stepPaneOrTab(next: false)
         case .focusPane(let direction):
             moveFocus(direction)
         case .clearScrollback:
@@ -1344,7 +1382,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     /// The calendar button shows while the pointer is in the corner, while a meeting is
     /// starting, and while ⌘ is held, with its key beside it; never while the calendar page is
-    /// open, which closes from its own pin.
+    /// open, which closes from its own ×.
     private func updateCalendarCorner() {
         let show = calendarEnabled && panelPage != .calendar && (calendarHover || calendarCorner.marked || commandHeld)
         calendarHint.isHidden = !(show && commandHeld)
@@ -1449,7 +1487,30 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// ⌘] and ⌘[: the next or previous pane of the selected tab (SHORTCUT-12).
+    /// ⌘] and ⌘[: the next or previous pane of the selected tab, or the next or previous tab
+    /// when it has no other pane to go to (SHORTCUT-12). zellij is asked at each press, since
+    /// the panes may have changed since the last probe, and the tab is read when the press's
+    /// turn comes, so a quick second press acts on the tab the first one reached.
+    func stepPaneOrTab(next: Bool) {
+        closeFind()
+        guard let zellij else { return perform(next ? .next : .previous) }
+        paneQueue.async { [weak self] in
+            let tab = DispatchQueue.main.sync { MainActor.assumeIsolated { self?.store.selected } }
+            guard let tab else { return }
+            let session = DispatchQueue.main.sync { MainActor.assumeIsolated { tab.state == .running ? tab.sessionName : nil } }
+            if let session, zellij.panesInReach(session: session) > 1 {
+                return zellij.focusPane(session: session, next: next)
+            }
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    guard let self, self.store.selected === tab else { return }
+                    self.perform(next ? .next : .previous)
+                }
+            }
+        }
+    }
+
+    /// The next or previous pane of the selected tab, from the Tab menu.
     func focusPane(next: Bool) {
         guard let zellij, let tab = store.selected, tab.state == .running else { return }
         closeFind()
@@ -1715,7 +1776,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     private func toastFrame(width: CGFloat) -> NSRect {
         let width = min(card.frame.width - 40, width)
-        return NSRect(x: (card.frame.midX - width / 2).rounded(), y: card.frame.minY + 44, width: width, height: ToastView.height)
+        return NSRect(x: (card.frame.midX - width / 2).rounded(), y: card.frame.minY + 44, width: width, height: toast.height)
     }
 
     // MARK: NSWindowDelegate

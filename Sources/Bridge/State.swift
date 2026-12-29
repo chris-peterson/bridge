@@ -187,6 +187,10 @@ struct BridgeConfig: Equatable {
     /// Everything outside the terminal panes, as a share of the terminal's font size
     /// (SETTINGS-09); nil for the default, 1.2.
     var interfaceScale: Double?
+    /// How the panes without the focus are set back (SETTINGS-13); nil for `InactivePanes.standard`'s.
+    var inactiveBlur: Double?
+    var inactiveDim: Double?
+    var inactiveOutline: Bool?
     /// The command a ⌘-clicked file opens with (SETTINGS-12); nil for the default, VS Code's.
     var editor: String?
 
@@ -205,6 +209,7 @@ struct BridgeConfig: Equatable {
         calendar false
         editor "code --goto"
         font "JetBrainsMono-Regular" ligatures=true size=15
+        inactive-panes blur=0.5 dim=0.3 outline=true
         interface scale=1.2
 
         """
@@ -219,6 +224,10 @@ struct BridgeConfig: Equatable {
                 config.ligatures = node["ligatures"]?.bool ?? config.ligatures
             case "interface":
                 config.interfaceScale = node["scale"]?.number ?? config.interfaceScale
+            case "inactive-panes":
+                config.inactiveBlur = node["blur"]?.number ?? config.inactiveBlur
+                config.inactiveDim = node["dim"]?.number ?? config.inactiveDim
+                config.inactiveOutline = node["outline"]?.bool ?? config.inactiveOutline
             case "editor":
                 config.editor = node.arguments.first?.string ?? config.editor
             case "calendar":

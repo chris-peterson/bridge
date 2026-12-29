@@ -57,8 +57,8 @@ Interface conventions
 While ⌘ is held, the system shall show beside each control that has a ⌘ shortcut
 the key that triggers it, whether the sidebar and the side panel are pinned or
 hidden: each tab's key (SIDEBAR-05), ⌘T on the new tab row (SIDEBAR-06), the
-sidebar's pin (SIDEBAR-10), the calendar button (CALENDAR-11), and the side
-panel's pin (SESSION-10).
+sidebar's pin or × (SIDEBAR-10), the calendar button (CALENDAR-11), and the side
+panel's × (SESSION-10).
 
 ### `WORKSPACE`
 Workspaces and windows
@@ -211,6 +211,18 @@ While the menu is open, the system shall keep a sidebar slid in on a hover
 When the user ⌘-clicks a URL in a tab's terminal, the system shall open it in its
 default application.
 
+#### `TAB-19`
+While a tab is split, the system shall fade, blur, and outline every pane but the
+focused one, as SETTINGS-13 sets, up to but not over zellij's dividers, and keep
+to the panes as they open, close, resize, float, fill the tab, and take the
+focus. The system shall let clicks through to the panes.
+
+#### `TAB-20`
+When the focus moves to another pane that was already open, other than by a
+click, the system shall show that pane's name in its middle for a moment, as
+SIDEBAR-04 shows a tab's: the folder a shell is in, or the title of the program
+running there, or the program's own name where it sets no title.
+
 ### `STATE`
 Sessions' and workspaces' lifecycle, and what Bridge keeps on disk
 
@@ -317,7 +329,7 @@ leaves it.
 
 #### `SIDEBAR-04`
 When the user switches tabs from the keyboard, the system shall show the tab it
-landed on, its shortcut then its name (`⌘1 beacon`), centered near the top of
+landed on, its shortcut then its name (`⌘1 beacon`), large and in the middle of
 the part of the terminal the sidebar leaves in view for a moment, whether the
 sidebar is pinned, hidden, or slid in over the terminal on a hover, and leave a
 hidden sidebar hidden.
@@ -333,9 +345,9 @@ on hover and shows ⌘T while ⌘ is held. The system shall open a new tab from 
 row and from a double-click on empty sidebar space.
 
 #### `SIDEBAR-07`
-The system shall place a pin button at the top right of the sidebar, level with
-the traffic lights, filled and lit while the sidebar is pinned, that pins or
-unpins it as ⌘/ does; start the tabs just below the traffic lights; and put no
+The system shall place a button at the top right of the sidebar, level with the
+traffic lights, that pins or hides it as ⌘/ does: a lit × while the sidebar is
+pinned, and a pin while it is slid in over the terminal; start the tabs just below the traffic lights; and put no
 buttons at the bottom of the sidebar, settings being ⌘, and the app menu's
 Settings… and the calendar the corner button of CALENDAR-11.
 
@@ -350,8 +362,8 @@ corner, the system shall show the traffic lights, and hide them again once it
 leaves.
 
 #### `SIDEBAR-10`
-While ⌘ is held and the sidebar shows, the system shall show `⌘/` beside the pin
-button, the key that with ⌘ pins or unpins it (SHORTCUT-05); while ⌘ is held and
+While ⌘ is held and the sidebar shows, the system shall show `⌘/` beside
+SIDEBAR-07's button, the key that pins or hides it (SHORTCUT-05); while ⌘ is held and
 the sidebar is hidden, it shall show the pin's symbol and `⌘/` at the terminal
 card's top left, where the sidebar comes in.
 
@@ -426,9 +438,11 @@ When the user presses ⌘P or F1, the system shall open search (SEARCH-01), or
 close it when it's open; ⇧⌘P shall open it on menu commands alone (SEARCH-14).
 
 #### `SHORTCUT-12`
-When the user presses ⌘] or ⌘[, the system shall move the selected tab's focus to
-its next or previous pane, wrapping around; ⌥⌘ and an arrow shall move it to the
-pane in that direction.
+When the user presses ⌘] or ⌘[ and the selected tab is split, the system shall
+move its focus to its next or previous pane, wrapping around. When the tab has no
+other pane, the system shall select the next or previous tab (SHORTCUT-02). When the
+user presses ⌥⌘ and an arrow, the system shall move the focus to the pane in that
+direction.
 
 #### `SHORTCUT-13`
 When the user presses ⌘K, the system shall clear the focused pane and its
@@ -662,8 +676,8 @@ double-clicks that edge, the system shall return the panel to fitting each page
 (SESSION-07, CALENDAR-12).
 
 #### `SESSION-10`
-The system shall put a pin button at the side panel's top right, filled and lit
-as the sidebar's is while pinned (SIDEBAR-07), that closes the panel; while ⌘ is
+The system shall put an × at the side panel's top right, lit as the pinned
+sidebar's is (SIDEBAR-07), that closes the panel; while ⌘ is
 held, the system shall show beside it the key that with ⌘ toggles the page
 showing (`⌘I`, `⌘J`, or `⌘,`, SHORTCUT-07), as SIDEBAR-10 does for the sidebar.
 
@@ -772,7 +786,8 @@ search opens, with the terminal in view around it so a change shows as it's
 made, its filter taking the keyboard, closed by ⌘,, Escape, or its ×, listing each setting
 with a control that changes it (the list of fonts SETTINGS-11 offers, a
 stepper for the font size, a slider for the interface scale that stops at each
-tenth, a switch for ligatures while SETTINGS-10 shows it, a switch for the
+tenth, a switch for ligatures while SETTINGS-10 shows it, steppers for how much
+inactive panes dim and blur and a switch for their outline, a switch for the
 calendar, a field for the editor's command), and the line in `config.kdl`
 that set it (or Default), with an Edit config.kdl button and the file's path.
 While `config.kdl` doesn't read cleanly (SETTINGS-03), the controls shall be
@@ -833,6 +848,13 @@ with the login shell's environment and the file as its last argument, written
 `path:line:column` as far as they are known. Without one, or with a blank one,
 the command is `code --goto`, VS Code's, which the system shall find in VS Code
 itself when it isn't on the PATH.
+
+#### `SETTINGS-13`
+The system shall set back a split tab's inactive panes (TAB-19) as
+`inactive-panes blur=<points> dim=<ratio> outline=<true or false>` says: `blur`
+from 0 to 4 points, `dim` from 0 to 0.8 of the way to the terminal's background,
+and a thin outline. Without one of them, the system shall use a blur of 0.5, a
+dim of 0.3, and an outline.
 
 ### `ZELLIJ`
 The bundled zellij

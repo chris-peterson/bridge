@@ -23,9 +23,10 @@ final class SidebarView: NSView {
 
     private let scroll = NSScrollView()
     private let document = FlippedView()
-    /// Pins or unpins the sidebar, at the top right of the tabs (SIDEBAR-07).
+    /// At the top right of the tabs: an × that hides the pinned sidebar, or a pin that keeps
+    /// the floating one open (SIDEBAR-07).
     private let pinButton = HoverButton()
-    /// The pin's key, shown beside it while ⌘ is held, as the tabs show theirs (SIDEBAR-10).
+    /// That button's key, shown beside it while ⌘ is held, as the tabs show theirs (SIDEBAR-10).
     private let pinHint = NSTextField(labelWithString: "⌘/")
     private let newTabRow = NewTabRow()
     private let nameField = NSTextField(labelWithString: "")
@@ -101,9 +102,14 @@ final class SidebarView: NSView {
         layer?.cornerRadius = floating ? 10 : 0
         layer?.borderWidth = floating ? 1 : 0
         layer?.borderColor = Theme.hairline.cgColor
-        pinButton.symbol(floating ? "pin" : "pin.fill", size: 12)
+        // The tooltip first: the symbol takes its accessibility description from it.
+        pinButton.toolTip = floating ? "Pin Sidebar (⌘/)" : "Hide Sidebar (⌘/)"
+        if floating {
+            pinButton.symbol("pin", size: 12)
+        } else {
+            pinButton.symbol("xmark", size: 12, weight: .semibold)
+        }
         pinButton.isOn = !floating
-        pinButton.toolTip = floating ? "Pin Sidebar (⌘/)" : "Unpin Sidebar (⌘/)"
         needsLayout = true
     }
 
@@ -120,7 +126,7 @@ final class SidebarView: NSView {
             let frame = host.convert(zoom.frame, to: nil)
             nameStart = NSPoint(x: frame.maxX + 12 - restingOffset.x, y: contentHeight - frame.midY - restingOffset.y)
         }
-        // The pin sits at the top right, level with the traffic lights and the name.
+        // The pin or × sits at the top right, level with the traffic lights and the name.
         let pinSize = NSSize(width: 26, height: 22)
         pinButton.frame = NSRect(x: bounds.width - Self.inset - pinSize.width, y: (nameStart.y - pinSize.height / 2).rounded(),
                                  width: pinSize.width, height: pinSize.height)

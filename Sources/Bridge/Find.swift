@@ -99,25 +99,28 @@ struct ClientModes: Equatable {
     }
 }
 
-/// Follows a session's `zellij events` for as long as it's kept, starting it again if it ends.
+/// Follows a session's `zellij events` for as long as it's kept, starting it again if it ends:
+/// whether its pane is scrolled back, and what its panes do.
 @MainActor
-final class ScrollFeed {
+final class SessionFeed {
     private let zellij: Zellij
     private let session: String
-    private let onChange: (Bool) -> Void
+    private let onScroll: (Bool) -> Void
+    private let onPanes: (PaneEvent) -> Void
     private var modes = ClientModes()
     private var partial = Data()
     private var process: Process?
     private var stopped = false
 
     static func arguments(session: String) -> [String] {
-        ["--session", session, "events", "--type", "mode_changed", "client_detached"]
+        ["--session", session, "events", "--type", "mode_changed", "client_detached"] + PaneEvent.types
     }
 
-    init(zellij: Zellij, session: String, onChange: @escaping (Bool) -> Void) {
+    init(zellij: Zellij, session: String, onScroll: @escaping (Bool) -> Void, onPanes: @escaping (PaneEvent) -> Void) {
         self.zellij = zellij
         self.session = session
-        self.onChange = onChange
+        self.onScroll = onScroll
+        self.onPanes = onPanes
         start()
     }
 
@@ -160,10 +163,12 @@ final class ScrollFeed {
         }
         partial += data
         while let end = partial.firstIndex(of: 0x0a) {
-            modes.read(String(decoding: partial[..<end], as: UTF8.self))
+            let line = String(decoding: partial[..<end], as: UTF8.self)
+            modes.read(line)
+            if let event = PaneEvent(line: line) { onPanes(event) }
             partial = Data(partial[partial.index(after: end)...])
         }
-        if modes.scrolledBack != before { onChange(modes.scrolledBack) }
+        if modes.scrolledBack != before { onScroll(modes.scrolledBack) }
     }
 }
 
