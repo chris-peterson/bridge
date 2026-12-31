@@ -20,7 +20,7 @@ produce are in [the spec](/SPEC.md).
   while it's short.
 - **Minimize reliance on the mouse.** A hint names its shortcut, so the next time
   takes a key rather than the pointer. Holding ⌘ shows each control's key beside
-  it, in every state the control has: the sidebar's × shows `⌘/` while the
+  it, in every state the control has: the sidebar's button shows `⌘/` while the
   sidebar is pinned and a pill with a pin does while it's hidden, the calendar's button
   comes into its corner with `⌘J`, and an open page's × shows its key. Holding ⌘
   is how the keyboard is learned, so a control that hides when unpinned still
@@ -97,7 +97,7 @@ fix (zellij-org/zellij#6077), not yet in a release.
 Pane frames are off as well. A frame's title is whatever the pane's program
 sets, which for a shell is `user@host:~`, repeated over every pane of a split;
 without frames, a one-column divider separates the panes and its color marks
-the focused one, along with [how Bridge sets back the others](#inactive-panes-are-set-back-by-bridge).
+the focused one, along with [how it is highlighted](#the-active-pane-is-highlighted-by-zellij).
 
 zellij's hints are off too: the mode's keys it showed in a corner while a mode
 was on, and the help text that followed the pointer over panes. Both drew the
@@ -336,34 +336,62 @@ keys are what browsers, Terminal, iTerm2, Finder, and VS Code already taught.
 ⌘[ ⌘] move between panes, as in iTerm2 and Ghostty, but in a tab that isn't split,
 where those do nothing, they move between tabs. Once they reach a split tab they
 stay in it, going around its panes; ⇧⌘[ ⇧⌘] always change tabs.
+⌥⌘ and a digit picks a pane as ⌘ and a digit picks a tab. ⇧⌘ would have paired
+better with ⌘, but macOS takes ⇧⌘3, ⇧⌘4, and ⇧⌘5 for screenshots before Bridge
+sees them, and ⌥⌘ with the arrows already moved between panes.
 Moving tabs from the keyboard was left out: dragging covers it and it hasn't
 been wanted.
 
 **Reopen when** someone keeps more than eight tabs and reaches for the ones past
 eight often.
 
-### Inactive panes are set back by Bridge
+### The active pane is highlighted by zellij
 
-**Decided:** in a split tab, Bridge fades, slightly blurs, and outlines every pane
-but the focused one, each of the three a setting. Moving to another pane from the
-keyboard names it in its middle, and switching tabs names the tab in the middle
-of the terminal, both large.
+**Decided:** in a split tab, the focused pane's background is a little lighter than
+the others', by an amount that is a setting. Bridge says which pane and what color,
+and zellij draws it (`set-pane-color`). A large label says where the keyboard went:
+in the pane a key moved to, and in the middle of the terminal for a switch of tabs
+or a pane closing to leave one.
 
-zellij has no dimming of its own, only the divider's color, and draws all its
-panes into one terminal. So Bridge lays a view over the terminal, cut to the
-panes `list-panes` places, and `zellij events` says when the focus moves or a
-pane comes or goes. It says nothing of a resize, so Bridge asks again when the
-terminal's size changes, when the mouse is let go, and with the pane probe every
-three seconds, which is as late as a resize from zellij's own keys can show.
+At first Bridge faded, blurred, and outlined the other panes, with a view laid over
+the terminal and cut to where `list-panes` said they were. zellij draws all its
+panes into one terminal, so that view couldn't know what else was there: zellij's
+right-click menu lay half under it where it crossed two panes, and the shades
+trailed behind a pane being dragged, since zellij doesn't announce a resize.
+An outline around the active pane drawn the same way would have cut across the menu
+and trailed too. A background is part of what zellij draws, so neither can happen.
+It also leaves the other panes as they are, since a split is often there to watch
+one of them.
 
-The defaults stay readable, since a split is often there to watch the other
-pane. The label was small and near the top at first, for tabs alone, where it was
+zellij's own frames would mark the pane as well, but take a row and a column from
+every side and put a title on each. zellij has no color for the focused pane alone,
+so Bridge gives it on each switch, a few hundredths of a second behind, and takes it
+from the pane before. `list-panes` reports each pane's background, and a session
+keeps it while Bridge is closed, so Bridge goes by that rather than by what it
+remembers. It takes back only the colors a highlight can be: any other is a
+program's own.
+
+The label was small and near the top at first, for tabs alone, where it was
 easy to miss. It sits where you're looking now, so it's opaque, gone in about a
 second, and lets clicks through. A click on a pane shows none: the pointer is
 already there.
 
-**Reopen when** zellij dims panes itself, or the blur costs something noticeable
-under heavy output.
+The label is made of the keys that lead there, `⌘1 beacon ⌥⌘2`, so each switch
+teaches the direct way to make it. It named the pane at first, by its folder or its
+program's title, but the pane is right under it.
+
+**Reopen when** zellij can color the focused pane by itself.
+
+### Tooltips say only what the window doesn't
+
+**Decided:** a tooltip stays where it says where a click leads (a link in the About
+window). Buttons have none, and a tab's cut-off text opens in place.
+
+Most tooltips named a symbol that was already clear: Close over an ×, Copy, Previous
+day. The key some of them added shows beside the button while ⌘ is held. They cost a
+box over the thing being pointed at. VoiceOver still reads each button's name.
+
+**Reopen when** a button's symbol turns out to be a guess; a better symbol comes first.
 
 ### Dividers resize panes
 
@@ -484,32 +512,58 @@ tab.
 
 **Decided:** a button at the sidebar's top right, level with the traffic lights,
 pins and hides it, in place of a sidebar button in the footer. It shows what a
-click does: a pin while the sidebar floats, an × once it's pinned. The side
-panel, which is only ever open or closed, has the × alone.
+click does: a pin while the sidebar floats, the Mac's sidebar symbol once it's
+pinned. The side panel, which is only ever open or closed, has the × alone.
 
 The footer's sidebar button sat with the page buttons, though it changed the
 window rather than the side panel. A pin reads as what it does, keep this open,
 and the top right of the tabs is free in both states. A filled pin stood for
 pinned at first, on both panels, but it named the state and left the click to be
-guessed; an × says the panel goes away, as it does on a tab and on settings.
+guessed. An × came next, but a few rows down the same × closes a tab, so one symbol
+both ended work and put a list away. The Mac's own symbol is the one Finder and Mail
+hide their sidebars with.
 
 **Reopen when** the header needs that corner for something else.
 
-### The selected tab stands out by brightness, not color
+### The selected tab is part of the terminal
 
-**Decided:** the selected tab's row has a brighter wash, a white bar down its
-left edge, and a semibold title. With the sidebar hidden, its tick on the rail is
-twice as long as the others, and nearly white unless its session is working or
-blocked, when it keeps that color.
+**Decided:** with the sidebar pinned, the selected tab's row takes the terminal's
+surface and runs into the terminal's card, its title semibold. With the sidebar
+floating there's nothing to run into, so the row has a bright wash instead. With it
+hidden, the tab's tick on the rail is twice as long as the others, and nearly white
+unless its session is working or blocked, when it keeps that color.
 
-A wash of 6.5% white with a medium title was too close to the rows around it, and
-to a hovered one, to find at a glance. An accent color would have been the usual
-fix, but color belongs to a session's state, and a colored row would compete with
-the red or orange dot of a session that wants you. The bar repeats the rail's
-tick, so the same mark says "here" with the sidebar in view or away.
+A tab and its terminal are one thing, and drawn as one they need no mark to say so.
+A wash of 6.5% white was too close to a hovered row's to find at a glance, and a
+stronger one with a white bar down its left edge drew the eye more than it helped it.
+An accent color would have been the usual fix, but color belongs to a session's
+state, and a colored row would compete with the red or orange dot of a session that
+wants you. Dimming the other tabs was weighed too, but those are the ones you scan.
 
-**Reopen when** the bar is mistaken for a session's state, or draws the eye ahead
-of a blocked tab.
+**Reopen when** the selected tab is hard to find among many.
+
+### A tab's whole title opens where the tab is
+
+**Decided:** a row that cuts its text off opens to the right, over the terminal,
+0.12 seconds after the pointer comes to it, and at once from one row to the next.
+Its name doesn't move, and neither do the rows around it.
+
+It was a tooltip: a second's wait for each tab, then a box somewhere below the
+pointer, which is no way to tell two tabs with the same name apart. The short wait
+keeps the rows shut as the pointer crosses the sidebar.
+
+**Reopen when** rows opening gets in the way of the terminal.
+
+### The new tab row waits out of sight
+
+**Decided:** the row below the last tab shows while the pointer is in the sidebar or
+⌘ is held, and keeps its place the rest of the time.
+
+A plus on its own sat all day in the column where dots say how sessions are doing.
+⌘T and a double-click on the sidebar open a tab without it. Beside the sidebar's
+button it would have been far from where the tab lands, and crowded the header.
+
+**Reopen when** new users can't find how to open a tab.
 
 ### The sidebar has no footer; the calendar waits in the terminal's corner
 
@@ -659,8 +713,13 @@ Two zellij routes were weighed first.
 What the inbox does well, a nudge that reaches you wherever you are, is still
 worth having for meetings, so Bridge raises its own attention instead
 (CALENDAR-08, CALENDAR-09): the Dock icon bounces when a Join window opens while
-Bridge is in the background, and the calendar button carries a dot until the
-page is seen. The Dock badge stays the count of blocked tabs, so a meeting never
+Bridge is in the background, and the calendar button counts down until the
+page is seen. A dot stood there at first, but only a tooltip said what it meant.
+When a meeting starts and its link hasn't been opened, the calendar opens by itself.
+That's the one thing in Bridge that shows itself unasked, since a missed meeting
+costs more than the interruption: it opens beside the terminal rather than over it,
+once per meeting, and leaves the keyboard alone. Bridge can't see a meeting joined
+some other way, so it opens for those too. The Dock badge stays the count of blocked tabs, so a meeting never
 reads as a session that needs you.
 
 **Reopen when** a read-only calendar permission exists, or the page is wanted

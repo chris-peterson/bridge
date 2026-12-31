@@ -206,8 +206,15 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     private(set) var layout: PaneLayout? { didSet { terminal.dividers = layout?.dividers ?? [] } }
     /// Counts what was asked or heard of the panes, so an answer overtaken by a switch is dropped.
     private(set) var layoutTurn = 0
+    /// As the settings have it, for every tab.
+    static var highlight = PaneHighlight.standard
+    /// One batch at a time, so the last switch's colors are the last zellij is given.
+    private let colorQueue = DispatchQueue(label: "bridge.pane.colors", qos: .userInteractive)
     /// Panes that opened and haven't had the focus yet.
     private var openedPanes: Set<String> = []
+    /// What a pane in view closing did, until zellij says what it left: only then is the tab's
+    /// title the pane that has the focus now, and not the closed one.
+    private var closing: PaneChange?
     /// Whether zellij is being asked where the panes are as they're resized, and is to be asked
     /// again once it answers.
     private var isTracking = false
@@ -231,8 +238,7 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     private var findText: String?
 
     var onChange: ((TabSession) -> Void)?
-    /// The panes moved, or the focus did: to a pane that was already there when `switched`.
-    var onLayout: ((_ tab: TabSession, _ switched: Bool) -> Void)?
+    var onLayout: ((TabSession, PaneChange) -> Void)?
     /// The client exited; the owner decides between detached and ended.
     var onClientExit: ((TabSession) -> Void)?
 
@@ -343,12 +349,19 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         switch event {
         case .opened(let id):
             openedPanes.insert(id)
+        case .closed(let id):
+            openedPanes.remove(id)
+            guard layout?.panes.contains(where: { $0.id == id }) == true else { break }
+            closing = .moved
+            layout?.panes.removeAll { $0.id == id }
         case .focused(let id):
             let isNew = openedPanes.remove(id) != nil
             guard var next = layout, next.focused != id, next.panes.contains(where: { $0.id == id }) else { break }
             next.focused = id
-            layout = next
-            onLayout?(self, !isNew)
+            take(next)
+            let change: PaneChange = isNew ? .moved : .switched
+            if closing != nil { closing = change }
+            onLayout?(self, closing == nil ? change : .moved)
         case .changed:
             break
         }
@@ -393,8 +406,31 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         guard layoutTurn == turn else { return }
         if let focused = panes.focused { pane = focused }
         guard let next = panes.layout else { return }
+        take(next)
+        let closed = closing
+        closing = nil
+        onLayout?(self, closed == nil ? .moved : next.panes.count == 1 ? .leftOne : closed ?? .moved)
+    }
+
+    /// Highlights the focused pane again, once the setting for it has changed.
+    func updateHighlight() {
+        if let layout { take(layout) }
+    }
+
+    /// Keeps `next`, and has zellij highlight its focused pane.
+    private func take(_ next: PaneLayout) {
+        var next = next
+        if state == .running, let zellij {
+            let colors = Array(next.recolor(for: Self.highlight)), session = sessionName
+            if !colors.isEmpty {
+                colorQueue.async {
+                    DispatchQueue.concurrentPerform(iterations: colors.count) {
+                        zellij.colorPane(session: session, pane: colors[$0].key, background: colors[$0].value)
+                    }
+                }
+            }
+        }
         layout = next
-        onLayout?(self, false)
     }
 
     // MARK: Find (SHORTCUT-13)

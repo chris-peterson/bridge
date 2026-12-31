@@ -32,7 +32,7 @@ final class SettingsStore {
         let source = config.line(for: "font")
         let options = Self.fontOptions(chosen: config.fontName, ligatures: config.ligatures != false)
         let size = Double(TerminalStyle.load(config: config).font.pointSize)
-        let inactive = InactivePanes(config), inactiveSource = config.line(for: "inactive-panes")
+        let highlight = PaneHighlight(config)
         return SettingsSnapshot(
             path: url.path,
             rows: [
@@ -49,14 +49,9 @@ final class SettingsStore {
                       control: .init(kind: "slider", key: "interfaceScale", value: .number(Interface.scale(config.interfaceScale)),
                                      min: Interface.minimumScale, max: Interface.maximumScale, step: Interface.scaleStep,
                                      marks: Interface.marks)),
-                .init(label: "Inactive pane dimming", value: Interface.percent(inactive.dim), source: inactiveSource,
-                      control: .init(kind: "stepper", key: "inactiveDim", value: .number(inactive.dim),
-                                     min: 0, max: InactivePanes.maximumDim, step: InactivePanes.dimStep)),
-                .init(label: "Inactive pane blur", value: inactive.blur == 0 ? "Off" : "\(KDL.literal(.number(inactive.blur))) pt", source: inactiveSource,
-                      control: .init(kind: "stepper", key: "inactiveBlur", value: .number(inactive.blur),
-                                     min: 0, max: InactivePanes.maximumBlur, step: InactivePanes.blurStep)),
-                .init(label: "Inactive pane outline", value: inactive.outline ? "On" : "Off", source: inactiveSource,
-                      control: .init(kind: "toggle", key: "inactiveOutline", value: .bool(inactive.outline))),
+                .init(label: "Active pane highlight", value: highlight.amount == 0 ? "Off" : Interface.percent(highlight.amount), source: config.line(for: "active-pane"),
+                      control: .init(kind: "stepper", key: "paneHighlight", value: .number(highlight.amount),
+                                     min: 0, max: PaneHighlight.maximum, step: PaneHighlight.step)),
                 .init(label: "Calendar page (⌘J)", value: config.calendarOn ? "On" : "Off", source: config.calendar.map { "calendar \($0)" },
                       control: .init(kind: "toggle", key: "calendar", value: .bool(config.calendarOn))),
                 .init(label: "Editor (⌘-click)", value: config.editorCommand, source: config.line(for: "editor"),
@@ -107,15 +102,9 @@ final class SettingsStore {
         case "interfaceScale":
             guard let raw = (value as? NSNumber)?.doubleValue else { return }
             next.interfaceScale = Interface.scale(raw)
-        case "inactiveDim":
-            guard let dim = (value as? NSNumber)?.doubleValue else { return }
-            next.inactiveDim = InactivePanes(blur: 0, dim: dim, outline: true).dim
-        case "inactiveBlur":
-            guard let blur = (value as? NSNumber)?.doubleValue else { return }
-            next.inactiveBlur = InactivePanes(blur: blur, dim: 0, outline: true).blur
-        case "inactiveOutline":
-            guard let on = value as? Bool else { return }
-            next.inactiveOutline = on
+        case "paneHighlight":
+            guard let amount = (value as? NSNumber)?.doubleValue else { return }
+            next.paneHighlight = PaneHighlight(amount).amount
         case "calendar":
             guard let on = value as? Bool else { return }
             next.calendar = on
@@ -130,8 +119,7 @@ final class SettingsStore {
             return
         }
         guard next != config else { return }
-        let node = ["calendar": "calendar", "editor": "editor", "interfaceScale": "interface",
-                    "inactiveBlur": "inactive-panes", "inactiveDim": "inactive-panes", "inactiveOutline": "inactive-panes"][key] ?? "font"
+        let node = ["calendar": "calendar", "editor": "editor", "interfaceScale": "interface", "paneHighlight": "active-pane"][key] ?? "font"
         let text = (try? String(contentsOf: url, encoding: .utf8)) ?? BridgeConfig.template
         let edited = ConfigEdit.set(node, to: next.line(for: node), in: text)
         do {
@@ -217,13 +205,8 @@ extension BridgeConfig {
             return parts.joined(separator: " ")
         case "interface":
             return interfaceScale.map { "interface scale=\(KDL.literal(.number($0)))" }
-        case "inactive-panes":
-            guard inactiveBlur != nil || inactiveDim != nil || inactiveOutline != nil else { return nil }
-            var parts = ["inactive-panes"]
-            if let inactiveBlur { parts.append("blur=\(KDL.literal(.number(inactiveBlur)))") }
-            if let inactiveDim { parts.append("dim=\(KDL.literal(.number(inactiveDim)))") }
-            if let inactiveOutline { parts.append("outline=\(inactiveOutline)") }
-            return parts.joined(separator: " ")
+        case "active-pane":
+            return paneHighlight.map { "active-pane highlight=\(KDL.literal(.number($0)))" }
         case "calendar":
             return calendar.map { "calendar \($0)" }
         case "editor":

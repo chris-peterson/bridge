@@ -20,18 +20,39 @@ final class SidebarView: NSView {
     static let bottomInset: CGFloat = 8
     static let inset: CGFloat = 8
     static let spacing: CGFloat = 2
+    private static let pencilWidth: CGFloat = 22
+    /// How much of the terminal card the pinned sidebar covers: the card's border, so the selected
+    /// tab runs into the terminal without a line between them.
+    static let seam: CGFloat = 1
 
     private let scroll = NSScrollView()
     private let document = FlippedView()
-    /// At the top right of the tabs: an × that hides the pinned sidebar, or a pin that keeps
-    /// the floating one open (SIDEBAR-07).
+    /// At the top right of the tabs: the Mac's sidebar symbol, which hides the pinned sidebar, or a
+    /// pin that keeps the floating one open (SIDEBAR-07). An × would read as a tab's, which closes.
     private let pinButton = HoverButton()
     /// That button's key, shown beside it while ⌘ is held, as the tabs show theirs (SIDEBAR-10).
     private let pinHint = NSTextField(labelWithString: "⌘/")
     private let newTabRow = NewTabRow()
     private let nameField = NSTextField(labelWithString: "")
+    /// Names the workspace (WORKSPACE-03): a pencil after its name, or an offer to add one. Out of
+    /// sight until the pointer is in the header or ⌘ is held.
+    private let renameButton = HoverButton()
+    private var headerArea: NSTrackingArea?
+    private var headerHover = false { didSet { if headerHover != oldValue { updateRename() } } }
+    private var commandHeld = false { didSet { if commandHeld != oldValue { updateRename() } } }
     private(set) var cards: [TabCardView] = []
     private var draggingCard: TabCardView?
+    /// The copy of a row that opens over the terminal to show its text whole (SIDEBAR-11), and the
+    /// row it's of.
+    private let whole = TabCardView(tabID: "")
+    private(set) var openedCard: TabCardView?
+    private var openTimer: Timer?
+    private var lastOpened: TimeInterval = 0
+    static let openDelay: TimeInterval = 0.12
+    /// Puts the open row in the window, over the terminal; the sidebar can't draw past itself.
+    var onOpenRow: ((NSView) -> Void)?
+    /// The right edge an open row may reach, in the window's root view.
+    var openLimit: (() -> CGFloat)?
 
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
@@ -52,6 +73,9 @@ final class SidebarView: NSView {
         didSet {
             nameField.stringValue = workspaceName ?? ""
             nameField.isHidden = workspaceName == nil
+            renameButton.title = workspaceName == nil ? "Add a name" : ""
+            renameButton.setAccessibilityLabel(workspaceName == nil ? "Name Workspace" : "Rename Workspace")
+            needsLayout = true
         }
     }
 
@@ -86,8 +110,35 @@ final class SidebarView: NSView {
         nameField.textColor = Theme.tertiaryText
         nameField.lineBreakMode = .byTruncatingTail
         nameField.isHidden = true
-        nameField.toolTip = "Double-click to rename the workspace"
         addSubview(nameField)
+        renameButton.symbol("pencil", size: 12, weight: .semibold, name: "Name Workspace")
+        renameButton.title = "Add a name"
+        renameButton.font = nameField.font
+        renameButton.imagePosition = .imageTrailing
+        renameButton.imageHugsTitle = true
+        renameButton.target = self
+        renameButton.action = #selector(renameClicked)
+        addSubview(renameButton)
+        updateRename()
+
+        whole.onHover = { [weak self] _, inside in if !inside { self?.closeRow() } }
+        whole.onMouseDown = { [weak self] _, event in
+            guard let self, let card = self.openedCard else { return }
+            self.closeRow()
+            self.mouseDown(on: card, event: event)
+        }
+        whole.onClose = { [weak self] _ in
+            guard let self, let card = self.openedCard else { return }
+            self.closeRow()
+            card.onClose?(card)
+        }
+        whole.contextMenu = { [weak self] _ in self?.openedCard.flatMap { self?.contextMenu(for: $0) } }
+        whole.onContextMenu = { [weak self] open in
+            self?.isInteracting = open
+            if !open { self?.closeRow() }
+        }
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
 
         updateChrome()
     }
@@ -102,14 +153,20 @@ final class SidebarView: NSView {
         layer?.cornerRadius = floating ? 10 : 0
         layer?.borderWidth = floating ? 1 : 0
         layer?.borderColor = Theme.hairline.cgColor
-        // The tooltip first: the symbol takes its accessibility description from it.
-        pinButton.toolTip = floating ? "Pin Sidebar (⌘/)" : "Hide Sidebar (⌘/)"
         if floating {
-            pinButton.symbol("pin", size: 12)
+            pinButton.symbol("pin", size: 12, name: "Pin Sidebar")
         } else {
-            pinButton.symbol("xmark", size: 12, weight: .semibold)
+            pinButton.symbol("sidebar.left", size: 13, name: "Hide Sidebar")
         }
         pinButton.isOn = !floating
+        closeRow()
+        needsLayout = true
+    }
+
+    private func updateRename() {
+        let shown = headerHover || commandHeld
+        renameButton.isHidden = !shown
+        nameField.textColor = shown ? Theme.secondaryText : Theme.tertiaryText
         needsLayout = true
     }
 
@@ -126,16 +183,21 @@ final class SidebarView: NSView {
             let frame = host.convert(zoom.frame, to: nil)
             nameStart = NSPoint(x: frame.maxX + 12 - restingOffset.x, y: contentHeight - frame.midY - restingOffset.y)
         }
-        // The pin or × sits at the top right, level with the traffic lights and the name.
+        // The button sits at the top right, level with the traffic lights and the name.
         let pinSize = NSSize(width: 26, height: 22)
-        pinButton.frame = NSRect(x: bounds.width - Self.inset - pinSize.width, y: (nameStart.y - pinSize.height / 2).rounded(),
+        pinButton.frame = NSRect(x: bounds.width - overlap - Self.inset - pinSize.width, y: (nameStart.y - pinSize.height / 2).rounded(),
                                  width: pinSize.width, height: pinSize.height)
         let hintSize = (14 * TabCardView.textSize / 13).rounded()
         pinHint.font = .systemFont(ofSize: (TabCardView.textSize * 0.85).rounded(), weight: .regular)
         let hintWidth = ceil(pinHint.intrinsicContentSize.width)
         pinHint.frame = NSRect(x: pinButton.frame.minX - hintWidth, y: (nameStart.y - hintSize / 2).rounded(), width: hintWidth, height: hintSize)
-        let nameEnd = pinHint.isHidden ? pinButton.frame.minX : pinHint.frame.minX
-        nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: max(0, nameEnd - nameStart.x - 6), height: 16)
+        // The pencil and the hint take room the name isn't using, or cover its end: it never moves.
+        let room = max(0, (pinHint.isHidden ? pinButton.frame.minX : pinHint.frame.minX) - 6 - nameStart.x)
+        let nameRoom = renameButton.isHidden ? room : max(0, room - Self.pencilWidth)
+        let nameWidth = nameField.isHidden ? 0 : min(ceil(nameField.widthToShowWhole), nameRoom)
+        nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: nameWidth, height: 16)
+        renameButton.frame = NSRect(x: nameField.frame.maxX, y: nameStart.y - 10,
+                                    width: nameField.isHidden ? min(room, ceil(renameButton.intrinsicContentSize.width)) : Self.pencilWidth, height: 20)
 
         let top = Self.headerHeight
         let bottom = Self.bottomInset
@@ -156,13 +218,94 @@ final class SidebarView: NSView {
         byID.values.forEach { $0.removeFromSuperview() }
         let structural = next.map(\.tabID) != cards.map(\.tabID)
         cards = next
-        let commandHeld = models.first?.model.commandHeld ?? false
+        commandHeld = models.first?.model.commandHeld ?? false
         newTabRow.commandHeld = commandHeld
         if pinHint.isHidden == commandHeld {
             pinHint.isHidden = !commandHeld
             needsLayout = true
         }
-        if structural { layoutCards(animated: draggingCard != nil) }
+        if structural {
+            closeRow()
+            layoutCards(animated: draggingCard != nil)
+        } else if let openedCard {
+            whole.model = openedCard.model
+            placeRow()
+        }
+    }
+
+    /// The part of the sidebar's width that lies over the terminal card.
+    private var overlap: CGFloat { floating ? 0 : Self.seam }
+
+    // MARK: A row's whole text
+
+    /// Opens a row that cuts its text off after a moment, so crossing the sidebar doesn't set them
+    /// off, or at once where another was just open: that's someone looking for a tab.
+    private func hover(_ card: TabCardView, _ inside: Bool) {
+        if inside {
+            openTimer?.invalidate()
+            guard !isInteracting, card !== openedCard else { return }
+            closeRow()
+            guard card.isCut else { return }
+            if ProcessInfo.processInfo.systemUptime - lastOpened < 0.4 { return openRow(card) }
+            openTimer = Timer.scheduledTimer(withTimeInterval: Self.openDelay, repeats: false) { [weak self, weak card] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let card, !self.isInteracting else { return }
+                    self.openRow(card)
+                }
+            }
+        } else if card === openedCard {
+            // Off the row, but still on what it opened out to.
+            guard let host = whole.superview, let window, !isInteracting else { return }
+            if !whole.frame.contains(host.convert(window.mouseLocationOutsideOfEventStream, from: nil)) { closeRow() }
+        } else if openedCard == nil {
+            openTimer?.invalidate()
+        }
+    }
+
+    /// Shows `card`'s text whole from where the row already is, over the terminal.
+    func openRow(_ card: TabCardView) {
+        // A row half scrolled away has no place to open from.
+        guard scroll.documentVisibleRect.insetBy(dx: 0, dy: -1).contains(card.frame) else { return }
+        openedCard = card
+        whole.model = card.model
+        whole.reach = card.reach
+        whole.rowWidth = card.bounds.width
+        whole.setHovering(true)
+        onOpenRow?(whole)
+        placeRow()
+    }
+
+    private func placeRow() {
+        guard let openedCard, let host = whole.superview else { return }
+        var frame = host.convert(openedCard.bounds, from: openedCard)
+        frame.size.width = max(frame.width, min(openedCard.fittingWidth, (openLimit?() ?? host.bounds.maxX) - frame.minX))
+        whole.frame = frame
+    }
+
+    func closeRow() {
+        openTimer?.invalidate()
+        guard openedCard != nil else { return }
+        openedCard = nil
+        whole.removeFromSuperview()
+        lastOpened = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Whether an open row is under `point`, in the window: the sidebar stays for it.
+    func openRowContains(_ point: NSPoint) -> Bool {
+        whole.superview.map { whole.frame.contains($0.convert(point, from: nil)) } ?? false
+    }
+
+    @objc private func scrolled() { closeRow() }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        if newSize != frame.size { closeRow() }
+        super.setFrameSize(newSize)
+    }
+
+    /// The pointer in the sidebar and on tab `index`, or gone, for the debug hook, which has no pointer.
+    func debugHover(_ index: Int?) {
+        newTabRow.near = index != nil
+        if let index, cards.indices.contains(index) { hover(cards[index], true) } else { closeRow() }
     }
 
     private func makeCard(id: String) -> TabCardView {
@@ -172,6 +315,7 @@ final class SidebarView: NSView {
             guard let self, let index = self.cards.firstIndex(of: card) else { return }
             self.onClose?(index)
         }
+        card.onHover = { [weak self] card, inside in self?.hover(card, inside) }
         card.contextMenu = { [weak self] card in self?.contextMenu(for: card) }
         card.onContextMenu = { [weak self] open in self?.isInteracting = open }
         document.addSubview(card)
@@ -194,7 +338,7 @@ final class SidebarView: NSView {
     }
 
     private func frame(forIndex index: Int) -> NSRect {
-        let width = max(0, scroll.contentSize.width - Self.inset * 2)
+        let width = max(0, scroll.contentSize.width - overlap - Self.inset * 2)
         return NSRect(x: Self.inset, y: CGFloat(index) * (TabCardView.height + Self.spacing), width: width, height: TabCardView.height)
     }
 
@@ -206,12 +350,21 @@ final class SidebarView: NSView {
         NSAnimationContext.runAnimationGroup { context in
             context.duration = animated ? 0.18 : 0
             context.allowsImplicitAnimation = animated
+            for card in cards { card.reach = floating ? 0 : Self.inset + Self.seam }
             for (index, card) in cards.enumerated() where card !== draggingCard {
                 let target = frame(forIndex: index)
                 if animated { card.animator().frame = target } else { card.frame = target }
             }
             if animated { newTabRow.animator().frame = row } else { newTabRow.frame = row }
         }
+    }
+
+    /// The narrowest frame that shows every tab's text, and the workspace's name, whole.
+    var fittingWidth: CGFloat {
+        let tabs = (cards.map(\.fittingWidth).max() ?? 0) + Self.inset * 2 + overlap
+        guard !nameField.isHidden else { return tabs }
+        let name = nameField.frame.minX + ceil(nameField.widthToShowWhole) + Self.pencilWidth
+        return max(tabs, ceil(name + 6 + pinHint.frame.width + pinButton.frame.width + Self.inset + overlap))
     }
 
     /// After `TabCardView.textSize` changes.
@@ -282,6 +435,12 @@ final class SidebarView: NSView {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        let header = NSTrackingArea(rect: NSRect(x: 0, y: 0, width: bounds.width, height: Self.headerHeight),
+                                    options: [.mouseEnteredAndExited, .activeAlways], owner: self)
+        addTrackingArea(header)
+        headerArea = header
+        // It may have slid in under a pointer that hasn't moved since.
+        if let window { newTabRow.near = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -293,10 +452,20 @@ final class SidebarView: NSView {
         }
     }
 
-    override func mouseEntered(with event: NSEvent) { onHover?(true) }
-    override func mouseExited(with event: NSEvent) { onHover?(false) }
+    override func mouseEntered(with event: NSEvent) {
+        if event.trackingArea === headerArea { return headerHover = true }
+        newTabRow.near = true
+        onHover?(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if event.trackingArea === headerArea { return headerHover = false }
+        newTabRow.near = false
+        onHover?(false)
+    }
 
     @objc private func toggleClicked() { onTogglePin?() }
+    @objc private func renameClicked() { onRenameWorkspace?() }
 }
 
 /// A menu item that runs a closure.

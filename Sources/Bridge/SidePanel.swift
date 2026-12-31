@@ -14,6 +14,8 @@ protocol SidePanelHost: AnyObject {
     var calendarEnabled: Bool { get }
     /// The calendar page opened, so the meetings starting now are seen (CALENDAR-09).
     func calendarSeen()
+    /// The user opened a meeting's link from the calendar page (CALENDAR-13).
+    func joinedMeeting(_ id: String)
 }
 
 /// The settings page's content: each setting with its current value, and the file they live in.
@@ -163,6 +165,11 @@ final class SidePanel: NSView, WKNavigationDelegate {
     /// While ⌘ is held, the page shows the key that toggles it beside its × (SESSION-10).
     func setCommandHeld(_ held: Bool) {
         call("bridge.commandHeld", held)
+    }
+
+    /// Draws the eye to meetings that started without the user (CALENDAR-13).
+    func callToMeetings(_ ids: Set<String>) {
+        call("bridge.callToMeetings", Array(ids))
     }
 
     func showSession(_ snapshot: TabInfoSnapshot) {
@@ -337,6 +344,7 @@ final class SidePanel: NSView, WKNavigationDelegate {
         case "open":
             if let string = message["url"] as? String, let url = URL(string: string), ["http", "https"].contains(url.scheme) {
                 NSWorkspace.shared.open(url)
+                (message["meeting"] as? String).map { host?.joinedMeeting($0) }
             }
         case "reveal":
             if let path = message["path"] as? String {

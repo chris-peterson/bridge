@@ -162,8 +162,8 @@
     },
     settings: {
       still: 1,
-      height: 1075,
-      names: ['Terminal font', 'Font size', 'Ligatures', 'Interface scale', 'Inactive pane dimming', 'Inactive pane blur', 'Inactive pane outline', 'Calendar page (⌘J)', 'Editor (⌘-click)'],
+      height: 905,
+      names: ['Terminal font', 'Font size', 'Ligatures', 'Interface scale', 'Active pane highlight', 'Calendar page (⌘J)', 'Editor (⌘-click)'],
       start: () => ({ ...agents(), size: 15 }),
       beats: [
         { say: 'The text is a little small.' },
@@ -199,6 +199,7 @@
     calendar: svg(16, '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17"/>'),
     folder: svg(16, '<path d="M3 18V6.5A1.5 1.5 0 0 1 4.5 5h4l2 2.5h9A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/>'),
     info: svg(16, '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/>'),
+    sidebar: svg(18, '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14"/>'),
     close: svg(18, '<path d="M6 6l12 12M18 6L6 18"/>'),
     chevron: svg(14, '<path d="M6 9l6 6 6-6"/>'),
     pause: '<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2.5" y="1.5" width="3.2" height="11" rx="1"/><rect x="8.3" y="1.5" width="3.2" height="11" rx="1"/></svg>',
@@ -224,7 +225,7 @@
 .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
 .unpinned .lights { opacity: 0; }
 
-.side { position: absolute; left: 0; top: 0; bottom: 0; width: var(--side); transition: transform .24s ease; }
+.side { position: absolute; left: 0; top: 0; bottom: 0; width: var(--side); z-index: 1; transition: transform .24s ease; }
 .unpinned .side { transform: translateX(-100%); }
 /* Tabs and settings are sized as a share of the terminal's font, so they grow with it. */
 .tabs, .settings { zoom: var(--grow, 1); }
@@ -233,8 +234,10 @@
 .cmd .key { opacity: 1; }
 .tabs { position: absolute; left: 8px; right: 8px; top: 36px; }
 .tab { position: relative; height: 64px; margin-bottom: 2px; padding: 8px 12px 0 26px; border-radius: 7px; color: #a9adc1; }
-.tab.sel { background: rgba(255,255,255,.14); color: #f8f8f2; font-weight: 600; }
-.tab.sel::before { content: ''; position: absolute; left: 3px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: #f8f8f2; }
+.tab.sel { background: #282a36; color: #f8f8f2; font-weight: 600; border-radius: 8px 0 0 8px; }
+/* The selected tab runs into the terminal, over its border, and flares into its edge. */
+.tab.sel::after { content: ''; position: absolute; left: 100%; top: -8px; bottom: -8px; width: 9px; background: radial-gradient(circle at 0 0, transparent 7.5px, #282a36 8px) 0 0 / 8px 8px no-repeat, radial-gradient(circle at 0 100%, transparent 7.5px, #282a36 8px) 0 100% / 8px 8px no-repeat, linear-gradient(#282a36, #282a36) 0 8px / 100% calc(100% - 16px) no-repeat; }
+.unpinned .tab.sel { background: rgba(255,255,255,.14); border-radius: 7px; } .unpinned .tab.sel::after { display: none; }
 .tab .t { display: flex; align-items: center; height: 25px; }
 .tab .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab .key { font-weight: 400; }
@@ -248,7 +251,8 @@
 .dot.blocked { visibility: visible; background: #ff5555; box-shadow: 0 0 8px 1px #ff5555; }
 .playing .tab .dot.working, .playing .tab .dot.blocked, .playing .left .dot.working { animation: pulse 1.4s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: .45; } }
-.new { display: flex; align-items: center; justify-content: space-between; height: 42px; padding: 0 12px 0 5px; color: #6f7390; }
+.new { display: flex; align-items: center; gap: 4px; height: 42px; padding: 0 12px 0 5px; color: #a9adc1; opacity: 0; }
+.new .name { flex: 1; } .cmd .new, .near .new { opacity: 1; }
 
 .rail { position: absolute; left: 5px; top: 52px; display: grid; gap: 5px; opacity: 0; transition: opacity .2s; }
 .unpinned .rail { opacity: 1; }
@@ -262,10 +266,8 @@
 .panes { position: absolute; inset: 0; display: flex; font: var(--size, 15px)/1.42 'JetBrains Mono', Menlo, monospace; color: #f8f8f2; }
 .pane { flex: 1; min-width: 0; padding: 10px 10px; overflow: hidden; }
 .pane + .pane { border-left: 1px solid #50fa7b; }
-/* The panes without the focus, set back as inactive-panes does by default. */
-.pane.away { position: relative; }
-.pane.away::after { content: ""; position: absolute; inset: 0 3px 0 0; border-radius: 6px; background: rgba(40,42,54,.3); backdrop-filter: blur(.5px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
-.pane + .pane.away::after { inset: 0 0 0 3px; }
+/* The pane with the focus, lit as active-pane does by default, its cells short of the edges. */
+.pane.active { background: linear-gradient(#343641, #343641) 4px 6px / calc(100% - 8px) calc(100% - 12px) no-repeat; }
 .line { min-height: 1.42em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .line b { font-weight: 500; }
 .playing .line.fresh { animation: print .01s linear both; animation-delay: var(--wait); }
@@ -278,8 +280,8 @@
 .corner { position: absolute; top: 10px; display: flex; align-items: center; gap: 7px; opacity: 0; transition: opacity .12s; color: #a9adc1; }
 .corner.right { right: 10px; } .corner.left-top { left: 10px; }
 .cmd .corner.right, .cmd.unpinned .corner.left-top { opacity: 1; }
-.corner span { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 500; background: #44475a; border: 1px solid rgba(255,255,255,.07); }
-.corner .cal { height: 30px; border-radius: 8px; color: #8d91ab; }
+.corner span { display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 11px; border-radius: 6px; font-size: 16px; font-weight: 500; background: #44475a; border: 1px solid rgba(255,255,255,.07); }
+.corner .cal { height: 42px; border-radius: 8px; color: #8d91ab; } .corner svg { width: 18px; height: 18px; }
 
 .over { position: absolute; left: 50%; top: 58px; width: min(560px, calc(100% - 24px)); transform: translateX(-50%); border-radius: 12px; background: #1e1f29; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 14px 40px rgba(0,0,0,.45); overflow: hidden; visibility: hidden; opacity: 0; transition: opacity .12s; }
 .over.on { visibility: visible; opacity: 1; }
@@ -388,7 +390,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
             <div class="window">
               <div class="lights"><i></i><i></i><i></i></div>
               <div class="rail"></div>
-              <div class="side"><div class="pin"><span class="key">⌘/</span>${ICONS.close}</div><div class="tabs"></div></div>
+              <div class="side"><div class="pin"><span class="key">⌘/</span>${ICONS.sidebar}</div><div class="tabs"></div></div>
               <div class="card">
                 <div class="panes"></div>
                 <div class="corner left-top"><span>${ICONS.pinOutline}⌘/</span></div>
@@ -528,11 +530,13 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
       pointer.style.left = `${(spot.left + spot.width / 2 - stage.left) / k}px`;
       pointer.style.top = `${(spot.top + spot.height / 2 - stage.top) / k}px`;
       pointer.classList.add('on');
+      this.$('.scaled').classList.toggle('near', target !== 'dock');
     }
 
     release() {
       this.$('.keys').classList.remove('on');
       this.$('.pointer').classList.remove('on', 'down');
+      this.$('.scaled').classList.remove('near');
     }
 
     /* ── Playing ── */
@@ -590,7 +594,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
 
       this.fill('.tabs', s.tabs.map((t, i) => `<div class="tab ${t.color || ''} ${i === s.sel ? 'sel' : ''}"><i class="dot ${t.color || ''}"></i>
         <div class="t"><span class="name">${esc([t.lead, t.title].filter(Boolean).join(' '))}</span><span class="key">⌘${i + 1}</span></div><div class="s">${esc(t.sub)}</div></div>`).join('')
-        + `<div class="new">${ICONS.plus}<span class="key">⌘T</span></div>`);
+        + `<div class="new">${ICONS.plus}<span class="name">New tab</span><span class="key">⌘T</span></div>`);
       this.fill('.rail', s.tabs.map((t, i) => `<i class="${t.color || ''} ${i === s.sel ? 'sel' : ''}"></i>`).join(''));
       this.fill('.left ul', s.tabs.map(t => `<li><i class="dot ${t.color || ''}"></i><span>bridge-${t.id}</span><span>${esc(t.title)}</span><span>${t.color || ''}</span></li>`).join(''));
 
@@ -628,7 +632,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
       while (box.children.length < tab.panes.length) box.append(Object.assign(document.createElement('div'), { className: 'pane' }));
       tab.panes.forEach((lines, p) => {
         const pane = box.children[p];
-        pane.classList.toggle('away', p !== (tab.focus || 0));
+        pane.classList.toggle('active', tab.panes.length > 1 && p === (tab.focus || 0));
         while (pane.children.length > lines.length) pane.lastChild.remove();
         let wait = 0;
         lines.forEach((line, i) => {
@@ -670,9 +674,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
         [`<div class="ctl"><i>−</i> ${s.size} pt <i class="plus">+</i></div>`, font],
         ['<div class="toggle lit"></div>', font],
         ['<span style="color:#f8f8f2">120%</span>', 'Default', '<div class="slide"><i></i></div>'],
-        ['<div class="ctl"><i>−</i> 30% <i class="plus">+</i></div>', 'Default'],
-        ['<div class="ctl"><i>−</i> 0.5 pt <i class="plus">+</i></div>', 'Default'],
-        ['<div class="toggle lit"></div>', 'Default'],
+        ['<div class="ctl"><i>−</i> 6% <i class="plus">+</i></div>', 'Default'],
         ['<div class="toggle"></div>', 'Default'],
         ['<div class="ctl" style="font:15px ui-monospace,Menlo,monospace">code --goto</div>', 'Default'],
       ];

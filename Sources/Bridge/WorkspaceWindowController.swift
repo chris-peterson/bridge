@@ -97,7 +97,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// Whether that is a pane.
     private var jumpToPane = false
     /// Sets back the panes without the focus (TAB-19).
-    private let paneShade = PaneShadeView(frame: .zero)
     /// The workspace's name over the card while the sidebar is hidden (WORKSPACE-05).
     private let nameOverlay = WorkspaceNameOverlay(frame: .zero)
     private var jumpShown = 0
@@ -316,8 +315,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         placeholder.textColor = Theme.tertiaryText
         placeholder.alignment = .center
         card.addSubview(placeholder)
-        paneShade.isHidden = true
-        card.addSubview(paneShade)
 
         rail.onHover = { [weak self] inside in self?.railHover(inside) }
         root.addSubview(rail)
@@ -347,6 +344,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             self.layoutRoot()
         }
         resizeHandle.onEnd = { [weak self] in self?.onNeedsSave?() }
+        resizeHandle.onDoubleClick = { [weak self] in
+            guard let self else { return }
+            self.sidebarWidth = min(max(Self.minimumSidebarWidth, self.sidebar.fittingWidth - SidebarView.seam), Self.maximumSidebarWidth)
+            self.layoutRoot()
+            self.onNeedsSave?()
+        }
         root.addSubview(resizeHandle)
 
         toast.alphaValue = 0
@@ -364,7 +367,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             self?.onNeedsSave?()
         }
         root.addSubview(panelResizeHandle)
-        jumpOverlay.keyFirst = true
         jumpOverlay.alphaValue = 0
         root.addSubview(jumpOverlay)
         nameOverlay.isHidden = true
@@ -389,6 +391,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         sidebar.onNewTab = { [weak self] in self?.newTab() }
         sidebar.onTogglePin = { [weak self] in self?.togglePinned() }
         sidebar.onHover = { [weak self] inside in self?.sidebarHover(inside) }
+        sidebar.onOpenRow = { [weak self] row in
+            guard let self else { return }
+            self.root.addSubview(row, positioned: .above, relativeTo: self.resizeHandle)
+        }
+        sidebar.openLimit = { [weak self] in (self?.card.frame.maxX ?? 0) - 12 }
         sidebar.onRenameWorkspace = { [weak self] in self?.renameWorkspace() }
     }
 
@@ -407,7 +414,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         cornerZone.isHidden = pinned
         if pinned {
             rail.isHidden = true
-            sidebarHost.frame = NSRect(x: 0, y: 0, width: sidebarWidth, height: bounds.height)
+            sidebarHost.frame = NSRect(x: 0, y: 0, width: sidebarWidth + SidebarView.seam, height: bounds.height)
             resizeHandle.frame = NSRect(x: sidebarWidth - 3, y: 0, width: 7, height: bounds.height)
             card.frame = NSRect(x: sidebarWidth, y: Self.gutter, width: bounds.width - sidebarWidth - gutter, height: bounds.height - Self.gutter * 2)
         } else {
@@ -423,7 +430,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         for tab in store.tabs where tab.terminal.frame != content {
             tab.terminal.frame = content
         }
-        updatePaneShade()
         placeholder.frame = NSRect(x: 0, y: card.bounds.midY - 10, width: card.bounds.width, height: 20)
         toast.frame = toastFrame(width: toast.frame.width)
         jumpOverlay.frame = jumpFrame(width: jumpWidth)
@@ -435,17 +441,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         devFrame?.frame = full
         devFrame?.cardFrame = card.frame
         topEdge.isHidden = !inFullScreen
-        let cornerSize = Self.calendarZoneSize, buttonSize = CalendarCornerButton.size
         calendarZone.isHidden = !calendarEnabled
-        calendarZone.frame = NSRect(x: card.frame.maxX - cornerSize.width, y: card.frame.maxY - cornerSize.height,
-                                    width: cornerSize.width, height: cornerSize.height)
-        calendarCorner.frame = NSRect(x: card.frame.maxX - Self.calendarCornerInset - buttonSize,
-                                      y: card.frame.maxY - Self.calendarCornerInset - buttonSize, width: buttonSize, height: buttonSize)
+        placeCalendarCorner()
         pinHint.frame = NSRect(x: card.frame.minX + Self.calendarCornerInset, y: card.frame.maxY - Self.calendarCornerInset - KeyHintPill.height,
                                width: pinHint.idealWidth, height: KeyHintPill.height)
-        let hintWidth = calendarHint.idealWidth
-        calendarHint.frame = NSRect(x: calendarCorner.frame.minX - 6 - hintWidth,
-                                    y: (calendarCorner.frame.midY - KeyHintPill.height / 2).rounded(), width: hintWidth, height: KeyHintPill.height)
         topEdge.frame = NSRect(x: 0, y: full.height - Self.topEdgeHeight, width: full.width, height: Self.topEdgeHeight)
         exitFullScreen.frame = exitFullScreenFrame
     }
@@ -518,12 +517,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     private var terminalFrame: NSRect { card.bounds.insetBy(dx: 8, dy: 6) }
 
-    /// Shades the selected tab's panes as it last heard they lie.
-    private func updatePaneShade(animated: Bool = false) {
-        paneShade.frame = card.bounds
-        let tab = store.selected.flatMap { $0.state == .running ? $0 : nil }
+    /// Where the focused pane lies in the window while the selected tab is split.
+    private var focusedPaneFrame: NSRect? {
+        guard let tab = store.selected, tab.state == .running, let layout = tab.layout, layout.panes.count > 1,
+              let pane = layout.focusedPane, let cell = tab.terminal.cellSize else { return nil }
         let frame = terminalFrame
-        paneShade.show(tab?.layout, cell: tab?.terminal.cellSize, origin: CGPoint(x: frame.minX, y: card.bounds.maxY - frame.maxY), animated: animated)
+        return root.convert(NSRect(
+            x: frame.minX + CGFloat(pane.x) * cell.width, y: frame.maxY - CGFloat(pane.y + pane.rows) * cell.height,
+            width: CGFloat(pane.columns) * cell.width, height: CGFloat(pane.rows) * cell.height
+        ), from: card)
     }
 
     private func floatingSidebarFrame(revealed: Bool) -> NSRect {
@@ -593,7 +595,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             window.makeFirstResponder(selected.terminal)
             sidebar.scrollToCard(at: store.selectedIndex)
         }
-        updatePaneShade()
     }
 
     // MARK: Tabs
@@ -651,9 +652,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         tab.terminal.frame = terminalFrame
         tab.terminal.autoresizingMask = []
         tab.terminal.isHidden = true
-        card.addSubview(tab.terminal, positioned: .below, relativeTo: paneShade)
+        card.addSubview(tab.terminal)
         tab.onClientExit = { [weak self] tab in self?.clientExited(tab) }
-        tab.onLayout = { [weak self] tab, switched in self?.layoutChanged(in: tab, switched: switched) }
+        tab.onLayout = { [weak self] tab, change in self?.layoutChanged(in: tab, change) }
     }
 
     func restore(_ entries: [AppState.Tab], selectedIndex: Int) {
@@ -922,6 +923,17 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         updateCalendarCorner()
     }
 
+    /// A double-click on the pinned sidebar's edge, since the debug hook can't move the pointer.
+    func debugFitSidebar() {
+        guard pinned, let window,
+              let event = NSEvent.mouseEvent(with: .leftMouseDown, location: resizeHandle.convert(NSPoint(x: 3, y: 200), to: nil), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 2, pressure: 1) else { return }
+        let target = window.contentView?.superview?.hitTest(event.locationInWindow)
+        target?.mouseDown(with: event)
+        Log.info("double-click on \(target.map { String(describing: type(of: $0)) } ?? "nothing"): sidebar \(sidebarWidth) wide")
+    }
+
     func togglePinned() {
         setPinned(!pinned)
         onNeedsSave?()
@@ -1011,13 +1023,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private var mouseInsideSidebar: Bool {
         guard let window else { return false }
         let point = window.mouseLocationOutsideOfEventStream
-        return sidebarHost.frame.insetBy(dx: -4, dy: -4).contains(point) || rail.frame.contains(point)
+        return sidebarHost.frame.insetBy(dx: -4, dy: -4).contains(point) || rail.frame.contains(point) || sidebar.openRowContains(point)
     }
 
     private func reveal(_ show: Bool) {
         guard !pinned, show != revealed else { return }
         revealed = show
-        if show { setTrafficLightsHidden(false) }
+        if show { setTrafficLightsHidden(false) } else { sidebar.closeRow() }
         updateNameOverlay(animated: true)
         updateCalendarCorner()
         let target = floatingSidebarFrame(revealed: show)
@@ -1055,34 +1067,17 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         refreshSidebar()
         updateCalendarCorner()
         panel?.setCommandHeld(command)
+        settingsCard?.page.setCommandHeld(command)
     }
 
-    /// A keyboard switch names the tab it landed on, with its shortcut, in the middle of the
-    /// terminal for a moment, whether the sidebar shows or not, and leaves a hidden sidebar
-    /// hidden.
-    private func peek() {
-        guard let tab = store.selected else { return }
-        let index = store.selectedIndex
-        showJump(tab.title, key: Shortcuts.hint(forIndex: index), toPane: false)
-    }
-
-    /// A switch names the pane it landed on, unless a click made it: the pointer is already there.
-    private func layoutChanged(in tab: TabSession, switched: Bool) {
-        guard tab === store.selected else { return }
-        updatePaneShade(animated: switched)
-        // A pane that closed hands on its room just after its focus.
-        if jumpToPane { jumpOverlay.frame = jumpFrame(width: jumpWidth) }
-        guard switched, paneShade.focusedRect != nil, let pane = tab.layout?.focusedPane,
-              ProcessInfo.processInfo.systemUptime - tab.terminal.lastPress > 0.7 else { return }
-        showJump(pane.name, key: nil, toPane: true)
-    }
-
-    private func showJump(_ text: String, key: String?, toPane: Bool) {
+    /// Says where the keyboard went, in the middle of the terminal for a moment: the tab with its
+    /// shortcut and, while it's split, the pane's, whether the sidebar shows or not. Leaves a
+    /// hidden sidebar hidden.
+    private func peek(toPane: Bool = false) {
         // In the middle, it would land on whatever covers the terminal.
-        guard !settingsOpen, !searchOpen, !exposeOpen else { return }
+        guard let tab = store.selected, !settingsOpen, !searchOpen, !exposeOpen else { return }
         jumpToPane = toPane
-        jumpWidth = jumpOverlay.show(text, key: key)
-        jumpOverlay.frame = jumpFrame(width: jumpWidth)
+        nameJump(tab)
         jumpShown += 1
         let shown = jumpShown
         jumpOverlay.layer?.removeAllAnimations()
@@ -1093,14 +1088,37 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    private func nameJump(_ tab: TabSession) {
+        jumpWidth = jumpOverlay.show(
+            tab.title,
+            leadingKey: Shortcuts.hint(forIndex: store.selectedIndex),
+            key: tab.state == .running ? tab.layout?.focusedNumber.flatMap(Shortcuts.hint(forPane:)) : nil
+        )
+        jumpOverlay.frame = jumpFrame(width: jumpWidth)
+    }
+
+    /// A switch to a pane says so in that pane, and one closing to leave a single pane as a
+    /// switch to the tab does; neither when a click made it: the pointer is already there.
+    private func layoutChanged(in tab: TabSession, _ change: PaneChange) {
+        guard tab === store.selected else { return }
+        // The tab's title and the panes' places follow the focus.
+        if jumpOverlay.alphaValue > 0 { nameJump(tab) }
+        guard change != .moved, ProcessInfo.processInfo.systemUptime - tab.terminal.lastPress > 0.7 else { return }
+        peek(toPane: change == .switched)
+    }
+
+    /// Centered on the pane it's about, or on the terminal; past a narrow pane's edges rather than
+    /// cut short, but never past the terminal's.
     private func jumpFrame(width: CGFloat) -> NSRect {
-        var target = uncoveredCard
-        if jumpToPane, let pane = paneShade.focusedRect {
-            let shown = target.intersection(root.convert(pane, from: paneShade))
+        let card = uncoveredCard
+        var target = card
+        if jumpToPane, let pane = focusedPaneFrame {
+            let shown = target.intersection(pane)
             if !shown.isEmpty { target = shown }
         }
-        let width = max(0, min(target.width - 40, width)), height = jumpOverlay.height
-        return NSRect(x: (target.midX - width / 2).rounded(), y: (target.midY - height / 2).rounded(), width: width, height: height)
+        let width = max(0, min(card.width - 40, width)), height = jumpOverlay.height
+        let x = min(max(card.minX + 20, target.midX - width / 2), card.maxX - 20 - width)
+        return NSRect(x: x.rounded(), y: (target.midY - height / 2).rounded(), width: width, height: height)
     }
 
     /// The part of the card the sidebar leaves in view: all of it, unless a hidden sidebar has
@@ -1159,6 +1177,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
                 refreshSidebar()
                 updateCalendarCorner()
                 panel?.setCommandHeld(held)
+                settingsCard?.page.setCommandHeld(held)
             }
             // Letting go of ⌘ ends a tab number without waiting out the rest.
             if !held { finishNumber() }
@@ -1227,6 +1246,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             stepPaneOrTab(next: false)
         case .focusPane(let direction):
             moveFocus(direction)
+        case .selectPane(let number):
+            selectPane(number)
         case .resizePane(let direction):
             resizePane(direction)
         case .clearScrollback:
@@ -1367,10 +1388,34 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         updateCalendarCorner()
     }
 
-    /// Marks the calendar button while a meeting is starting and its page is unseen (CALENDAR-09).
-    func setCalendarMarked(_ marked: Bool) {
-        calendarCorner.marked = marked
+    /// Counts down to a meeting on the calendar button while its page is unseen (CALENDAR-09).
+    func setCalendarCountdown(_ countdown: JoinWindow.Countdown?) {
+        guard countdown != calendarCorner.countdown else { return }
+        calendarCorner.countdown = countdown
+        placeCalendarCorner()
         updateCalendarCorner()
+    }
+
+    private func placeCalendarCorner() {
+        let size = NSSize(width: calendarCorner.idealWidth, height: CalendarCornerButton.height)
+        calendarCorner.frame = NSRect(origin: NSPoint(x: card.frame.maxX - Self.calendarCornerInset - size.width,
+                                                      y: card.frame.maxY - Self.calendarCornerInset - size.height), size: size)
+        let hintWidth = calendarHint.idealWidth
+        calendarHint.frame = NSRect(x: calendarCorner.frame.minX - 6 - hintWidth,
+                                    y: (calendarCorner.frame.midY - KeyHintPill.height / 2).rounded(), width: hintWidth, height: KeyHintPill.height)
+        // Large text can take the button past the patch, and it has to stay while pointed at.
+        let zone = NSSize(width: max(Self.calendarZoneSize.width, size.width + Self.calendarCornerInset),
+                          height: max(Self.calendarZoneSize.height, size.height + Self.calendarCornerInset))
+        calendarZone.frame = NSRect(x: card.frame.maxX - zone.width, y: card.frame.maxY - zone.height, width: zone.width, height: zone.height)
+    }
+
+    /// Opens the calendar on a meeting that started without the user, leaving the keyboard where
+    /// it is (CALENDAR-13). False when there's no window to see it in.
+    func callToMeetings(_ ids: Set<String>) -> Bool {
+        guard let window, window.isVisible, !window.isMiniaturized else { return false }
+        showPanel(.calendar)
+        panel?.callToMeetings(ids)
+        return true
     }
 
     /// The patch over the terminal's top right that brings in the calendar button: as wide as
@@ -1387,7 +1432,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// starting, and while ⌘ is held, with its key beside it; never while the calendar page is
     /// open, which closes from its own ×.
     private func updateCalendarCorner() {
-        let show = calendarEnabled && panelPage != .calendar && (calendarHover || calendarCorner.marked || commandHeld)
+        let show = calendarEnabled && panelPage != .calendar && (calendarHover || calendarCorner.countdown != nil || commandHeld)
         calendarHint.isHidden = !(show && commandHeld)
         pinHint.isHidden = !(commandHeld && !pinned && !revealed)
         guard show != calendarShown else { return }
@@ -1419,7 +1464,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
     /// For the debug hook.
     func debugPanel(open index: Int?) { panel?.debugOpen(index) }
-    func debugPanel(evaluate script: String) { panel?.debugEvaluate(script) }
+    func debugPanel(evaluate script: String) { (settingsOpen ? settingsCard?.page : panel)?.debugEvaluate(script) }
     func debugPanel(snapshot url: URL) {
         if settingsOpen, let settingsCard { return settingsCard.page.debugSnapshot(to: url) }
         panel?.debugSnapshot(to: url)
@@ -1471,6 +1516,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         self.style = style
         for tab in store.tabs { style.apply(to: tab.terminal) }
         sidebar.restyleCards()
+        calendarCorner.restyle()
+        calendarHint.restyle()
+        pinHint.restyle()
         panel?.applyZoom()
         settingsCard?.page.applyZoom()
         layoutRoot()
@@ -1527,6 +1575,18 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         closeFind()
         let session = tab.sessionName
         paneQueue.async { zellij.moveFocus(session: session, direction: direction) }
+    }
+
+    /// ⌥⌘ and a digit: the pane with that number (SHORTCUT-12).
+    func selectPane(_ number: Int) {
+        guard let tab = store.selected, tab.state == .running, let layout = tab.layout,
+              layout.panes.count > 1, number <= layout.panes.count else { NSSound.beep(); return }
+        let pane = layout.numbered[number - 1]
+        // A click on the focused pane would go to its program.
+        guard pane.id != layout.focused else { return peek(toPane: true) }
+        guard let click = layout.click(on: pane) else { NSSound.beep(); return }
+        closeFind()
+        tab.terminal.send(txt: click)
     }
 
     /// ⌃⌘ arrows: moves the focused pane's divider that way (SHORTCUT-17). A held key repeats
@@ -1710,6 +1770,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// For the debug hook, which right-clicks them: a tab's row, and a search result's.
+    func debugSidebarHover(_ index: Int?) { sidebar.debugHover(index) }
     func debugTabRow(_ index: Int) -> NSView? { sidebar.card(at: index) }
     func debugSearchRow(_ index: Int) -> NSView? { searchOpen ? search?.row(at: index) : nil }
 

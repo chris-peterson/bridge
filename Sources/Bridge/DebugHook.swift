@@ -3,13 +3,14 @@ import AppKit
 /// Lets a script drive and photograph Bridge Dev, for checking layout without Screen Recording
 /// rights or Accessibility. Only Bridge Dev listens. Post the distributed notification
 /// `codes.bridgeai.bridge.dev.debug` with `{"action": …}`; actions apply to the workspace in
-/// front: snapshot, newTab, select:<n>, number:<digit> (⌘ and the digit), cmdKey:<digit> and cmdUp (⌘ and the digit as key events, and letting go of ⌘), next, previous, togglePin, reveal, hide,
+/// front: snapshot, newTab, select:<n>, number:<digit> (⌘ and the digit), cmdKey:<digit> and cmdUp (⌘ and the digit as key events, and letting go of ⌘), next, previous, togglePin, fitSidebar (a double-click on the pinned sidebar's edge), reveal, hide,
 /// command, idle, splitRight, splitDown, nextPane and previousPane (the Tab menu's; press:cmd+] is the key), drag:<column>,<row>,<column>,<row> and doubleClick:<column>,<row> (on what lies at a cell of the terminal), ctrl:<letter>, escape, newWorkspace, focus:<n>,
 /// settings, session, search (⌘P), search:<query>, expose (⌘`), expose:<query>, exposeKey:<up|down|left|right|return>, panelClose, panelSnapshot (panel.png, since a window capture leaves the
 /// web view out), event:<n> (the nth of the tab's recent events), back, js:<script> (logged),
-/// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), performClose (the window's close button), closeTab (⌘W), reopenTab (⇧⌘T), tabMenu (the Tab menu's items, logged), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
+/// rename:<name>, calendarClock:<minutes> (shifts the calendar page's and the meeting nudge's clock), tabHover:<n> (the pointer in the sidebar and on a tab; -1 takes it away), performClose (the window's close button), closeTab (⌘W), reopenTab (⇧⌘T), tabMenu (the Tab menu's items, logged), closeWorkspace, discardWorkspace, reopen, hibernate, discard,
 /// frame:<x>,<y>,<width>,<height>, zoom (the green button's option-click), fullScreen, exitButton and exitButtonHide (the Exit Full Screen button, WORKSPACE-07), renameTab (the session page's name field, as a double-click on a tab opens it), windowFrame (logged).
 /// cmdHover:<column>,<row> and cmdClick:<column>,<row> (the pointer over, or a click on, that cell of the terminal from 0,0, ⌘ held; cmdHover takes its own snapshot).
+/// rightClick:<column>,<row> (a right-click on that cell, which opens zellij's own menu).
 /// drop:<column>,<row>,<path> (a file dropped on that cell, from past the drag itself, which only the pointer can make).
 /// tabContext:<n> and searchContext:<n> (a right-click on the nth tab, or search result, from 0: photographs its menu over the window, logs its items, and puts it away; a `,<item>` after chooses that item instead; ctrlTabContext:<n> and ctrlSearchContext:<n> do it with a ⌃-click).
 /// front (raises the window without taking the keyboard: macOS stops drawing one that others cover, so its terminal photographs stale).
@@ -85,6 +86,7 @@ final class DebugHook: NSObject {
         case "next": controller.perform(.next)
         case "previous": controller.perform(.previous)
         case "togglePin": controller.togglePinned()
+        case "fitSidebar": controller.debugFitSidebar()
         case "reveal": controller.debugReveal(true)
         case "hide": controller.debugReveal(false)
         case "command": controller.debugPointer(command: true)
@@ -170,6 +172,12 @@ final class DebugHook: NSObject {
             }
         case "cmdClick":
             commandPointer(argument, [.leftMouseDown, .leftMouseUp], in: controller)
+        case "rightClick":
+            // Held for a moment, as a hand would.
+            commandPointer(argument, [.rightMouseDown], command: false, in: controller)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.commandPointer(argument, [.rightMouseUp], command: false, in: controller)
+            }
         case "drag", "doubleClick":
             pointer(argument, doubleClicks: name == "doubleClick", in: controller)
         case "drop":
@@ -177,6 +185,7 @@ final class DebugHook: NSObject {
             if parts.count == 3, let terminal, let point = point(parts[0], parts[1], in: terminal) {
                 terminal.drop([String(parts[2])], at: point)
             }
+        case "tabHover": controller.debugSidebarHover(Int(argument))
         case "tabContext": openContextMenu(argument, on: controller.debugTabRow, control: false)
         case "ctrlTabContext": openContextMenu(argument, on: controller.debugTabRow, control: true)
         case "searchContext": openContextMenu(argument, on: controller.debugSearchRow, control: false)
@@ -228,18 +237,26 @@ final class DebugHook: NSObject {
 
     @objc private func menuOpened(_ note: Notification) { openedMenu = note.object as? NSMenu }
 
-    /// Hands the selected terminal mouse events on a cell, as `cmdHover` and `cmdClick` ask.
-    private func commandPointer(_ cell: String, _ types: [NSEvent.EventType], in controller: WorkspaceWindowController) {
+    /// Hands the selected terminal mouse events on a cell, as `cmdHover`, `cmdClick`, and
+    /// `rightClick` ask.
+    private func commandPointer(_ cell: String, _ types: [NSEvent.EventType], command: Bool = true, in controller: WorkspaceWindowController) {
         let parts = cell.split(separator: ",")
         guard parts.count == 2, let window = controller.window, let terminal = controller.store.selected?.terminal,
               let point = point(parts[0], parts[1], in: terminal) else { return }
         for type in types {
-            guard let event = NSEvent.mouseEvent(with: type, location: terminal.convert(point, to: nil), modifierFlags: .command,
+            guard var event = NSEvent.mouseEvent(with: type, location: terminal.convert(point, to: nil), modifierFlags: command ? .command : [],
                                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                  context: nil, eventNumber: 0, clickCount: type == .mouseMoved ? 0 : 1, pressure: 0) else { continue }
+            // AppKit makes every mouse event the left button's.
+            if type == .rightMouseDown || type == .rightMouseUp, let right = event.cgEvent {
+                right.setIntegerValueField(.mouseEventButtonNumber, value: 1)
+                event = NSEvent(cgEvent: right) ?? event
+            }
             switch type {
             case .leftMouseDown: terminal.mouseDown(with: event)
             case .leftMouseUp: terminal.mouseUp(with: event)
+            case .rightMouseDown: terminal.rightMouseDown(with: event)
+            case .rightMouseUp: terminal.rightMouseUp(with: event)
             default: terminal.mouseMoved(with: event)
             }
         }
@@ -314,10 +331,11 @@ final class DebugHook: NSObject {
         let named: [String: (UInt16, String)] = ["return": (36, "\r"), "escape": (53, "\u{1b}"), "delete": (51, "\u{7f}"),
                                                "up": (Shortcuts.upArrow, "\u{f700}"), "down": (Shortcuts.downArrow, "\u{f701}"),
                                                "left": (Shortcuts.leftArrow, "\u{f702}"), "right": (Shortcuts.rightArrow, "\u{f703}")]
+        let digits = Shortcuts.digitKeyCodes.map { (String($1), $0) }
         let codes: [String: UInt16] = [
             "f": Shortcuts.keyF, "g": Shortcuts.keyG, "k": Shortcuts.keyK, "p": Shortcuts.keyP, "/": Shortcuts.slash,
             "[": Shortcuts.leftBracket, "]": Shortcuts.rightBracket,
-        ]
+        ].merging(digits) { code, _ in code }
         let (code, text) = named[key] ?? (codes[key] ?? .max, key)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,

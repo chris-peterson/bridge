@@ -26,6 +26,8 @@ enum Theme {
     static let selectedWash = NSColor.white.withAlphaComponent(0.14)
     static let wash = NSColor.white.withAlphaComponent(0.065)
     static let hoverWash = NSColor.white.withAlphaComponent(0.035)
+    /// A meeting joined now would be joined late, as on the calendar page.
+    static let late = NSColor(hex: 0xffb86c)
     static let hairline = NSColor.white.withAlphaComponent(0.07)
     /// Bridge Dev's mark (BUILD-05), in the window as on its icon's DEV band. It is beacon's
     /// working orange too; Dev's marks are the window's frame and stripes, never a tab's dot.

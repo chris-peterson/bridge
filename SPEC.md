@@ -57,7 +57,7 @@ Interface conventions
 While ⌘ is held, the system shall show beside each control that has a ⌘ shortcut
 the key that triggers it, whether the sidebar and the side panel are pinned or
 hidden: each tab's key (SIDEBAR-05), ⌘T on the new tab row (SIDEBAR-06), the
-sidebar's pin or × (SIDEBAR-10), the calendar button (CALENDAR-11), and the side
+sidebar's pin or hide button (SIDEBAR-10), the calendar button (CALENDAR-11), and the side
 panel's × (SESSION-10).
 
 ### `WORKSPACE`
@@ -73,9 +73,12 @@ workspace named `Workspace <n>`, with `<n>` the lowest number no other workspace
 uses, holding one new tab.
 
 #### `WORKSPACE-03`
-When the user renames a workspace, by double-clicking its name in the sidebar or
-from the Workspace menu, the system shall show the new name in the window's
-title and its sidebar.
+When the user renames a workspace, from the pencil beside its name in the sidebar,
+by double-clicking that name, or from the Workspace menu, the system shall show the
+new name in the window's title and its sidebar. The system shall show the pencil
+while the pointer is in the sidebar's header or ⌘ is held, with `Add a name` beside
+it where the header shows no name (WORKSPACE-05), and move nothing there as it comes
+and goes.
 
 #### `WORKSPACE-04`
 While the user hasn't named a workspace, the system shall name it `Workspace <n>`:
@@ -212,16 +215,18 @@ When the user ⌘-clicks a URL in a tab's terminal, the system shall open it in 
 default application.
 
 #### `TAB-19`
-While a tab is split, the system shall fade, blur, and outline every pane but the
-focused one, as SETTINGS-13 sets, up to but not over zellij's dividers, and keep
-to the panes as they open, close, resize, float, fill the tab, and take the
-focus. The system shall let clicks through to the panes.
+While a tab shows more than one pane, the system shall lighten the focused one's
+background as SETTINGS-13 sets, and no other's, as panes open, close, float,
+fill the tab, and take the focus. The system shall have zellij draw it, so it
+moves with the pane and stays under zellij's menus, and shall leave alone a
+background the pane's program set.
 
 #### `TAB-20`
 When the focus moves to another pane that was already open, other than by a
-click, the system shall show that pane's name in its middle for a moment, as
-SIDEBAR-04 shows a tab's: the folder a shell is in, or the title of the program
-running there, or the program's own name where it sets no title.
+click, the system shall show SIDEBAR-04's label in that pane's middle for a
+moment, whole even where the pane is narrower. When a pane closes and leaves one
+in view, other than by a click, the system shall show the label as a switch to
+that tab would.
 
 #### `TAB-21`
 While the pointer is on a divider between a tab's panes, the system shall show a
@@ -323,7 +328,10 @@ The stacked-tab sidebar
 
 #### `SIDEBAR-01`
 While the sidebar is pinned, the system shall show it beside the terminal,
-resizable by dragging its edge between 190 and 440 points wide.
+resizable by dragging its edge between 190 and 440 points wide. When the user
+double-clicks that edge, the system shall make the sidebar as wide as the longest
+tab title or subtitle, or the workspace's name, needs to show whole, within those
+limits.
 
 #### `SIDEBAR-02`
 While the sidebar is hidden, the system shall show a rail on the window's left
@@ -338,7 +346,8 @@ leaves it.
 
 #### `SIDEBAR-04`
 When the user switches tabs from the keyboard, the system shall show the tab it
-landed on, its shortcut then its name (`⌘1 beacon`), large and in the middle of
+landed on, its shortcut then its name (`⌘1 beacon`), then while it's split the
+focused pane's shortcut (`⌘1 beacon ⌥⌘2`, SHORTCUT-12), large and in the middle of
 the part of the terminal the sidebar leaves in view for a moment, whether the
 sidebar is pinned, hidden, or slid in over the terminal on a hover, and leave a
 hidden sidebar hidden.
@@ -349,21 +358,24 @@ the tab's number, two digits past nine (SHORTCUT-01).
 
 #### `SIDEBAR-06`
 The system shall show a new tab row just below the last tab, following it as tabs
-are added, closed, and moved: a plus in the tabs' dot column, which names itself
-on hover and shows ⌘T while ⌘ is held. The system shall open a new tab from that
+are added, closed, and moved, while the pointer is in the sidebar or ⌘ is held, with
+⌘T on it for ⌘: a plus in the tabs' dot column and `New tab` where their titles
+start. Out of sight, the row shall keep its place. The system shall open a new tab from that
 row and from a double-click on empty sidebar space.
 
 #### `SIDEBAR-07`
 The system shall place a button at the top right of the sidebar, level with the
-traffic lights, that pins or hides it as ⌘/ does: a lit × while the sidebar is
-pinned, and a pin while it is slid in over the terminal; start the tabs just below the traffic lights; and put no
+traffic lights, that pins or hides it as ⌘/ does: the Mac's sidebar symbol, lit,
+while the sidebar is pinned, and a pin while it is slid in over the terminal; start the tabs just below the traffic lights; and put no
 buttons at the bottom of the sidebar, settings being ⌘, and the app menu's
 Settings… and the calendar the corner button of CALENDAR-11.
 
 #### `SIDEBAR-08`
 The system shall draw the window as one flat surface with the terminal as a card
-on it, mark the selected tab with a wash brighter than a hovered tab's, a white
-bar down its left edge, and a heavier title, and use no color in the chrome other
+on it, mark the selected tab with a heavier title and, while the sidebar is pinned,
+the terminal's own surface run from its row into the card with no line between them,
+or, while the sidebar floats over the terminal, a wash brighter than a hovered tab's,
+and use no color in the chrome other
 than beacon's, and Bridge Dev's marks (BUILD-05).
 
 #### `SIDEBAR-09`
@@ -378,8 +390,14 @@ the sidebar is hidden, it shall show the pin's symbol and `⌘/` at the terminal
 card's top left, where the sidebar comes in.
 
 #### `SIDEBAR-11`
-When the pointer rests on a tab's row, the system shall show the tab's whole
-title and subtitle in a tooltip.
+When the pointer has been on a tab's row that cuts off its title or subtitle for
+0.12 seconds, or at once where another row was open within the last 0.4, the system
+shall open the row to the right from where it is, over the terminal and no further
+than its edge, to show both whole, and close it once the pointer leaves it. An open
+row shall take a click, a drag, and a right-click as the tab does, and keep its text
+where it was and its × too, unless the title needs that place. The system shall give no button a
+tooltip that only names what its symbol or its key already says, and shall name
+each such button for VoiceOver.
 
 ### `SHORTCUT`
 Keyboard shortcuts
@@ -452,7 +470,9 @@ When the user presses ⌘] or ⌘[ and the selected tab is split, the system sha
 move its focus to its next or previous pane, wrapping around. When the tab has no
 other pane, the system shall select the next or previous tab (SHORTCUT-02). When the
 user presses ⌥⌘ and an arrow, the system shall move the focus to the pane in that
-direction.
+direction. When the user presses ⌥⌘ and a digit, the system shall move it to the
+pane with that number, counting from 1 in rows from the top, each from the left,
+with floating panes last, and beep when there is none.
 
 #### `SHORTCUT-13`
 When the user presses ⌘K, the system shall clear the focused pane and its
@@ -639,7 +659,9 @@ When the user opens the session page, from ⌘I or a double-click on a tab
 subtitle (SESSION-08), workspace, zellij session, and folder, and each agent
 (Claude Code, Codex, or Grok Build) running in its panes, then their recent
 events (EVENTS-01), leaving the keyboard in the terminal. When the user clicks the
-folder, the system shall show it in Finder.
+folder, the system shall show it in Finder; while the pointer is on the folder or ⌘
+is held, the system shall show a folder symbol before it, there and beside
+`config.kdl`'s path in settings, without moving the text.
 
 #### `SESSION-02`
 The system shall show for each agent its tool in that tool's brand color
@@ -716,12 +738,12 @@ accepted, and its location, leaving the keyboard in the terminal.
 
 #### `CALENDAR-03`
 The system shall find a meeting's Zoom link in its location, URL, or notes, and
-show it as a Join button from 5 minutes before the meeting starts until 10
+show it as a Join button from 5 minutes before the meeting starts until 3
 minutes after. Before then, a meeting today shall say how soon it starts, as a
-person would (`in 3 hours`, `in 5 min`). After those 10 minutes, until the meeting ends,
+person would (`in 3 hours`, `in 5 min`). After those 3 minutes, until the meeting ends,
 the system shall show the link as an amber Join late button and say how many
-minutes the meeting is in. Join late is not a Join button to CALENDAR-08 or
-CALENDAR-09.
+minutes the meeting is in. The system shall wrap a meeting's title rather than cut
+it off.
 
 #### `CALENDAR-04`
 While the page shows today, the system shall mark the meeting under way, else
@@ -751,8 +773,10 @@ not the calendar page is open; it shall not count the meeting in the Dock badge
 (BEACON-05), and shall never ask macOS for calendar access to do so.
 
 #### `CALENDAR-09`
-While a meeting's Join button shows and the user hasn't seen the calendar page
-since it appeared, the system shall mark the calendar button.
+From 5 minutes before a meeting with a Zoom link starts until 10 minutes after,
+while the user hasn't seen the calendar page since then, the system shall show on
+the calendar button how soon it starts or how far in it is (`in 3 min`, `now`,
+`2 min in`), in amber once joining would be late (CALENDAR-03).
 
 #### `CALENDAR-10`
 If the organizer canceled a meeting (EventKit says it's canceled, or its title
@@ -776,6 +800,14 @@ a Join late button each on one line, or its day bar, no narrower than 300
 points and within SESSION-07's limits; it shall measure when the day's meetings
 arrive or the page opens, not as the clock redraws them, and use SESSION-07's
 width while the day has no meetings.
+
+#### `CALENDAR-13`
+When a meeting with a Zoom link starts and the user hasn't opened its link from
+the calendar page, the system shall open that page on today in the front window,
+light the meeting's row for a few seconds, and, where Bridge isn't the active app,
+request the user's attention: once per meeting, no later than 10 minutes in, with
+the keyboard left where it was, and never for a meeting that's declined, canceled,
+or all day.
 
 ### `SETTINGS`
 Settings
@@ -803,9 +835,8 @@ search opens, with the terminal in view around it so a change shows as it's
 made, its filter taking the keyboard, closed by ⌘,, Escape, or its ×, listing each setting
 with a control that changes it (the list of fonts SETTINGS-11 offers, a
 stepper for the font size, a slider for the interface scale that stops at each
-tenth, a switch for ligatures while SETTINGS-10 shows it, steppers for how much
-inactive panes dim and blur and a switch for their outline, a switch for the
-calendar, a field for the editor's command), and the line in `config.kdl`
+tenth, a switch for ligatures while SETTINGS-10 shows it, a stepper for how much
+the active pane is highlighted, a switch for the calendar, a field for the editor's command), and the line in `config.kdl`
 that set it (or Default), with an Edit config.kdl button and the file's path.
 While `config.kdl` doesn't read cleanly (SETTINGS-03), the controls shall be
 disabled.
@@ -837,7 +868,8 @@ shall start from the template (SETTINGS-05).
 The system shall size everything outside the terminal panes, the sidebar's tab
 titles and the side panel's text, at `interface scale=<ratio>` of the terminal's
 font size as it stands, 1.2 without one, between 0.5 and 2, and kept between 10
-and 32 points; the rest of each tab's row scales with its title.
+and 32 points; the rest of each tab's row scales with its title, as do the calendar
+button (CALENDAR-11) and the keys shown over the terminal's corners (UX-01).
 
 #### `SETTINGS-10`
 While the terminal font joins characters into ligatures (such as `->` and `!=`
@@ -867,11 +899,10 @@ the command is `code --goto`, VS Code's, which the system shall find in VS Code
 itself when it isn't on the PATH.
 
 #### `SETTINGS-13`
-The system shall set back a split tab's inactive panes (TAB-19) as
-`inactive-panes blur=<points> dim=<ratio> outline=<true or false>` says: `blur`
-from 0 to 4 points, `dim` from 0 to 0.8 of the way to the terminal's background,
-and a thin outline. Without one of them, the system shall use a blur of 0.5, a
-dim of 0.3, and an outline.
+The system shall highlight a split tab's focused pane (TAB-19) as
+`active-pane highlight=<ratio>` says: how far its background goes toward the
+text's color, from 0, which turns the highlight off, to 0.2, and 0.06 without
+one.
 
 ### `ZELLIJ`
 The bundled zellij

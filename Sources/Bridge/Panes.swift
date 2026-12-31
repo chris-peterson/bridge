@@ -6,7 +6,6 @@ struct PaneLayout: Equatable {
     struct Pane: Equatable {
         /// As zellij names it: `terminal_3`, or `plugin_5` for one of its own.
         let id: String
-        let name: String
         let isFloating: Bool
         /// The part a program draws in, or for a floating pane its frame as well.
         let x, y, columns, rows: Int
@@ -16,6 +15,8 @@ struct PaneLayout: Equatable {
     /// Floating panes show only while one of them has the focus.
     var panes: [Pane]
     var focused: String
+    /// The background each pane was given, by its program or by Bridge, those out of view included.
+    private(set) var backgrounds: [String: String]
 
     var focusedPane: Pane? { panes.first { $0.id == focused } }
 
@@ -30,6 +31,7 @@ struct PaneLayout: Equatable {
         let shown = listed.filter { !flag($0, "is_suppressed") && $0["is_selectable"] as? Bool != false }
         guard let from = shown.first(where: { id($0) == client }) ?? shown.first(where: { flag($0, "is_focused") }) else { return nil }
         focused = id(from)
+        backgrounds = listed.reduce(into: [:]) { $0[id($1)] = $1["default_bg"] as? String }
         panes = shown.compactMap { pane in
             let floating = flag(pane, "is_floating")
             guard pane["tab_id"] as? Int == from["tab_id"] as? Int,
@@ -40,7 +42,7 @@ struct PaneLayout: Equatable {
             guard let x = pane[part + "x"] as? Int, let y = pane[part + "y"] as? Int,
                   let columns = pane[part + "columns"] as? Int, let rows = pane[part + "rows"] as? Int,
                   columns > 0, rows > 0 else { return nil }
-            return Pane(id: id(pane), name: Self.name(of: pane), isFloating: floating, x: x, y: y, columns: columns, rows: rows)
+            return Pane(id: id(pane), isFloating: floating, x: x, y: y, columns: columns, rows: rows)
         }
     }
 
@@ -53,45 +55,65 @@ struct PaneLayout: Equatable {
         return nil
     }
 
-    private static let shells: Set = ["zsh", "bash", "fish", "sh", "dash", "ksh", "tcsh", "nu", "xonsh", "elvish", "pwsh"]
-
-    /// What to call a pane: a shell's directory, as its tab would read, or what else runs in it,
-    /// by the title it set. A program that sets none leaves its shell's, a path or `user@host:~`.
-    static func name(of pane: [String: Any]) -> String {
-        let title = (pane["title"] as? String ?? "").trimmingCharacters(in: .whitespaces)
-        let command = (pane["pane_command"] as? String ?? "").split(separator: " ").first.map(String.init) ?? ""
-        let program = (command as NSString).lastPathComponent.trimmingCharacters(in: ["-"])
-        if program.isEmpty || shells.contains(program) {
-            return PaneInfo(cwd: pane["pane_cwd"] as? String, title: title).headline ?? "Shell"
-        }
-        let isShells = title.isEmpty || title.hasPrefix("/") || title.hasPrefix("~") || title.range(of: #"^\S+@\S+:"#, options: .regularExpression) != nil
-        return isShells ? program : title
+    /// Those in view by their numbers, from 1 (SHORTCUT-12): rows from the top, each from the left,
+    /// the order ⌘] goes in, then the floating ones, so one opening renumbers none of the others.
+    var numbered: [Pane] {
+        panes.sorted { ($0.isFloating ? 1 : 0, $0.y, $0.x) < ($1.isFloating ? 1 : 0, $1.y, $1.x) }
     }
 
-    /// How far a pane's shade reaches past its cells toward a neighbor: short of the divider in
-    /// the middle of the cell between them, so zellij's line keeps its color.
-    private static let reach: CGFloat = 0.25
-
-    /// Where a pane sits, from the top left of a view `size` large whose cells start at `origin`.
-    /// One along the terminal's edge takes in the margin around it.
-    func rect(of pane: Pane, cell: CGSize, origin: CGPoint, in size: CGSize) -> CGRect {
-        var left = origin.x + CGFloat(pane.x) * cell.width, top = origin.y + CGFloat(pane.y) * cell.height
-        var right = left + CGFloat(pane.columns) * cell.width, bottom = top + CGFloat(pane.rows) * cell.height
-        if !pane.isFloating {
-            let tiled = panes.filter { !$0.isFloating }
-            left = pane.x == 0 ? 0 : left - cell.width * Self.reach
-            top = pane.y == 0 ? 0 : top - cell.height * Self.reach
-            right = pane.x + pane.columns >= tiled.map { $0.x + $0.columns }.max()! ? size.width : right + cell.width * Self.reach
-            bottom = pane.y + pane.rows >= tiled.map { $0.y + $0.rows }.max()! ? size.height : bottom + cell.height * Self.reach
-        }
-        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+    /// The focused pane's number, while there's another to tell it from.
+    var focusedNumber: Int? {
+        panes.count > 1 ? numbered.firstIndex { $0.id == focused }.map { $0 + 1 } : nil
     }
+
+    /// A left click on a cell of `pane` that no floating one covers, as a terminal reports it; nil
+    /// when all of it is covered. It moves the focus of the client showing the tab, which
+    /// zellij's `focus-pane-id` doesn't. As with any click that moves the focus, the pane's
+    /// program sees only the release.
+    func click(on pane: Pane) -> String? {
+        // A floating pane's frame has buttons, and dragging it moves the pane.
+        let inset = pane.isFloating ? 1 : 0
+        let above = panes.filter { $0.isFloating && $0.id != pane.id }
+        for row in pane.y + inset..<max(pane.y + inset, pane.y + pane.rows - inset) {
+            for column in pane.x + inset..<max(pane.x + inset, pane.x + pane.columns - inset)
+            where !above.contains(where: { ($0.x..<$0.x + $0.columns).contains(column) && ($0.y..<$0.y + $0.rows).contains(row) }) {
+                return Zellij.click(column: column, row: row)
+            }
+        }
+        return nil
+    }
+
+    /// The colors zellij is to give panes so that the focused one of several has `highlight`'s and
+    /// no other pane keeps one of Bridge's; nil takes a pane's away. Counts them as given. A
+    /// background the pane's program set for itself is left alone.
+    mutating func recolor(for highlight: PaneHighlight) -> [String: String?] {
+        var wanted: [String: String?] = [:]
+        for (id, color) in backgrounds where id != focused && PaneHighlight.isOurs(color) { wanted[id] = .some(nil) }
+        // Only a terminal pane has a program's screen to color.
+        if focused.hasPrefix("terminal_") {
+            let color = panes.count > 1 ? highlight.color : nil, now = backgrounds[focused]
+            if now != color, now.map(PaneHighlight.isOurs) ?? true { wanted[focused] = .some(color) }
+        }
+        for (id, color) in wanted { backgrounds[id] = color }
+        return wanted
+    }
+}
+
+/// What became of a tab's panes.
+enum PaneChange {
+    /// They moved, or the focus went to a new one.
+    case moved
+    /// The focus went to a pane that was already there.
+    case switched
+    /// One closed and left a single pane in view.
+    case leftOne
 }
 
 /// What `zellij events` says of a session's panes. It says nothing when they are resized.
 enum PaneEvent: Equatable {
     case focused(String)
     case opened(String)
+    case closed(String)
     /// Something else that may have moved them.
     case changed
 
@@ -107,6 +129,9 @@ enum PaneEvent: Equatable {
         case "pane_opened":
             guard let id = (event["pane"] as? [String: Any])?["pane_id"] as? String else { return nil }
             self = .opened(id)
+        case "pane_closed":
+            guard let id = event["pane_id"] as? String else { return nil }
+            self = .closed(id)
         case "initial_state": self = .changed
         default:
             guard Self.types.contains(type) else { return nil }
@@ -115,114 +140,38 @@ enum PaneEvent: Equatable {
     }
 }
 
-/// How the panes without the focus are set back (SETTINGS-13).
-struct InactivePanes: Equatable {
-    static let maximumBlur = 4.0
-    static let blurStep = 0.5
-    static let maximumDim = 0.8
-    static let dimStep = 0.1
-    static let standard = InactivePanes(blur: 0.5, dim: 0.3, outline: true)
+/// How a split tab's focused pane stands out (SETTINGS-13): its background, lighter than the
+/// others'. zellij draws it (`set-pane-color`), so it moves with the pane and lies under zellij's
+/// own menus, neither of which a view of Bridge's over the terminal can do.
+struct PaneHighlight: Equatable {
+    static let maximum = 0.2
+    static let step = 0.02
+    static let standard = PaneHighlight(0.06)
 
-    /// The blur's radius, in points.
-    var blur: Double
-    /// How far they fade into the terminal's background, from 0 to 1.
-    var dim: Double
-    var outline: Bool
+    /// How far the background goes toward the text's color, from 0 (not at all) to `maximum`.
+    let amount: Double
 
-    init(blur: Double, dim: Double, outline: Bool) {
-        self.blur = Self.kept(blur, to: Self.maximumBlur)
-        self.dim = Self.kept(dim, to: Self.maximumDim)
-        self.outline = outline
+    init(_ amount: Double) {
+        self.amount = amount.isFinite ? (min(Self.maximum, max(0, amount)) * 100).rounded() / 100 : 0
     }
 
     init(_ config: BridgeConfig) {
-        self.init(blur: config.inactiveBlur ?? Self.standard.blur, dim: config.inactiveDim ?? Self.standard.dim, outline: config.inactiveOutline ?? Self.standard.outline)
+        self = config.paneHighlight.map(Self.init) ?? .standard
     }
 
-    /// `value` between 0 and `maximum`, to the hundredth.
-    private static func kept(_ value: Double, to maximum: Double) -> Double {
-        value.isFinite ? (min(maximum, max(0, value)) * 100).rounded() / 100 : 0
-    }
-}
-
-/// Over a split tab's terminal: blurs, fades, and outlines every pane but the focused one
-/// (TAB-19), and passes every click through.
-@MainActor
-final class PaneShadeView: NSView {
-    /// As the settings have it, for every window.
-    static var look = InactivePanes.standard
-    static let cornerRadius: CGFloat = 6
-
-    /// The shades' shape, which cuts out the whole view. The blur is on the view's own layer with
-    /// it: on a layer inside, macOS blurs nothing beyond the view.
-    private let cutout = CAShapeLayer()
-    private let outline = CAShapeLayer()
-    /// The focused pane, in this view, while the tab is split.
-    private(set) var focusedRect: NSRect?
-
-    override var isFlipped: Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.mask = cutout
-        outline.fillColor = nil
-        // The cutout leaves the inner half of it.
-        outline.lineWidth = 2
-        outline.strokeColor = NSColor.white.withAlphaComponent(0.14).cgColor
-        layer?.addSublayer(outline)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    /// Shades `layout`, its cells `cell` large from `origin`; nothing for a tab that isn't split.
-    func show(_ layout: PaneLayout?, cell: CGSize?, origin: CGPoint, animated: Bool) {
-        guard let layout, let cell, layout.panes.count > 1, let focused = layout.focusedPane else {
-            focusedRect = nil
-            isHidden = true
-            return
+    /// As zellij takes it, `#343641`; nil for no highlight.
+    var color: String? {
+        guard amount > 0 else { return nil }
+        func mixed(_ part: KeyPath<NSColor, CGFloat>) -> Int {
+            let from = Theme.background[keyPath: part], to = Theme.foreground[keyPath: part]
+            return Int(((from + (to - from) * amount) * 255).rounded())
         }
-        func rect(_ pane: PaneLayout.Pane) -> CGRect { layout.rect(of: pane, cell: cell, origin: origin, in: bounds.size) }
-        focusedRect = rect(focused)
-        isHidden = false
-
-        let shades = CGMutablePath()
-        for pane in layout.panes where pane.id != focused.id {
-            let frame = rect(pane)
-            let radius = min(Self.cornerRadius, frame.width / 2, frame.height / 2)
-            var shade = CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil)
-            // A floating pane covers the tiled ones, and the focused one the rest.
-            for above in layout.panes where above.isFloating && above.id != pane.id && (!pane.isFloating || above.id == focused.id) {
-                shade = shade.subtracting(CGPath(rect: rect(above), transform: nil))
-            }
-            shades.addPath(shade)
-        }
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let look = Self.look
-        layerUsesCoreImageFilters = look.blur > 0
-        backgroundFilters = look.blur > 0 ? [Self.filter(radius: look.blur)] : []
-        layer?.backgroundColor = Theme.background.withAlphaComponent(look.dim).cgColor
-        cutout.frame = bounds
-        cutout.path = shades
-        outline.frame = bounds
-        outline.path = shades
-        outline.isHidden = !look.outline
-        if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            let fade = CATransition()
-            fade.type = .fade
-            fade.duration = 0.15
-            layer?.add(fade, forKey: "switch")
-        }
-        CATransaction.commit()
+        return String(format: "#%02x%02x%02x", mixed(\.redComponent), mixed(\.greenComponent), mixed(\.blueComponent))
     }
 
-    private static func filter(radius: Double) -> CIFilter {
-        let filter = CIFilter(name: "CIGaussianBlur")!
-        filter.setDefaults()
-        filter.setValue(radius, forKey: kCIInputRadiusKey)
-        return filter
-    }
+    /// Every color a highlight can be. A session keeps its panes' colors while Bridge is closed or
+    /// the setting changes, so this is how Bridge knows its own from a program's.
+    private static let colors = Set((1...Int((maximum * 100).rounded())).compactMap { PaneHighlight(Double($0) / 100).color })
+
+    static func isOurs(_ color: String) -> Bool { colors.contains(color.lowercased()) }
 }

@@ -187,10 +187,9 @@ struct BridgeConfig: Equatable {
     /// Everything outside the terminal panes, as a share of the terminal's font size
     /// (SETTINGS-09); nil for the default, 1.2.
     var interfaceScale: Double?
-    /// How the panes without the focus are set back (SETTINGS-13); nil for `InactivePanes.standard`'s.
-    var inactiveBlur: Double?
-    var inactiveDim: Double?
-    var inactiveOutline: Bool?
+    /// How far the focused pane's background is lightened (SETTINGS-13); nil for
+    /// `PaneHighlight.standard`'s.
+    var paneHighlight: Double?
     /// The command a ⌘-clicked file opens with (SETTINGS-12); nil for the default, VS Code's.
     var editor: String?
 
@@ -206,10 +205,10 @@ struct BridgeConfig: Equatable {
     /// The file Bridge writes when there is none: every setting at its default, without
     /// comments, nodes and their properties in alphabetical order.
     static let template = """
+        active-pane highlight=0.06
         calendar false
         editor "code --goto"
         font "JetBrainsMono-Regular" ligatures=true size=15
-        inactive-panes blur=0.5 dim=0.3 outline=true
         interface scale=1.2
 
         """
@@ -224,10 +223,8 @@ struct BridgeConfig: Equatable {
                 config.ligatures = node["ligatures"]?.bool ?? config.ligatures
             case "interface":
                 config.interfaceScale = node["scale"]?.number ?? config.interfaceScale
-            case "inactive-panes":
-                config.inactiveBlur = node["blur"]?.number ?? config.inactiveBlur
-                config.inactiveDim = node["dim"]?.number ?? config.inactiveDim
-                config.inactiveOutline = node["outline"]?.bool ?? config.inactiveOutline
+            case "active-pane":
+                config.paneHighlight = node["highlight"]?.number ?? config.paneHighlight
             case "editor":
                 config.editor = node.arguments.first?.string ?? config.editor
             case "calendar":

@@ -13,14 +13,14 @@ struct CardModel: Equatable {
 }
 
 /// One tab in the sidebar: a row, not a card. Only beacon's dot has color, so the selected row
-/// stands out by brightness: a wash, a bar down its left edge, and a heavier title. The shortcut
-/// shows only while ⌘ is held.
+/// stands out by its surface, the terminal's own, which runs into the terminal beside it, and by a
+/// heavier title. The shortcut shows only while ⌘ is held.
 @MainActor
 final class TabCardView: NSView {
     /// The tab title's size in points: the interface's text size (SETTINGS-09), which follows the
     /// terminal's font and ⌘= and ⌘-; every row's text, spacing, and height scale with it.
     static var textSize: CGFloat = 15
-    private static var scale: CGFloat { textSize / 13 }
+    static var scale: CGFloat { textSize / 13 }
     static var height: CGFloat { (46 * scale).rounded() }
 
     let tabID: String
@@ -32,9 +32,19 @@ final class TabCardView: NSView {
     var contextMenu: ((TabCardView) -> NSMenu?)?
     var onContextMenu: ((Bool) -> Void)?
 
+    /// Whether the pointer is on the row.
+    var onHover: ((TabCardView, Bool) -> Void)?
+
+    /// How far past the row's right edge the terminal starts; 0 while the sidebar floats over it,
+    /// with nothing to run into, and the selected row is washed instead.
+    var reach: CGFloat = 0 { didSet { if reach != oldValue { apply(old: model) } } }
+    /// Set on the copy of a row that shows its text whole (SIDEBAR-11): the width of the row it
+    /// lies over, where the × stays unless the title needs its place.
+    var rowWidth: CGFloat? { didSet { apply(old: model) } }
+
+    /// The selected row's surface, drawn past the row to the terminal.
+    private let surface = CAShapeLayer()
     private let dot = CALayer()
-    /// The selected row's, as wide as the hidden sidebar's ticks (`RailView`), which it matches.
-    private let bar = CALayer()
     private let titleField = NSTextField(labelWithString: "")
     private let subtitleField = NSTextField(labelWithString: "")
     private let hintField = NSTextField(labelWithString: "")
@@ -42,6 +52,9 @@ final class TabCardView: NSView {
     private var hovering = false { didSet { if hovering != oldValue { apply(old: nil) } } }
     /// Keeps the row washed while its menu is up and the pointer is on the menu.
     private var menuOpen = false { didSet { if menuOpen != oldValue { apply(old: nil) } } }
+
+    /// Where the text starts, and the room kept after each line: the title's holds the close button.
+    private static let textX: CGFloat = 26, titleTrailing: CGFloat = 34, subtitleTrailing: CGFloat = 12
 
     override var isFlipped: Bool { true }
 
@@ -52,13 +65,15 @@ final class TabCardView: NSView {
         layer?.cornerRadius = 7
         layer?.cornerCurve = .continuous
 
+        // The selected row's surface and an open row's shadow reach past its edges.
+        clipsToBounds = false
+        layer?.masksToBounds = false
+        surface.fillColor = Theme.background.cgColor
+        layer?.addSublayer(surface)
         dot.bounds = CGRect(x: 0, y: 0, width: 7, height: 7)
         dot.cornerRadius = 3.5
         dot.shadowOffset = .zero
         layer?.addSublayer(dot)
-        bar.backgroundColor = Theme.foreground.cgColor
-        bar.cornerRadius = RailView.tickWidth / 2
-        layer?.addSublayer(bar)
 
         for field in [titleField, subtitleField, hintField] {
             field.lineBreakMode = .byTruncatingTail
@@ -69,10 +84,9 @@ final class TabCardView: NSView {
         hintField.textColor = Theme.secondaryText
         hintField.alignment = .right
 
-        closeButton.symbol("xmark", size: 8.5, weight: .semibold)
+        closeButton.symbol("xmark", size: 8.5, weight: .semibold, name: "Close Tab")
         closeButton.target = self
         closeButton.action = #selector(closeClicked)
-        closeButton.toolTip = "Close Tab (⌘W)"
         addSubview(closeButton)
 
         apply(old: nil)
@@ -86,19 +100,62 @@ final class TabCardView: NSView {
         let hasSubtitle = !model.subtitle.isEmpty
         let k = Self.scale
         let line1Y = (hasSubtitle ? 6 : 14) * k
-        let textX: CGFloat = 26
-        let trailing: CGFloat = 34
         let titleHeight = (18 * k).rounded()
         dot.position = CGPoint(x: 13.5, y: line1Y + titleHeight / 2)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        bar.frame = CGRect(x: 3, y: (9 * k).rounded(), width: RailView.tickWidth, height: bounds.height - (9 * k).rounded() * 2)
+        surface.path = surfacePath
         CATransaction.commit()
-        titleField.frame = NSRect(x: textX, y: line1Y, width: width - textX - trailing, height: titleHeight)
-        subtitleField.frame = NSRect(x: textX, y: (25 * k).rounded(), width: width - textX - 12, height: (16 * k).rounded())
+        titleField.frame = NSRect(x: Self.textX, y: line1Y, width: width - Self.textX - Self.titleTrailing, height: titleHeight)
+        subtitleField.frame = NSRect(x: Self.textX, y: (25 * k).rounded(), width: width - Self.textX - Self.subtitleTrailing, height: (16 * k).rounded())
         subtitleField.isHidden = !hasSubtitle
-        hintField.frame = NSRect(x: width - 50, y: line1Y + (titleHeight - 14 * k) / 2, width: 40, height: (14 * k).rounded())
-        closeButton.frame = NSRect(x: width - 26, y: line1Y + (titleHeight - 16) / 2, width: 16, height: 16)
+        // Where the pointer already is, not at the far end of a row that opened out.
+        let end = rowWidth.map { titleField.widthToShowWhole > $0 - Self.textX - Self.titleTrailing ? width : $0 } ?? width
+        hintField.frame = NSRect(x: end - 50, y: line1Y + (titleHeight - 14 * k) / 2, width: 40, height: (14 * k).rounded())
+        closeButton.frame = NSRect(x: end - 26, y: line1Y + (titleHeight - 16) / 2, width: 16, height: 16)
+    }
+
+    /// Whether the row cuts off its title or subtitle.
+    var isCut: Bool { titleField.isCut || !model.subtitle.isEmpty && subtitleField.isCut }
+
+    /// The row, rounded at its left, running on to the terminal and flaring into its edge.
+    private var surfacePath: CGPath {
+        let right = bounds.width + reach, bottom = bounds.height, corner: CGFloat = 8
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: right, y: -corner))
+        path.addQuadCurve(to: CGPoint(x: right - corner, y: 0), control: CGPoint(x: right, y: 0))
+        path.addArc(tangent1End: .zero, tangent2End: CGPoint(x: 0, y: bottom), radius: corner)
+        path.addArc(tangent1End: CGPoint(x: 0, y: bottom), tangent2End: CGPoint(x: right, y: bottom), radius: corner)
+        path.addLine(to: CGPoint(x: right - corner, y: bottom))
+        path.addQuadCurve(to: CGPoint(x: right, y: bottom + corner), control: CGPoint(x: right, y: bottom))
+        path.closeSubpath()
+        return path
+    }
+
+    /// The narrowest row that shows its text whole, selected or not (SIDEBAR-01).
+    var fittingWidth: CGFloat {
+        let title = NSTextField(labelWithAttributedString: title(selected: true)).widthToShowWhole
+        let subtitle = model.subtitle.isEmpty ? 0 : subtitleField.widthToShowWhole
+        return ceil(Self.textX + max(title + Self.titleTrailing, subtitle + Self.subtitleTrailing))
+    }
+
+    private func title(selected: Bool) -> NSAttributedString {
+        let k = Self.scale
+        let title = NSMutableAttributedString()
+        if !model.lead.isEmpty {
+            title.append(NSAttributedString(string: model.lead + " ", attributes: [.font: NSFont.systemFont(ofSize: 11.5 * k)]))
+        }
+        title.append(NSAttributedString(string: model.title, attributes: [
+            .font: NSFont.systemFont(ofSize: Self.textSize, weight: selected ? .semibold : .regular),
+            .foregroundColor: selected ? Theme.foreground : Theme.secondaryText,
+        ]))
+        if model.extraSessions > 0 {
+            title.append(NSAttributedString(string: "  +\(model.extraSessions)", attributes: [
+                .font: NSFont.systemFont(ofSize: 11 * k),
+                .foregroundColor: Theme.tertiaryText,
+            ]))
+        }
+        return title
     }
 
     /// After `textSize` changes.
@@ -111,9 +168,21 @@ final class TabCardView: NSView {
         hintField.font = .monospacedDigitSystemFont(ofSize: 11 * k, weight: .regular)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = (m.selected ? Theme.selectedWash : hovering || menuOpen ? Theme.hoverWash : .clear).cgColor
-
-        bar.isHidden = !m.selected
+        let joined = m.selected && reach > 0
+        surface.isHidden = !joined || rowWidth != nil
+        if rowWidth == nil {
+            layer?.backgroundColor = (joined ? .clear : m.selected ? Theme.selectedWash : hovering || menuOpen ? Theme.hoverWash : .clear).cgColor
+        } else {
+            // Over the terminal, so nothing may read through it.
+            let chrome = Channel.current == .dev ? Theme.devChrome : Theme.chrome
+            layer?.backgroundColor = (joined ? Theme.background : chrome.blended(withFraction: m.selected ? 0.16 : 0.08, of: .white) ?? chrome).cgColor
+            layer?.borderWidth = 1
+            layer?.borderColor = Theme.hairline.cgColor
+            layer?.shadowColor = NSColor.black.cgColor
+            layer?.shadowOpacity = 0.45
+            layer?.shadowRadius = 10
+            layer?.shadowOffset = CGSize(width: 0, height: -4)
+        }
         dot.isHidden = m.color == nil
         if let color = m.color {
             dot.backgroundColor = color.hue.withAlphaComponent(color == .idle ? 0.55 : 1).cgColor
@@ -125,33 +194,18 @@ final class TabCardView: NSView {
 
         if old?.color != m.color || old == nil { updatePulse(m.color) }
 
-        let title = NSMutableAttributedString()
-        if !m.lead.isEmpty {
-            title.append(NSAttributedString(string: m.lead + " ", attributes: [.font: NSFont.systemFont(ofSize: 11.5 * k)]))
-        }
-        title.append(NSAttributedString(string: m.title, attributes: [
-            .font: NSFont.systemFont(ofSize: Self.textSize, weight: m.selected ? .semibold : .regular),
-            .foregroundColor: m.selected ? Theme.foreground : Theme.secondaryText,
-        ]))
-        if m.extraSessions > 0 {
-            title.append(NSAttributedString(string: "  +\(m.extraSessions)", attributes: [
-                .font: NSFont.systemFont(ofSize: 11 * k),
-                .foregroundColor: Theme.tertiaryText,
-            ]))
-        }
-        titleField.attributedStringValue = title
+        titleField.attributedStringValue = title(selected: m.selected)
         subtitleField.stringValue = m.subtitle
         if m.color == .blocked {
             subtitleField.textColor = BeaconColor.blocked.hue.blended(withFraction: 0.3, of: Theme.foreground)
         } else {
-            subtitleField.textColor = m.selected ? Theme.secondaryText : Theme.tertiaryText
+            subtitleField.textColor = m.selected || rowWidth != nil ? Theme.secondaryText : Theme.tertiaryText
         }
 
         hintField.stringValue = m.hint ?? ""
         hintField.isHidden = !m.commandHeld || m.hint == nil
         closeButton.isHidden = !hovering || m.commandHeld
         needsLayout = true
-        toolTip = [m.lead.isEmpty ? m.title : "\(m.lead) \(m.title)", m.subtitle].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// Working and blocked pulse alike (BEACON-08): color says which, motion says it is live.
@@ -168,14 +222,28 @@ final class TabCardView: NSView {
         dot.add(pulse, forKey: "pulse")
     }
 
+    /// A row's copy opens under the pointer, so the first it hears of it is its leaving.
+    private var hoverOptions: NSTrackingArea.Options {
+        let options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+        return rowWidth == nil ? options : options.union(.assumeInside)
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: bounds, options: hoverOptions, owner: self))
     }
 
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        onHover?(self, true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        onHover?(self, false)
+    }
+
     /// The row takes its labels' clicks: a label keeps a ⌃-click to itself.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
@@ -208,6 +276,13 @@ final class TabCardView: NSView {
     @objc private func closeClicked() { onClose?(self) }
 }
 
+extension NSTextField {
+    /// The width a one-line label needs before it truncates. `intrinsicContentSize` leaves out the
+    /// cell's own padding, which a frame set by hand has to hold.
+    var widthToShowWhole: CGFloat { cell?.cellSize.width ?? 0 }
+    var isCut: Bool { widthToShowWhole > frame.width }
+}
+
 /// A borderless symbol button that stays faint until the pointer is on it.
 @MainActor
 final class HoverButton: NSButton {
@@ -216,30 +291,6 @@ final class HoverButton: NSButton {
     private var inside = false
     /// On, the button keeps the hover tint: its panel is showing.
     var isOn = false { didSet { contentTintColor = isOn || inside ? hoverTint : restingTint } }
-    /// A dot at the top right, for a page with something waiting (CALENDAR-09).
-    var marked = false {
-        didSet {
-            guard marked != oldValue else { return }
-            wantsLayer = true
-            if marked {
-                let dot = CALayer()
-                dot.backgroundColor = NSColor(srgbRed: 0.31, green: 0.545, blue: 1, alpha: 1).cgColor
-                dot.cornerRadius = 3
-                layer?.addSublayer(dot)
-                markLayer = dot
-                needsLayout = true
-            } else {
-                markLayer?.removeFromSuperlayer()
-                markLayer = nil
-            }
-        }
-    }
-    private var markLayer: CALayer?
-
-    override func layout() {
-        super.layout()
-        markLayer?.frame = NSRect(x: bounds.maxX - 7, y: isFlipped ? 1 : bounds.maxY - 7, width: 6, height: 6)
-    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -250,8 +301,10 @@ final class HoverButton: NSButton {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func symbol(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) {
-        image = NSImage(systemSymbolName: name, accessibilityDescription: toolTip)?
+    /// `name` is for VoiceOver: the symbols speak for themselves, so none has a tooltip.
+    func symbol(_ symbol: String, size: CGFloat, weight: NSFont.Weight = .regular, name: String) {
+        setAccessibilityLabel(name)
+        image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
             .withSymbolConfiguration(.init(pointSize: size, weight: weight))
     }
 
@@ -340,8 +393,8 @@ final class RailView: NSView {
 }
 
 /// The row just below the last tab that opens a new one (SIDEBAR-06): a plus in the column where
-/// each tab's beacon dot sits, so it reads as the next empty slot. Hovering washes it like a tab
-/// and names it; holding ⌘ shows ⌘T, as the tabs show their own keys.
+/// each tab's beacon dot sits, so it reads as the next empty slot. It's out of sight, its room
+/// kept, until the pointer is in the sidebar or ⌘ is held, which shows ⌘T as the tabs show their keys.
 @MainActor
 final class NewTabRow: NSView {
     private let plus = NSImageView()
@@ -349,6 +402,8 @@ final class NewTabRow: NSView {
     private let hint = NSTextField(labelWithString: "⌘T")
     private var hovering = false { didSet { if hovering != oldValue { apply() } } }
     var commandHeld = false { didSet { if commandHeld != oldValue { apply() } } }
+    /// The pointer is in the sidebar.
+    var near = false { didSet { if near != oldValue { apply() } } }
     var onClick: (() -> Void)?
 
     static var height: CGFloat { (30 * TabCardView.textSize / 13).rounded() }
@@ -361,7 +416,6 @@ final class NewTabRow: NSView {
         wantsLayer = true
         layer?.cornerRadius = 7
         layer?.cornerCurve = .continuous
-        toolTip = "New Tab (⌘T)"
         setAccessibilityRole(.button)
         setAccessibilityLabel("New Tab")
         plus.imageScaling = .scaleNone
@@ -390,9 +444,9 @@ final class NewTabRow: NSView {
 
     private func apply() {
         layer?.backgroundColor = (hovering ? Theme.hoverWash : .clear).cgColor
-        plus.contentTintColor = hovering ? Theme.foreground : Theme.tertiaryText
-        label.textColor = Theme.secondaryText
-        label.isHidden = !hovering || commandHeld
+        alphaValue = near || hovering || commandHeld ? 1 : 0
+        plus.contentTintColor = hovering ? Theme.foreground : Theme.secondaryText
+        label.textColor = hovering ? Theme.foreground : Theme.secondaryText
         hint.textColor = Theme.secondaryText
         hint.isHidden = !commandHeld
     }

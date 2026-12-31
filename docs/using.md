@@ -30,8 +30,9 @@ project and task; without, the focused pane's title and folder.
 - **Duplicate** or **close** any tab by right-clicking it. A duplicate opens just
   below the tab, in the same folder, as a fresh shell.
 - **Split** the focused pane with ⌘D (right) or ⇧⌘D (down). The new pane opens
-  in the same folder. The panes you aren't in [fade back a little](settings.md?id=inactive-panes),
-  and moving between panes from the keyboard shows the name of the one you land on in its middle.
+  in the same folder. The pane you're in has a [lighter background](settings.md?id=active-pane),
+  and moving between panes from the keyboard shows the keys that lead to the one you land on
+  (`⌘1 beacon ⌥⌘2`), as does going back to a single pane.
 - **Resize** panes by dragging the divider between them, or with ⌃⌘ and an arrow,
   which moves the focused pane's divider that way. Double-click a divider to give
   both sides the same room.
@@ -49,16 +50,17 @@ workspace's last tab, `exit` closes the window too.
 ## The sidebar
 
 Pin the sidebar beside the terminal, or hide it, with ⌘/ or the button at its
-top right: an × while it's pinned, a pin while it isn't. Hidden, it leaves a thin rail on the left edge with a tick
+top right: a sidebar symbol while it's pinned, a pin while it isn't. Hidden, it leaves a thin rail on the left edge with a tick
 for each tab, gray unless beacon says that session is working or blocked, so a
 session that needs you still shows. Rest the pointer on the rail and the sidebar
 slides in over the terminal; rest it in the top-left corner and the window's
 close, minimize, and zoom buttons come back on their own.
 
 - Hold ⌘ to see each tab's shortcut.
-- The **+** just below the last tab opens a new tab, as does double-clicking
+- Move the pointer into the sidebar, or hold ⌘, and **New tab** shows just below the last tab. It opens a new tab, as does double-clicking
   empty sidebar space.
-- Drag the pinned sidebar's edge to make it wider or narrower.
+- Drag the pinned sidebar's edge to make it wider or narrower, or double-click it
+  to fit the longest tab.
 - Switching tabs from the keyboard shows where you landed, in the middle of the
   terminal beside the sidebar (`⌘1 beacon`), for a moment; a hidden sidebar stays
   hidden.
@@ -96,6 +98,7 @@ one has the keyboard.
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
 | ⌘[ / ⌘] | Previous / next pane, or the previous / next tab when this one isn't split |
 | ⌥⌘ arrows | The pane in that direction |
+| ⌥⌘1 … ⌥⌘9 | Panes 1–9, in rows from the top left, floating ones last |
 | ⌃⌘ arrows | Move the focused pane's divider in that direction |
 | ⌘K | Clear the focused pane and its scrollback |
 | ⌘F | Find text in the focused pane and its scrollback; `/` does too while you're scrolled back |
@@ -177,14 +180,16 @@ id copies it, and turns into a green check to say it did.
 ⌘J, or the calendar button in the terminal's top right corner, lists the day's
 meetings from every account the Calendar app syncs, Exchange included. A
 meeting with a Zoom link gets a **Join** button from 5 minutes before it starts
-until 10 minutes after. The meeting under way, or the next one, is marked, each
+until 3 minutes after, then **Join late** until it ends. The meeting under way, or the next one, is marked, each
 one still to come today says how soon it starts, and the arrows step to other days. Today opens scrolled past the meetings
 that have ended, so the top of the page is what's coming up; scroll up to see
 them and the all-day events. The keyboard stays in the terminal.
 
 You don't need the page open to catch a meeting. When a Join button appears,
 Bridge bounces its Dock icon if it's in the background, and the calendar button
-shows a blue dot until you open the page.
+counts down to it (`in 3 min`) until you open the page. If the meeting starts and
+you haven't joined from Bridge, the calendar opens by itself, once, with the meeting
+lit up. Your keyboard stays where it was.
 
 The calendar is off until `config.kdl` holds `calendar true`
 ([settings](settings.md?id=calendar)). The first time the page opens, macOS asks whether
@@ -202,7 +207,7 @@ within the window you're in.
 While more than one workspace window is open, or once you've named it, each
 sidebar shows its workspace's name beside the traffic lights, above the tabs. Until you name a workspace, Bridge
 numbers it: a lone workspace is Workspace 1, and ⌘N opens Workspace 2 beside it.
-Double-click the name, or use **Workspace › Rename Workspace…**, to rename it;
+Click the pencil that shows beside the name when the pointer is there or you hold ⌘ (**Add a name**, before it has one), double-click the name, or use **Workspace › Rename Workspace…**, to rename it;
 renaming it to nothing numbers it again.
 
 Closing a workspace's window doesn't ask, and doesn't end anything: its sessions

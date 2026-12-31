@@ -27,12 +27,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recentEvents: [BridgeEvent] = []
     private var eventsToken: UUID?
     private var debugHook: DebugHook?
-    /// The meeting nudge (CALENDAR-08, CALENDAR-09): a check every 20 seconds while the calendar
-    /// is on, the meetings it has already nudged about, and those whose page the user has seen.
+    /// The meeting nudge (CALENDAR-08, CALENDAR-09, CALENDAR-13): a check every 20 seconds while the
+    /// calendar is on, the meetings it has already nudged about, those whose page the user has seen,
+    /// those they joined from it, and those the calendar opened itself for.
     private var meetingTimer: Timer?
     private var meetingToken: UUID?
     private var nudgedMeetings: Set<String> = []
     private var seenMeetings: Set<String> = []
+    private var joinedMeetings: Set<String> = []
+    private var calledMeetings: Set<String> = []
     private var saveWork: DispatchWorkItem?
     /// Where the front window last sat, kept when its workspace goes (WORKSPACE-06).
     private var lastWindow: AppState.Window?
@@ -57,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastWindow = saved?.lastWindow
         style = settings.style
         applyTextSizes()
-        applyInactivePanes()
+        applyPaneHighlight()
         Editor.command = settings.config.editorCommand
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settings.watch()
@@ -284,8 +287,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         SidePanel.zoom = size / Interface.panelTextSize
     }
 
-    /// Before the windows restyle, so they draw their panes with it.
-    private func applyInactivePanes() { PaneShadeView.look = InactivePanes(settings.config) }
+    private func applyPaneHighlight() {
+        TabSession.highlight = PaneHighlight(settings.config)
+        for controller in windows { controller.store.tabs.forEach { $0.updateHighlight() } }
+    }
 
     // MARK: Workspaces
 
@@ -494,7 +499,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             meetingTimer = nil
             if let meetingToken { CalendarFeed.shared.remove(meetingToken) }
             meetingToken = nil
-            windows.forEach { $0.setCalendarMarked(false) }
+            windows.forEach { $0.setCalendarCountdown(nil) }
             return
         }
         if meetingTimer == nil {
@@ -506,18 +511,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         checkMeetings()
     }
 
-    /// Nudges once for each meeting whose Join button has appeared, and marks the calendar
-    /// button until its page is seen. A page showing in a window counts as seen.
+    /// Nudges once for each meeting whose Join button has appeared, counts down to it on the calendar
+    /// button until its page is seen, and opens the page once if it starts and its link hasn't been
+    /// opened. A page showing in a window counts as seen.
     func checkMeetings() {
         guard settings.config.calendarOn, let meetings = CalendarFeed.shared.todayIfGranted() else {
-            windows.forEach { $0.setCalendarMarked(false) }
+            windows.forEach { $0.setCalendarCountdown(nil) }
             return
         }
         // Forget other days' meetings, so the sets stay as small as a day's calendar.
         let today = Set(meetings.map(\.id))
         nudgedMeetings.formIntersection(today)
         seenMeetings.formIntersection(today)
-        let open = JoinWindow.open(meetings, at: CalendarFeed.shared.now)
+        joinedMeetings.formIntersection(today)
+        calledMeetings.formIntersection(today)
+        let now = CalendarFeed.shared.now
+        let open = JoinWindow.open(meetings, at: now)
         let ids = Set(open.map(\.id))
         if windows.contains(where: { $0.panelPage == .calendar && $0.window?.isVisible == true }) {
             seenMeetings.formUnion(ids)
@@ -528,8 +537,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Log.info("meeting starting: \(open.filter { fresh.contains($0.id) }.map(\.title).joined(separator: ", "))")
             if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
         }
-        let unseen = !ids.subtracting(seenMeetings).isEmpty
-        windows.forEach { $0.setCalendarMarked(unseen) }
+        let countdown = JoinWindow.countdown(open.filter { !seenMeetings.contains($0.id) }, at: now)
+        windows.forEach { $0.setCalendarCountdown(countdown) }
+        let missed = Set(JoinWindow.started(open, at: now).map(\.id)).subtracting(joinedMeetings).subtracting(calledMeetings)
+        guard !missed.isEmpty, let current else { return }
+        // Kept first: the page opening checks the meetings again.
+        calledMeetings.formUnion(missed)
+        guard current.callToMeetings(missed) else { return calledMeetings.subtract(missed) }
+        if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
     }
 
     // MARK: Persistence
@@ -921,6 +936,8 @@ extension AppDelegate: SidePanelHost {
         checkMeetings()
     }
 
+    func joinedMeeting(_ id: String) { joinedMeetings.insert(id) }
+
     func editSettings() {
         NSWorkspace.shared.open(BridgeConfig.ensureFile(at: settings.url))
     }
@@ -931,7 +948,7 @@ extension AppDelegate: SidePanelHost {
         style = settings.style.resized(by: fontStep)
         Editor.command = settings.config.editorCommand
         applyTextSizes()
-        applyInactivePanes()
+        applyPaneHighlight()
         for controller in windows {
             controller.applyStyle(style)
             controller.setCalendarEnabled(settings.config.calendarOn)

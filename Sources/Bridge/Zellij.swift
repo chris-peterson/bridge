@@ -100,6 +100,15 @@ struct Zellij {
         run(Self.resizePaneArguments(session: session, direction: direction))
     }
 
+    static func colorPaneArguments(session: String, pane: String, background: String?) -> [String] {
+        ["--session", session, "action", "set-pane-color", "--pane-id", pane] + (background.map { ["--bg", $0] } ?? ["--reset"])
+    }
+
+    /// Gives a pane's empty cells a background, or takes it away again (TAB-19).
+    func colorPane(session: String, pane: String, background: String?) {
+        run(Self.colorPaneArguments(session: session, pane: pane, background: background))
+    }
+
     /// ⌘K: clears the focused pane's scrollback and screen, as zellij's `clear` action does,
     /// then sends Ctrl+L so the program in it draws itself again (a shell, its prompt).
     func clear(session: String) {
@@ -314,7 +323,11 @@ extension Zellij {
 
         /// A left click on the cell, as a terminal reports it. zellij's `focus-pane-id` moves
         /// only the focus of the command that runs it, not that of the client showing the tab.
-        var click: String { "\u{1b}[<0;\(column + 1);\(row + 1)M\u{1b}[<0;\(column + 1);\(row + 1)m" }
+        var click: String { Zellij.click(column: column, row: row) }
+    }
+
+    static func click(column: Int, row: Int) -> String {
+        "\u{1b}[<0;\(column + 1);\(row + 1)M\u{1b}[<0;\(column + 1);\(row + 1)m"
     }
 
     func dropTarget(session: String, column: Int, row: Int) -> DropTarget? {

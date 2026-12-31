@@ -17,6 +17,8 @@ enum TabAction: Equatable {
     case nextPaneOrTab
     case previousPaneOrTab
     case focusPane(Zellij.Direction)
+    /// ⌥⌘ and a pane's number (SHORTCUT-12).
+    case selectPane(Int)
     /// ⌃⌘ and an arrow move the focused pane's divider (SHORTCUT-17).
     case resizePane(Zellij.Direction)
     case clearScrollback
@@ -79,8 +81,12 @@ enum Shortcuts {
         let mods = modifiers.intersection([.command, .shift, .option, .control])
         if let digit = digitKeyCodes[keyCode] {
             // Each tab is its own number; past nine, a second digit picks a two-digit one.
-            guard mods == [.command] else { return nil }
-            return .number(digit)
+            // ⌥⌘ is a pane's, as with the arrows; macOS keeps ⇧⌘3 to ⇧⌘5 for screenshots.
+            switch mods {
+            case [.command]: return .number(digit)
+            case [.command, .option]: return .selectPane(digit)
+            default: return nil
+            }
         }
         switch (keyCode, mods) {
         // ⌘↑ ⌘↓ follow the sidebar's order; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab are what other Mac apps use.
@@ -137,6 +143,11 @@ enum Shortcuts {
     /// The hint the tab at `index` shows: its number, two digits past nine.
     static func hint(forIndex index: Int) -> String {
         "⌘\(index + 1)"
+    }
+
+    /// The key that goes to the pane numbered `number`; those past nine have none.
+    static func hint(forPane number: Int) -> String? {
+        number <= 9 ? "⌥⌘\(number)" : nil
     }
 }
 

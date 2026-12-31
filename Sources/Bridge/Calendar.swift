@@ -34,7 +34,7 @@ struct CalendarSnapshot: Encodable {
     /// Minutes before a meeting's start that its Join button shows, and after its start that it
     /// hides (CALENDAR-03).
     var joinBefore = 5
-    var joinAfter = 10
+    var joinAfter = JoinWindow.grace
     /// How far the feed's clock is shifted, in milliseconds, so the page stands at the same
     /// moment as the nudge (debug hook only).
     var clockOffset: Double = 0
@@ -163,8 +163,28 @@ final class CalendarFeed {
     static let privacySettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!
 }
 
-/// Which meetings have their Join button showing (CALENDAR-03), for the nudge (CALENDAR-08, CALENDAR-09).
+/// Which meetings are starting, for the nudge (CALENDAR-08, CALENDAR-09, CALENDAR-13): from their
+/// Join button's 5 minutes ahead until 10 minutes in, by when anyone coming has come.
 enum JoinWindow {
+    /// Minutes into a meeting before joining it is late (CALENDAR-03).
+    static let grace = 3
+
+    struct Countdown: Equatable {
+        var text: String
+        var late: Bool
+    }
+
+    /// What the calendar button says of the meeting nearest its start.
+    static func countdown(_ meetings: [Meeting], at now: Date) -> Countdown? {
+        guard let start = meetings.map(\.start).min(by: { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) }) else { return nil }
+        let elapsed = now.timeIntervalSince(start), minutes = Int(elapsed / 60)
+        if elapsed < 0 { return Countdown(text: "in \(Int((-elapsed / 60).rounded(.up))) min", late: false) }
+        return Countdown(text: minutes == 0 ? "now" : "\(minutes) min in", late: minutes >= grace)
+    }
+
+    /// Those that have started.
+    static func started(_ meetings: [Meeting], at now: Date) -> [Meeting] { meetings.filter { $0.start <= now } }
+
     static func open(_ meetings: [Meeting], at now: Date, before: Int = 5, after: Int = 10) -> [Meeting] {
         meetings.filter { m in
             guard !m.allDay, !m.canceled, m.status != "declined", m.zoom != nil else { return false }

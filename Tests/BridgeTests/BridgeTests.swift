@@ -29,6 +29,13 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Zellij.moveFocusArguments(session: "bridge-x", direction: .right), ["--session", "bridge-x", "action", "move-focus", "right"])
     }
 
+    func testOptionCommandDigitsPickAPane() {
+        XCTAssertEqual(Shortcuts.action(keyCode: 18, modifiers: [.command, .option]), .selectPane(1))
+        XCTAssertEqual(Shortcuts.action(keyCode: 25, modifiers: [.command, .option]), .selectPane(9))
+        XCTAssertEqual(Shortcuts.hint(forPane: 2), "⌥⌘2")
+        XCTAssertNil(Shortcuts.hint(forPane: 10))
+    }
+
     func testClearFindAndRenameKeys() {
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyK, modifiers: [.command]), .clearScrollback)
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyF, modifiers: [.command]), .find)
@@ -62,7 +69,7 @@ final class ShortcutTests: XCTestCase {
     }
 
     func testOtherModifiersFallThroughToTheTerminal() {
-        XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.command, .option]))
+        XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.command, .control]))
         XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.control]))
         XCTAssertNil(Shortcuts.action(keyCode: 126, modifiers: [.command, .shift]))
         XCTAssertNil(Shortcuts.action(keyCode: 0, modifiers: [.command]))
@@ -427,10 +434,10 @@ final class FindTests: XCTestCase {
 final class PaneLayoutTests: XCTestCase {
     private func pane(
         _ id: Int, x: Int = 0, y: Int = 0, columns: Int = 10, rows: Int = 10, tab: Int = 0, focused: Bool = false,
-        floats: Bool = false, fullscreen: Bool = false, selectable: Bool = true, suppressed: Bool = false
+        floats: Bool = false, fullscreen: Bool = false, selectable: Bool = true, suppressed: Bool = false, background: String? = nil, plugin: Bool = false
     ) -> String {
         """
-        {"id": \(id), "is_plugin": false, "is_suppressed": \(suppressed), "is_selectable": \(selectable), "is_focused": \(focused), "is_floating": \(floats),
+        {"id": \(id), "is_plugin": \(plugin), "default_bg": \(background.map { "\"\($0)\"" } ?? "null"), "is_suppressed": \(suppressed), "is_selectable": \(selectable), "is_focused": \(focused), "is_floating": \(floats),
          "is_fullscreen": \(fullscreen), "is_collapsed": false, "tab_id": \(tab), "title": "p\(id)", "pane_x": \(x), "pane_y": \(y), "pane_columns": \(columns), "pane_rows": \(rows),
          "pane_content_x": \(x), "pane_content_y": \(y), "pane_content_columns": \(columns), "pane_content_rows": \(rows)}
         """
@@ -453,12 +460,36 @@ final class PaneLayoutTests: XCTestCase {
         XCTAssertNil(PaneLayout(json: "", client: nil))
     }
 
-    func testAPaneTakesInTheMarginButNotTheDivider() throws {
-        // Two panes over twenty-one columns, the divider in the one between them.
-        let layout = try XCTUnwrap(layout([pane(0, focused: true), pane(1, x: 11)]))
-        let rects = layout.panes.map { layout.rect(of: $0, cell: CGSize(width: 8, height: 16), origin: CGPoint(x: 8, y: 6), in: CGSize(width: 190, height: 175)) }
-        XCTAssertEqual(rects[0], CGRect(x: 0, y: 0, width: 90, height: 175))
-        XCTAssertEqual(rects[1], CGRect(x: 94, y: 0, width: 96, height: 175))
+    func testOnlyTheFocusedPaneOfSeveralIsHighlighted() throws {
+        let highlight = PaneHighlight.standard, color = try XCTUnwrap(highlight.color), older = try XCTUnwrap(PaneHighlight(0.2).color)
+        func recolored(_ panes: [String], client: String? = nil, by highlight: PaneHighlight = highlight) throws -> [String: String?] {
+            var layout = try XCTUnwrap(layout(panes, client: client))
+            let colors = layout.recolor(for: highlight)
+            XCTAssertEqual(layout.recolor(for: highlight), [:], "asks for nothing twice")
+            return colors
+        }
+        XCTAssertEqual(try recolored([pane(0, focused: true)]), [:])
+        XCTAssertEqual(try recolored([pane(0, focused: true), pane(1)]), ["terminal_0": color])
+        XCTAssertEqual(try recolored([pane(0, background: color), pane(1, focused: true)]), ["terminal_0": nil, "terminal_1": color])
+        // The other pane closed, or the focused one fills the tab.
+        XCTAssertEqual(try recolored([pane(0, focused: true, background: color)]), ["terminal_0": nil])
+        XCTAssertEqual(try recolored([pane(0, focused: true, fullscreen: true), pane(1, background: color)]), ["terminal_1": nil])
+        // The setting changed, or was turned off, while the session kept the old color.
+        XCTAssertEqual(try recolored([pane(0, focused: true, background: older), pane(1, background: older)]), ["terminal_0": color, "terminal_1": nil])
+        XCTAssertEqual(try recolored([pane(0, focused: true, background: color), pane(1)], by: PaneHighlight(0)), ["terminal_0": nil])
+        // A program's own background stays, and a plugin's pane has none to change.
+        XCTAssertEqual(try recolored([pane(0, focused: true, background: "#001a3a"), pane(1, background: "#fdf6e3")]), [:])
+        XCTAssertEqual(try recolored([pane(0, background: color), pane(1), pane(5, floats: true, plugin: true)], client: "plugin_5"), ["terminal_0": nil])
+    }
+
+    func testASwitchBeforeZellijAnswersLeavesOneHighlight() throws {
+        var layout = try XCTUnwrap(layout([pane(0, focused: true), pane(1), pane(2)]))
+        let color = PaneHighlight.standard.color
+        _ = layout.recolor(for: .standard)
+        layout.focused = "terminal_1"
+        _ = layout.recolor(for: .standard)
+        layout.focused = "terminal_2"
+        XCTAssertEqual(layout.recolor(for: .standard), ["terminal_1": nil, "terminal_2": color])
     }
 
     func testADividerIsThePartThatMovesTogether() throws {
@@ -497,21 +528,33 @@ final class PaneLayoutTests: XCTestCase {
         XCTAssertEqual(row.drag(to: 25), "\u{1b}[<32;61;26M")
     }
 
-    func testAPaneIsNamedByWhatRunsInIt() {
-        func name(_ command: String?, _ title: String) -> String {
-            PaneLayout.name(of: ["pane_command": command as Any, "title": title, "pane_cwd": "/src/ledger"])
-        }
-        XCTAssertEqual(name("/bin/zsh", "me@mac:~/src/ledger"), "ledger")
-        XCTAssertEqual(name("-zsh", ""), "ledger")
-        XCTAssertEqual(name("claude --resume", "✳ Fix the totals"), "✳ Fix the totals")
-        XCTAssertEqual(name("/usr/bin/top -o cpu", "me@mac:~/src/ledger"), "top")
-        XCTAssertEqual(name("vim notes.md", "/src/ledger"), "vim")
+    func testPanesAreNumberedInReadingOrderWithFloatingOnesLast() throws {
+        // Listed in the order they opened: left, bottom right, top right.
+        let tiled = [pane(0, columns: 59, rows: 40), pane(1, x: 60, y: 20, columns: 60, rows: 20, focused: true), pane(2, x: 60, columns: 60, rows: 19)]
+        let split = try XCTUnwrap(layout(tiled))
+        XCTAssertEqual(split.numbered.map(\.id), ["terminal_0", "terminal_2", "terminal_1"])
+        XCTAssertEqual(split.focusedNumber, 3)
+        let floating = try XCTUnwrap(layout(tiled + [pane(3, x: 5, y: 5, focused: true, floats: true)], client: "terminal_3"))
+        XCTAssertEqual(floating.numbered.map(\.id), ["terminal_0", "terminal_2", "terminal_1", "terminal_3"])
+        XCTAssertEqual(floating.focusedNumber, 4)
+        XCTAssertNil(try XCTUnwrap(layout([pane(0, focused: true)])).focusedNumber)
+    }
+
+    func testAPaneIsClickedWhereNoFloatingOneCoversIt() throws {
+        let floating = try XCTUnwrap(layout([
+            pane(0, columns: 20, rows: 20), pane(1, x: 21, columns: 5, rows: 5), pane(2, columns: 30, rows: 10, focused: true, floats: true),
+        ], client: "terminal_2"))
+        XCTAssertEqual(floating.click(on: floating.numbered[0]), "\u{1b}[<0;1;11M\u{1b}[<0;1;11m")
+        XCTAssertNil(floating.click(on: floating.numbered[1]))
+        // Inside its frame, whose top has buttons.
+        XCTAssertEqual(floating.click(on: floating.numbered[2]), "\u{1b}[<0;2;2M\u{1b}[<0;2;2m")
     }
 
     func testReadsTheEventsThatMovePanes() {
         XCTAssertEqual(PaneEvent(line: #"{"event":"pane_focused","client_id":1,"pane_id":"terminal_1","tab_id":0,"previous_pane_id":"terminal_0"}"#), .focused("terminal_1"))
         XCTAssertEqual(PaneEvent(line: #"{"event":"pane_opened","pane":{"pane_id":"terminal_2","tab_id":0}}"#), .opened("terminal_2"))
-        XCTAssertEqual(PaneEvent(line: #"{"event":"pane_closed","pane_id":"terminal_2"}"#), .changed)
+        XCTAssertEqual(PaneEvent(line: #"{"event":"pane_closed","pane_id":"terminal_2"}"#), .closed("terminal_2"))
+        XCTAssertEqual(PaneEvent(line: #"{"event":"pane_moved","pane_id":"terminal_2"}"#), .changed)
         XCTAssertEqual(PaneEvent(line: #"{"event":"initial_state","clients":[]}"#), .changed)
         XCTAssertNil(PaneEvent(line: #"{"event":"mode_changed","client_id":1,"mode":"scroll"}"#))
         XCTAssertNil(PaneEvent(line: "not json"))
@@ -522,10 +565,113 @@ final class PaneLayoutTests: XCTestCase {
         XCTAssertNil(PaneLayout.clientPane("CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n"))
     }
 
-    func testInactivePanesAreKeptWithinBounds() throws {
-        XCTAssertEqual(InactivePanes(BridgeConfig()), .standard)
-        XCTAssertEqual(InactivePanes(try BridgeConfig.parse("inactive-panes blur=0 dim=7 outline=false")), InactivePanes(blur: 0, dim: 0.8, outline: false))
-        XCTAssertEqual(InactivePanes(try BridgeConfig.parse("inactive-panes dim=0")), InactivePanes(blur: 0.5, dim: 0, outline: true))
+    func testTheHighlightIsKeptWithinBounds() throws {
+        XCTAssertEqual(PaneHighlight(BridgeConfig()), .standard)
+        XCTAssertEqual(PaneHighlight(try BridgeConfig.parse("active-pane highlight=7")).amount, 0.2)
+        XCTAssertNil(PaneHighlight(try BridgeConfig.parse("active-pane highlight=0")).color)
+        XCTAssertEqual(PaneHighlight(0.06).color, "#343641")
+        // The setting this one replaced is ignored.
+        XCTAssertEqual(PaneHighlight(try BridgeConfig.parse("inactive-panes blur=0 dim=0.8 outline=false")), .standard)
+    }
+}
+
+@MainActor
+final class SidebarFitTests: XCTestCase {
+    private func sidebar(_ tabs: [CardModel], name: String? = nil) -> SidebarView {
+        let sidebar = SidebarView(frame: NSRect(x: 0, y: 0, width: 248, height: 400))
+        sidebar.workspaceName = name
+        sidebar.update(models: tabs.enumerated().map { ("tab\($0)", $1) })
+        sidebar.layoutSubtreeIfNeeded()
+        return sidebar
+    }
+
+    private func width(_ tabs: CardModel..., name: String? = nil) -> CGFloat { sidebar(tabs, name: name).fittingWidth }
+
+    /// The labels too narrow for their text.
+    private func truncated(in view: NSView) -> [String] {
+        view.subviews.flatMap { view -> [String] in
+            guard let label = view as? NSTextField, !label.isHidden, let cell = label.cell else { return truncated(in: view) }
+            return cell.cellSize.width > label.frame.width ? [label.stringValue] : []
+        }
+    }
+
+    func testNothingIsCutAtTheFit() {
+        let tabs = [
+            CardModel(lead: "🔒", title: "a-much-longer-project-name", selected: true, extraSessions: 2),
+            CardModel(title: "develop", subtitle: "~/src/github/chris-peterson/bridge/docs/develop"),
+        ]
+        for shown in [[tabs[0]], [tabs[1]], tabs] {
+            let sidebar = sidebar(shown, name: "Everything about the ledger")
+            sidebar.setFrameSize(NSSize(width: sidebar.fittingWidth, height: 400))
+            sidebar.layoutSubtreeIfNeeded()
+            XCTAssertEqual(truncated(in: sidebar), [])
+            sidebar.setFrameSize(NSSize(width: 190, height: 400))
+            sidebar.layoutSubtreeIfNeeded()
+            XCTAssertFalse(truncated(in: sidebar).isEmpty)
+        }
+    }
+
+    func testFitsTheLongestTextOfAnyTab() {
+        let short = CardModel(title: "ledger"), long = CardModel(title: "a-much-longer-project-name")
+        XCTAssertEqual(width(short, long), width(long))
+        XCTAssertGreaterThan(width(long), width(short))
+        let task = CardModel(title: "ledger", subtitle: "Reconcile the totals across every account")
+        XCTAssertGreaterThan(width(task), width(short))
+        XCTAssertGreaterThan(width(short, name: "A workspace with a long name"), width(short))
+    }
+
+    func testARowThatCutsItsTextOffOpensOverTheTerminal() throws {
+        let task = CardModel(title: "ledger", subtitle: "Reconcile the totals across every account"), short = CardModel(title: "api")
+        let sidebar = sidebar([task, short]), host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 400))
+        host.addSubview(sidebar)
+        var opened: NSView?
+        sidebar.onOpenRow = { opened = $0; host.addSubview($0) }
+        XCTAssertEqual(sidebar.cards.map(\.isCut), [true, false])
+        sidebar.openRow(sidebar.cards[0])
+        let row = try XCTUnwrap(opened as? TabCardView)
+        row.layoutSubtreeIfNeeded()
+        XCTAssertFalse(row.isCut)
+        // It starts where the row is, and only its right edge moves.
+        let resting = host.convert(sidebar.cards[0].bounds, from: sidebar.cards[0])
+        XCTAssertEqual(row.frame.origin, resting.origin)
+        XCTAssertEqual(row.frame.height, resting.height)
+        XCTAssertGreaterThan(row.frame.width, resting.width)
+        sidebar.closeRow()
+        XCTAssertNil(row.superview)
+        // Never past the terminal.
+        sidebar.openLimit = { 260 }
+        sidebar.openRow(sidebar.cards[0])
+        XCTAssertEqual(row.frame.maxX, 260)
+    }
+
+    func testARowIsCutOnlyWhereItsTextDoesNotFit() {
+        let task = CardModel(title: "ledger", subtitle: "Reconcile the totals across every account")
+        let sidebar = sidebar([task])
+        XCTAssertTrue(sidebar.cards[0].isCut)
+        sidebar.setFrameSize(NSSize(width: sidebar.fittingWidth, height: 400))
+        sidebar.layoutSubtreeIfNeeded()
+        sidebar.cards[0].layoutSubtreeIfNeeded()
+        XCTAssertFalse(sidebar.cards[0].isCut)
+    }
+
+    func testShowingKeysMovesNothingInTheHeader() throws {
+        for (name, fits) in [("acme", true), ("A workspace with a much longer name", false)] {
+            let sidebar = sidebar([CardModel(title: "ledger")], name: name)
+            let label = try XCTUnwrap(sidebar.subviews.first { ($0 as? NSTextField)?.stringValue == name })
+            let resting = label.frame
+            sidebar.update(models: [("tab0", CardModel(title: "ledger", commandHeld: true))])
+            sidebar.layoutSubtreeIfNeeded()
+            XCTAssertEqual(label.frame.origin, resting.origin)
+            // Only a name that needs their room gives up its end to them.
+            XCTAssertEqual(label.frame.width == resting.width, fits)
+        }
+    }
+
+    func testSelectingATabDoesNotChangeTheFit() {
+        var tab = CardModel(title: "a-much-longer-project-name")
+        let resting = width(tab)
+        tab.selected = true
+        XCTAssertEqual(width(tab), resting)
     }
 }
 
@@ -789,7 +935,7 @@ final class StateFileTests: XCTestCase {
     func testSettingsReadTheFontLine() throws {
         XCTAssertEqual(try BridgeConfig.parse(BridgeConfig.template),
                        BridgeConfig(fontName: "JetBrainsMono-Regular", fontSize: 15, ligatures: true, calendar: false, interfaceScale: 1.2,
-                                    inactiveBlur: 0.5, inactiveDim: 0.3, inactiveOutline: true, editor: "code --goto"))
+                                    paneHighlight: 0.06, editor: "code --goto"))
         let config = try BridgeConfig.parse("font \"SFMono-Regular\" size=13")
         XCTAssertEqual(config, BridgeConfig(fontName: "SFMono-Regular", fontSize: 13))
     }
@@ -833,6 +979,43 @@ final class JoinWindowTests: XCTestCase {
         XCTAssertEqual(JoinWindow.open(m, at: nine.addingTimeInterval(-300)).map(\.id), ["a"])
         XCTAssertEqual(JoinWindow.open(m, at: nine.addingTimeInterval(599)).map(\.id), ["a"])
         XCTAssertTrue(JoinWindow.open(m, at: nine.addingTimeInterval(600)).isEmpty)
+    }
+
+    @MainActor
+    func testTheCalendarButtonGrowsWithTheInterface() {
+        let before = TabCardView.textSize
+        defer { TabCardView.textSize = before }
+        let button = CalendarCornerButton(frame: .zero), hint = KeyHintPill("⌘J")
+        button.countdown = .init(text: "in 3 min", late: false)
+        func sizes(at size: CGFloat) -> [CGFloat] {
+            TabCardView.textSize = size
+            button.restyle()
+            hint.restyle()
+            return [button.idealWidth, CalendarCornerButton.height, hint.idealWidth, KeyHintPill.height]
+        }
+        let small = sizes(at: 13), large = sizes(at: 26)
+        // Less than twice as wide: the system font sets large text tighter.
+        for (a, b) in zip(small, large) { XCTAssertGreaterThan(b, a * 1.6) }
+    }
+
+    func testCountsDownToTheNearestMeeting() {
+        let m = [meeting("a")]
+        func at(_ seconds: TimeInterval) -> JoinWindow.Countdown? { JoinWindow.countdown(m, at: nine.addingTimeInterval(seconds)) }
+        XCTAssertEqual(at(-300), .init(text: "in 5 min", late: false))
+        XCTAssertEqual(at(-1), .init(text: "in 1 min", late: false))
+        XCTAssertEqual(at(0), .init(text: "now", late: false))
+        // Three minutes' grace before joining is late.
+        XCTAssertEqual(at(179), .init(text: "2 min in", late: false))
+        XCTAssertEqual(at(180), .init(text: "3 min in", late: true))
+        var next = meeting("b")
+        next.start = nine.addingTimeInterval(600)
+        XCTAssertEqual(JoinWindow.countdown(m + [next], at: nine.addingTimeInterval(400))?.text, "in 4 min")
+        XCTAssertNil(JoinWindow.countdown([], at: nine))
+    }
+
+    func testAMeetingHasStartedAtItsStart() {
+        XCTAssertTrue(JoinWindow.started([meeting("a")], at: nine.addingTimeInterval(-1)).isEmpty)
+        XCTAssertEqual(JoinWindow.started([meeting("a")], at: nine).map(\.id), ["a"])
     }
 
     func testSkipsMeetingsWithNoJoinButton() {
@@ -1485,12 +1668,12 @@ final class ConfigEditTests: XCTestCase {
 
     func testTheTemplateIsSortedWithoutComments() {
         let lines = BridgeConfig.template.split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines, ["calendar false", "editor \"code --goto\"", "font \"JetBrainsMono-Regular\" ligatures=true size=15", "inactive-panes blur=0.5 dim=0.3 outline=true", "interface scale=1.2"])
+        XCTAssertEqual(lines, ["active-pane highlight=0.06", "calendar false", "editor \"code --goto\"", "font \"JetBrainsMono-Regular\" ligatures=true size=15", "interface scale=1.2"])
         XCTAssertEqual(lines, lines.sorted())
         let config = try? BridgeConfig.parse(BridgeConfig.template)
-        XCTAssertEqual(config?.line(for: "font"), lines[2])
-        XCTAssertEqual(config?.line(for: "inactive-panes"), lines[3])
-        XCTAssertEqual(config.map(InactivePanes.init), .standard)
+        XCTAssertEqual(config?.line(for: "font"), lines[3])
+        XCTAssertEqual(config?.line(for: "active-pane"), lines[0])
+        XCTAssertEqual(config.map { PaneHighlight($0) }, .standard)
     }
 
     func testUncommentsACommentedLine() {
@@ -1520,13 +1703,9 @@ final class ConfigEditTests: XCTestCase {
         store.set("ligatures", to: true)
         store.set("interfaceScale", to: 1.5)
         store.set("interfaceScale", to: 1.2)
-        store.set("inactiveBlur", to: 9)
-        XCTAssertEqual(store.config.inactiveBlur, 4)
-        store.set("inactiveBlur", to: 0.5)
-        store.set("inactiveDim", to: 0.6)
-        store.set("inactiveDim", to: 0.3)
-        store.set("inactiveOutline", to: false)
-        store.set("inactiveOutline", to: true)
+        store.set("paneHighlight", to: 9)
+        XCTAssertEqual(store.config.paneHighlight, 0.2)
+        store.set("paneHighlight", to: 0.06)
         store.set("fontName", to: "PTMono-Regular")
         store.set("fontName", to: "")
         store.set("editor", to: "zed")

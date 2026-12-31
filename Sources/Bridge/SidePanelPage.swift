@@ -57,6 +57,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @keyframes copied { from { transform: scale(.6); } }
 @media (prefers-reduced-motion: reduce) { .copy.done svg { animation: none; } }
 
+/* A path that opens in Finder: a folder in the margin before it, so showing it moves nothing. */
+.reveal { position: relative; text-align: left; }
+.reveal svg { position: absolute; left: -17px; top: calc(50% - 6.5px); width: 13px; height: 13px; color: var(--text2); opacity: 0; }
+.reveal:hover svg, .reveal:focus-visible svg, body.command .reveal svg { opacity: 1; }
+.reveal:hover { text-decoration: underline; text-underline-offset: 3px; }
+
 /* Header: level with the traffic lights. */
 header {
   height: 30px; margin-top: 3px; padding: 0 10px 0 16px;
@@ -323,9 +329,12 @@ pre.well.clipped:not(.open)::after {
 .mt .when { margin: 0; font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; line-height: 1.35; }
 .mt .when small { display: block; color: var(--text3); font-size: 11px; }
 .mt .what { min-width: 0; }
-.mt .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt .name { font-weight: 600; overflow-wrap: anywhere; }
+#calendar.measuring .name { white-space: nowrap; }
 .mt .meta { color: var(--text3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mt.now { background: var(--wash); }
+.mt.call { animation: call .9s ease-in-out 4 alternate; }
+@keyframes call { to { background: rgba(79,139,255,.42); } }
 .mt.now::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2.5px; border-radius: 2px; background: var(--zoom); }
 .mt.now .meta.soon, .mt .meta.soon { color: var(--zoom); }
 .mt.past .when, .mt.past .what { opacity: .5; }
@@ -339,19 +348,19 @@ pre.well.clipped:not(.open)::after {
 .join.late { background: var(--late); color: var(--ground); }
 .join:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
-@media (prefers-reduced-motion: reduce) { .ev.fresh { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ev.fresh { animation: none; } .mt.call { animation: none; background: rgba(79,139,255,.3); } }
 </style>
 </head>
 <body class="page-session">
 <header>
-  <button id="back" title="Back to the session (Esc)">
+  <button id="back">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
     Session
   </button>
   <h1 id="heading">Session</h1>
   <span class="grow"></span>
   <span id="close-key"></span>
-  <button class="icon" id="close" title="Close">
+  <button class="icon" id="close" aria-label="Close">
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" pointer-events="none"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
   </button>
 </header>
@@ -366,10 +375,14 @@ pre.well.clipped:not(.open)::after {
 const post = m => window.webkit.messageHandlers.bridge.postMessage(m);
 const COPY_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2V3.5A1.5 1.5 0 0 0 9 2H4A1.5 1.5 0 0 0 2.5 3.5V9A1.5 1.5 0 0 0 4 10.5h.3" stroke-linecap="round"/></svg>`;
 const CHECK_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-7"/></svg>`;
+const FOLDER_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 12.2V4.3a1 1 0 0 1 1-1h3.1l1.6 1.8h5.7a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z"/></svg>`;
+/// A path that opens in Finder.
+const revealable = (path, cls) =>
+  `<button class="reveal ${cls}" data-reveal="${esc(path)}" aria-label="Show ${esc(tilde(path))} in Finder">${FOLDER_ICON}${esc(tilde(path))}</button>`;
 /// A value with a copy button after it. `shown` is the value's own markup; `text` is what's copied.
 const copyable = (shown, text, what) =>
-  `<span class="copyable">${shown}<button class="copy" data-copy="${esc(text)}" title="Copy ${what}" aria-label="Copy ${what}">${COPY_ICON}</button></span>`;
-const state = { focusName: false, events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "session", open: null, seen: null, settings: null, settingsFilter: "", fontsOpen: false, session: null, calendar: null, calendarAnchor: null };
+  `<span class="copyable">${shown}<button class="copy" data-copy="${esc(text)}" aria-label="Copy ${what}">${COPY_ICON}</button></span>`;
+const state = { focusName: false, events: [], eventsRead: false, sessions: {}, spec: null, commands: {}, page: "session", open: null, seen: null, settings: null, settingsFilter: "", fontsOpen: false, session: null, calendar: null, calendarAnchor: null, calls: [], callUntil: 0 };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -579,7 +592,6 @@ function render() {
   document.body.className = `page-${state.page}${state.open && state.page === "session" ? " detail" : ""}${state.command ? " command" : ""}`;
   const key = { session: "I", calendar: "J", settings: "," }[state.page] || "";
   document.getElementById("close-key").textContent = key ? `⌘${key}` : "";
-  document.getElementById("close").title = state.page === "settings" ? "Close (Esc)" : key ? `Close (⌘${key})` : "Close";
   $("heading").textContent = { settings: "Settings", session: "Session", calendar: "Calendar" }[state.page] || "Session";
   if (state.page === "session") { state.open ? renderDetail() : renderSession(); }
   if (state.page === "calendar") renderCalendar();
@@ -617,6 +629,8 @@ window.bridge = {
   settings(s) { state.settings = s; renderSettings(); },
   session(s) { state.session = s; if (state.page === "session" && !state.open) renderSession(); },
   calendar(c) { state.calendar = c; renderCalendar(); fitCalendar(); },
+  // Meetings that started without the user: their rows light up for a few seconds.
+  callToMeetings(ids) { state.calls = ids; state.callUntil = Date.now() + 6000; renderCalendar(); },
   /// The session page's name field takes the keyboard, its text selected, once it shows the tab.
   focusName() { state.focusName = true; if (state.session) renderSession(); },
   /// The page's filter, when it has one showing, takes the keyboard.
@@ -655,7 +669,7 @@ function control(c, shown, off) {
   if (c.kind === "text")
     return `<input class="command" type="text" data-set="${key}" value="${esc(c.value)}" spellcheck="false" autocomplete="off"${dis}>`;
   if (c.kind === "stepper")
-    return `<span class="stepper"><button data-set="${key}" data-step="-1" title="Smaller"${c.value <= c.min || off ? " disabled" : ""}>−</button><output>${esc(shown)}</output><button data-set="${key}" data-step="1" title="Larger"${c.value >= c.max || off ? " disabled" : ""}>+</button></span>`;
+    return `<span class="stepper"><button data-set="${key}" data-step="-1" aria-label="Smaller"${c.value <= c.min || off ? " disabled" : ""}>−</button><output>${esc(shown)}</output><button data-set="${key}" data-step="1" aria-label="Larger"${c.value >= c.max || off ? " disabled" : ""}>+</button></span>`;
   // The fonts stay folded behind the one in use until the user asks to change it.
   if (c.kind === "fonts" && !state.fontsOpen) {
     const chosen = c.options.find(o => o.value === c.value);
@@ -704,7 +718,7 @@ function renderSettings() {
       }).join("")}
       <p class="note">Settings live in config.kdl. A change here is written there, leaving the rest of the file as it is; Bridge also applies an edit to the file as soon as you save it.</p>
       <button class="action" data-edit>Edit config.kdl</button>
-      <div><button class="path" data-reveal="${esc(s.path)}" title="Show in Finder">${esc(tilde(s.path))}</button></div>
+      <div>${revealable(s.path, "path")}</div>
       ${s.error ? `<div class="problem">config.kdl didn’t read cleanly, so Bridge kept the settings it had.<div class="mono">${esc(s.error)}</div></div>` : ""}`;
   if (focused) document.querySelector(`#settings-body [data-set="${CSS.escape(focused)}"]`)?.focus();
 }
@@ -750,7 +764,7 @@ function renderSession() {
     ${namesHTML(s)}
     ${fact("Workspace", esc(s.workspace))}
     ${fact("zellij", copyable(`<span class="mono">${esc(s.session)}</span>`, s.session, "session name"))}
-    ${s.folder ? fact("Folder", copyable(`<button class="mono" data-reveal="${esc(s.folder)}" title="Show in Finder">${esc(tilde(s.folder))}</button>`, s.folder, "path")) : ""}
+    ${s.folder ? fact("Folder", copyable(revealable(s.folder, "mono"), s.folder, "path")) : ""}
   </div>`;
   if (!s.agents.length) html += `<p class="note">No agent (Claude Code, Codex, or Grok Build) is running in this tab.</p>`;
   for (const a of s.agents) {
@@ -808,8 +822,8 @@ function renderCalendar() {
   const date = new Date(c.day).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
   let html = `<div class="daybar">
       <span class="label">${esc(label ? `${label}, ${date.split(",")[1]?.trim() || date}` : date)}</span>
-      <button class="icon" data-day="-1" title="Previous day"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
-      <button class="icon" data-day="1" title="Next day"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+      <button class="icon" data-day="-1" aria-label="Previous day"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+      <button class="icon" data-day="1" aria-label="Next day"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
       ${offset ? `<button class="pill" data-day="0">Today</button>` : ""}
     </div>`;
   if (c.access === "off") {
@@ -850,12 +864,12 @@ function renderCalendar() {
     else if (now < m.start && offset === 0) { note = startsIn(mins); soon = mins <= 60; }
     else if (now >= m.start && now < m.end) { note = `${late ? `${Math.floor((now - m.start) / 60000)} min in, ` : ""}until ${clock(m.end)}`; soon = true; }
     const meta = [note, answer, m.location && !/^https?:\/\//.test(m.location) ? m.location : ""].filter(Boolean);
-    const cls = ["mt", m.allDay ? "allday" : "", past ? "past" : "", m === current ? "now" : "", late ? "late" : "", m.status === "declined" ? "declined" : "", m.canceled ? "canceled" : ""].join(" ");
+    const cls = ["mt", m.allDay ? "allday" : "", past ? "past" : "", m === current ? "now" : "", Date.now() < state.callUntil && state.calls.includes(m.id) ? "call" : "", late ? "late" : "", m.status === "declined" ? "declined" : "", m.canceled ? "canceled" : ""].join(" ");
     html += `<div class="${cls}"${anchor ? ` data-anchor="${esc(m.id)}"` : ""}>
       <div class="when">${m.allDay ? "All day" : `${esc(clock(m.start))}<small>${esc(clock(m.end))}</small>`}</div>
-      <div class="what"><div class="name" title="${esc(m.title)}">${esc(m.title || "Busy")}</div>${meta.length ? `<div class="meta${soon ? " soon" : ""}">${meta.map(esc).join(" · ")}</div>` : ""}</div>
-      ${m.allDay ? "" : joinable ? `<button class="join" data-url="${esc(zoom)}" title="${esc(zoom)}">Join</button>`
-        : late ? `<button class="join late" data-url="${esc(zoom)}" title="${esc(zoom)}">Join late</button>` : "<span></span>"}
+      <div class="what"><div class="name">${esc(m.title || "Busy")}</div>${meta.length ? `<div class="meta${soon ? " soon" : ""}">${meta.map(esc).join(" · ")}</div>` : ""}</div>
+      ${m.allDay ? "" : joinable ? `<button class="join" data-url="${esc(zoom)}" data-meeting="${esc(m.id)}">Join</button>`
+        : late ? `<button class="join late" data-url="${esc(zoom)}" data-meeting="${esc(m.id)}">Join late</button>` : "<span></span>"}
     </div>`;
   }
   if (!anchored && c.meetings.some(m => !m.allDay)) html += `<div class="clear" data-anchor="end">No more meetings today</div>`;
@@ -864,7 +878,7 @@ function renderCalendar() {
   scrollPastEnded(el, c.day, kept);
 }
 
-/// Tells the window how wide the calendar's widest row is, its title or its notes unclipped, so
+/// Tells the window how wide the calendar's widest row is, its title or its notes on one line, so
 /// the panel can open at that width (CALENDAR-12). Measured when the day's meetings arrive or the
 /// page opens, not on the clock's redraws, so the panel doesn't twitch as "in 12 min" counts down.
 /// A row without a Join button keeps room for Join late, so the panel holds when one appears.
@@ -876,6 +890,7 @@ function fitCalendar() {
     range.selectNodeContents(node);
     return range.getBoundingClientRect().width;
   };
+  el.classList.add("measuring");
   const probe = document.createElement("button");
   probe.className = "join late";
   probe.textContent = "Join late";
@@ -890,6 +905,7 @@ function fitCalendar() {
     const margins = parseFloat(getComputedStyle(row).marginLeft) + parseFloat(getComputedStyle(row).marginRight);
     widest = Math.max(widest, Math.ceil(others + text + margins));
   }
+  el.classList.remove("measuring");
   const bar = el.querySelector(".daybar");
   if (bar) {
     const style = getComputedStyle(bar), gap = parseFloat(style.columnGap) || 0;
@@ -927,7 +943,7 @@ document.addEventListener("click", e => {
   if (t.classList.contains("ev")) return open(t.dataset.id);
   if (t.dataset.session) return post({ type: "showSession", session: t.dataset.session });
   if (t.dataset.reveal) return post({ type: "reveal", path: t.dataset.reveal });
-  if (t.dataset.url) { e.preventDefault(); return post({ type: "open", url: t.dataset.url }); }
+  if (t.dataset.url) { e.preventDefault(); return post({ type: "open", url: t.dataset.url, meeting: t.dataset.meeting }); }
   if ("edit" in t.dataset) return post({ type: "editSettings" });
   if ("privacy" in t.dataset) return post({ type: "calendarPrivacy" });
   if (t.dataset.day !== undefined) { state.calendarAnchor = null; return post({ type: "calendarDay", step: Number(t.dataset.day) }); }
