@@ -77,8 +77,8 @@
       start: agents,
       beats: [
         { say: 'One row and one dot for each session. The only color is what a session is doing.' },
-        { say: '⌘/ puts it away. A tick for each tab stays on the left edge.', keys: ['⌘', '/'], set: s => { s.pinned = false; } },
-        { say: 'A session needs you. One tick turns red.', set: block },
+        { say: '⌘/ puts it away. Each tab’s number stays on the left edge.', keys: ['⌘', '/'], set: s => { s.pinned = false; } },
+        { say: 'A session needs you. Its number turns red.', set: block },
         { say: '⌘2 goes there, and names the tab for a moment. The sidebar stays hidden.', keys: ['⌘', '2'], set: s => go(s, 1) },
         { say: 'Return answers it.', keys: ['⏎'], set: s => { s.toast = null; allow(s); } },
         { say: '⌘/ brings the sidebar back.', keys: ['⌘', '/'], set: s => { s.pinned = true; } },
@@ -144,8 +144,8 @@
           go(s, 2, false);
         } },
         { say: '⌘D splits the pane, in the same folder.', keys: ['⌘', 'D'], set: s => { s.tabs[2].panes.push([prompt('storefront')]); s.tabs[2].focus = 1; } },
-        { say: '⌘W closes the tab.', keys: ['⌘', 'W'], set: s => { s.closed = s.tabs.pop(); s.sel = 1; } },
-        { say: 'Too soon? ⇧⌘T brings it back, split and all.', keys: ['⇧', '⌘', 'T'], set: s => { s.tabs.push(s.closed); s.sel = 2; } },
+        { say: '⌘W closes the tab.', keys: ['⌘', 'W'], set: s => { s.closed = s.tabs.pop(); go(s, 1); } },
+        { say: 'Too soon? ⇧⌘T brings it back, split and all.', keys: ['⇧', '⌘', 'T'], set: s => { s.tabs.push(s.closed); go(s, 2); } },
       ],
     },
     quit: {
@@ -207,7 +207,7 @@
   };
 
   const CSS = `
-:host { display: block; margin: 1.75em 0 2.25em; --green:#50fa7b; --cyan:#8be9fd; --comment:#8490b8; --orange:#ffb86c; --red:#ff5555; --purple:#bd93f9; --clay:#d97757; }
+:host { display: block; margin: 1.75em 0 2.25em; --green:#50fa7b; --cyan:#8be9fd; --comment:#8490b8; --orange:#ffb86c; --red:#ff5555; --purple:#bd93f9; --clay:#d97757; --outline:#6272a4; }
 :host([hidden]) { display: none; }
 * { box-sizing: border-box; }
 .stage { position: relative; overflow: hidden; border-radius: 10px; }
@@ -220,10 +220,9 @@
   -webkit-font-smoothing: antialiased; transition: opacity .3s, transform .3s; text-align: left;
 }
 .quit .window { opacity: 0; transform: scale(.97); }
-.lights { position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; z-index: 6; transition: opacity .2s; }
+.lights { position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; z-index: 6; }
 .lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
 .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
-.unpinned .lights { opacity: 0; }
 
 .side { position: absolute; left: 0; top: 0; bottom: 0; width: var(--side); z-index: 1; transition: transform .24s ease; }
 .unpinned .side { transform: translateX(-100%); }
@@ -234,10 +233,10 @@
 .cmd .key { opacity: 1; }
 .tabs { position: absolute; left: 8px; right: 8px; top: 36px; }
 .tab { position: relative; height: 64px; margin-bottom: 2px; padding: 8px 12px 0 26px; border-radius: 7px; color: #a9adc1; }
-.tab.sel { background: #282a36; color: #f8f8f2; font-weight: 600; border-radius: 8px 0 0 8px; }
-/* The selected tab runs into the terminal, over its border, and flares into its edge. */
-.tab.sel::after { content: ''; position: absolute; left: 100%; top: -8px; bottom: -8px; width: 9px; background: radial-gradient(circle at 0 0, transparent 7.5px, #282a36 8px) 0 0 / 8px 8px no-repeat, radial-gradient(circle at 0 100%, transparent 7.5px, #282a36 8px) 0 100% / 8px 8px no-repeat, linear-gradient(#282a36, #282a36) 0 8px / 100% calc(100% - 16px) no-repeat; }
-.unpinned .tab.sel { background: rgba(255,255,255,.14); border-radius: 7px; } .unpinned .tab.sel::after { display: none; }
+.tab.sel { background: #282a36; color: #f8f8f2; font-weight: 600; border-radius: 8px 0 0 8px; box-shadow: inset 1.5px 0 var(--outline), inset 0 1.5px var(--outline), inset 0 -1.5px var(--outline); }
+/* The selected tab runs into the terminal, over its border, and flares into its edge, outlined up to it. */
+.tab.sel::after { content: ''; position: absolute; left: 100%; top: -8px; bottom: -8px; width: 9px; background: radial-gradient(circle at 0 0, transparent 7.5px, var(--outline) 8px 9px, #282a36 9.5px) 0 0 / 9px 9.5px no-repeat, radial-gradient(circle at 0 100%, transparent 7.5px, var(--outline) 8px 9px, #282a36 9.5px) 0 100% / 9px 9.5px no-repeat, linear-gradient(#282a36, #282a36) 0 9.5px / 100% calc(100% - 19px) no-repeat; }
+.unpinned .tab.sel { background: rgba(255,255,255,.14); border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--outline); } .unpinned .tab.sel::after { display: none; }
 .tab .t { display: flex; align-items: center; height: 25px; }
 .tab .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab .key { font-weight: 400; }
@@ -254,15 +253,21 @@
 .new { display: flex; align-items: center; gap: 4px; height: 42px; padding: 0 12px 0 5px; color: #a9adc1; opacity: 0; }
 .new .name { flex: 1; } .cmd .new, .near .new { opacity: 1; }
 
-.rail { position: absolute; left: 5px; top: 52px; display: grid; gap: 5px; opacity: 0; transition: opacity .2s; }
+/* Each tab's number, in a box where its row was. */
+.rail { position: absolute; left: 3px; top: 36px; z-index: 1; display: grid; gap: 2px; zoom: var(--grow, 1); opacity: 0; transition: opacity .2s; }
 .unpinned .rail { opacity: 1; }
-.rail i { width: 3px; height: 12px; border-radius: 2px; background: rgba(255,255,255,.14); }
-.rail i.sel { height: 24px; background: rgba(255,255,255,.9); }
-.rail i.working { background: rgba(255,184,108,.8); } .rail i.working.sel { background: #ffb86c; }
-.rail i.blocked { background: #ff5555; }
+.rail i { position: relative; width: 21px; height: 64px; display: grid; place-items: center; border-radius: 6px; background: rgba(255,255,255,.065); color: #a9adc1; font: 600 13px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.rail i.working { background: rgba(255,184,108,.16); color: #ffb86c; }
+.rail i.blocked { background: #ff5555; color: #282a36; }
+.rail i.sel { width: 25px; padding-right: 4px; background: #282a36; color: #f8f8f2; border-radius: 6px 0 0 6px; box-shadow: inset 1.5px 0 var(--outline), inset 0 1.5px var(--outline), inset 0 -1.5px var(--outline); }
+.rail i.sel.working { color: #ffb86c; } .rail i.sel.blocked { color: #ff5555; }
+.rail i.sel::after { content: ''; position: absolute; right: 0; top: -6px; bottom: -6px; width: 6px; background: radial-gradient(circle at 0 0, transparent 5.5px, var(--outline) 6px 7px, #282a36 7.5px) 0 0 / 6px 7.5px no-repeat, radial-gradient(circle at 0 100%, transparent 5.5px, var(--outline) 6px 7px, #282a36 7.5px) 0 100% / 6px 7.5px no-repeat, linear-gradient(#282a36, #282a36) 0 7.5px / 100% calc(100% - 15px) no-repeat; }
+.rail b { display: none; font-weight: inherit; } .cmd .rail b { display: block; }
+.rail span { text-align: center; line-height: 16px; }
 
-.card { position: absolute; left: var(--side); right: 8px; top: 8px; bottom: 8px; border-radius: 10px; background: #282a36; border: 1px solid rgba(255,255,255,.07); overflow: hidden; transition: left .24s ease; }
-.unpinned .card { left: 13px; }
+.card { position: absolute; left: var(--side); right: 8px; top: 8px; bottom: 8px; border-radius: 10px; background: #282a36; border: 1px solid rgba(255,255,255,.07); overflow: hidden; transition: left .24s ease, top .24s ease; }
+/* Below the lights, its corner square where the first tab runs into it. */
+.unpinned .card { left: calc(27px * var(--grow, 1)); top: 28px; border-top-left-radius: 0; }
 .panes { position: absolute; inset: 0; display: flex; font: var(--size, 15px)/1.42 'JetBrains Mono', Menlo, monospace; color: #f8f8f2; }
 .pane { flex: 1; min-width: 0; padding: 10px 10px; overflow: hidden; }
 .pane + .pane { border-left: 1px solid #50fa7b; }
@@ -276,6 +281,7 @@
 
 .toast { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 16px; height: 64px; padding: 0 31px 0 28px; border-radius: 32px; background: #44475a; border: 1px solid rgba(255,255,255,.07); font-size: 24px; font-weight: 500; white-space: nowrap; opacity: 0; transition: opacity .18s; }
 .toast.on { opacity: 1; }
+.toast .count { color: #a9adc1; font-weight: 400; font-variant-numeric: tabular-nums; }
 .toast kbd { font: 600 23px -apple-system, system-ui, sans-serif; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(169,173,193,.35); background: rgba(255,255,255,.06); }
 .corner { position: absolute; top: 10px; display: flex; align-items: center; gap: 7px; opacity: 0; transition: opacity .12s; color: #a9adc1; }
 .corner.right { right: 10px; } .corner.left-top { left: 10px; }
@@ -595,13 +601,13 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
       this.fill('.tabs', s.tabs.map((t, i) => `<div class="tab ${t.color || ''} ${i === s.sel ? 'sel' : ''}"><i class="dot ${t.color || ''}"></i>
         <div class="t"><span class="name">${esc([t.lead, t.title].filter(Boolean).join(' '))}</span><span class="key">⌘${i + 1}</span></div><div class="s">${esc(t.sub)}</div></div>`).join('')
         + `<div class="new">${ICONS.plus}<span class="name">New tab</span><span class="key">⌘T</span></div>`);
-      this.fill('.rail', s.tabs.map((t, i) => `<i class="${t.color || ''} ${i === s.sel ? 'sel' : ''}"></i>`).join(''));
+      this.fill('.rail', s.tabs.map((t, i) => `<i class="${t.color || ''} ${i === s.sel ? 'sel' : ''}"><span><b>⌘</b>${i + 1}</span></i>`).join(''));
       this.fill('.left ul', s.tabs.map(t => `<li><i class="dot ${t.color || ''}"></i><span>bridge-${t.id}</span><span>${esc(t.title)}</span><span>${t.color || ''}</span></li>`).join(''));
 
       this.terminal(s.tabs[s.sel]);
 
       const toast = this.$('.toast');
-      if (s.toast != null) this.fill('.toast', `<kbd>⌘${s.toast + 1}</kbd>${esc(s.tabs[s.toast].title)}`);
+      if (s.toast != null) this.fill('.toast', `<kbd>⌘${s.toast + 1}</kbd>${esc(s.tabs[s.toast].title)}${s.tabs[s.toast].panes.length > 1 ? `<span class="count">${(s.tabs[s.toast].focus || 0) + 1} of ${s.tabs[s.toast].panes.length}</span>` : ''}`);
       toast.classList.toggle('on', s.toast != null);
 
       const find = s.search != null;

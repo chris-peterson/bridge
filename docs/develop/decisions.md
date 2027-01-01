@@ -336,9 +336,14 @@ keys are what browsers, Terminal, iTerm2, Finder, and VS Code already taught.
 ⌘[ ⌘] move between panes, as in iTerm2 and Ghostty, but in a tab that isn't split,
 where those do nothing, they move between tabs. Once they reach a split tab they
 stay in it, going around its panes; ⇧⌘[ ⇧⌘] always change tabs.
-⌥⌘ and a digit picks a pane as ⌘ and a digit picks a tab. ⇧⌘ would have paired
-better with ⌘, but macOS takes ⇧⌘3, ⇧⌘4, and ⇧⌘5 for screenshots before Bridge
-sees them, and ⌥⌘ with the arrows already moved between panes.
+The selected tab's own number moves to its next pane: ⌘2 ⌘2 is tab 2, then the pane
+after the one it was on, with ⌘ down and one finger on one key. ⌥⌘ and a digit picked
+a pane by number first, but changing modifiers between the tab's key and the pane's
+was too much to do for a pane or two over. Numbering every pane among the tabs would
+have made each one key away, but a split would shift the numbers of all the tabs
+after it. ⌥ and a digit is the shell's. The cost falls on tab 1 with ten tabs or more, whose
+number already waits for a second digit: with eleven, ⌘1 ⌘1 is tab 11, so ⌘ comes up
+in between. A held key counts once, or resting on it would run on through the panes.
 Moving tabs from the keyboard was left out: dragging covers it and it hasn't
 been wanted.
 
@@ -374,11 +379,14 @@ program's own.
 The label was small and near the top at first, for tabs alone, where it was
 easy to miss. It sits where you're looking now, so it's opaque, gone in about a
 second, and lets clicks through. A click on a pane shows none: the pointer is
-already there.
+already there. Closing the selected tab shows it however the tab closed, a click on
+its × included, since the tab that takes its place isn't one you picked. A tab
+closing in the background shows none: you haven't moved.
 
-The label is made of the keys that lead there, `⌘1 beacon ⌥⌘2`, so each switch
-teaches the direct way to make it. It named the pane at first, by its folder or its
-program's title, but the pane is right under it.
+The label leads with the key that goes there, `⌘1 beacon 2 of 3`, so each switch
+teaches the direct way to make it, and the count says there's more to reach with the
+same key. It named the pane at first, by its folder or its program's title, but the
+pane is right under it.
 
 **Reopen when** zellij can color the focused pane by itself.
 
@@ -528,19 +536,61 @@ hide their sidebars with.
 ### The selected tab is part of the terminal
 
 **Decided:** with the sidebar pinned, the selected tab's row takes the terminal's
-surface and runs into the terminal's card, its title semibold. With the sidebar
-floating there's nothing to run into, so the row has a bright wash instead. With it
-hidden, the tab's tick on the rail is twice as long as the others, and nearly white
-unless its session is working or blocked, when it keeps that color.
+surface and runs into the terminal's card, its title semibold, with a slate blue outline
+that opens into the terminal. With the sidebar floating there's nothing to run into,
+so the row has a bright wash instead, outlined all the way around. With it
+hidden, the tab's box on the rail runs into the terminal as its row does.
 
-A tab and its terminal are one thing, and drawn as one they need no mark to say so.
+A tab and its terminal are one thing, and are drawn as one. The surface alone was
+meant to be mark enough, but the terminal's gray is close to the window's, and on the
+rail, where a tab is a number in a box, it was hard to find. The outline follows the
+edge of that one shape, so it marks the tab without adding a mark to it. White was
+the loudest line in the window, louder than a session at work. The blue is the
+palette's own for comments, and no session's state.
 A wash of 6.5% white was too close to a hovered row's to find at a glance, and a
 stronger one with a white bar down its left edge drew the eye more than it helped it.
-An accent color would have been the usual fix, but color belongs to a session's
-state, and a colored row would compete with the red or orange dot of a session that
+A bright accent would have been the usual fix, but that belongs to a session's
+state, and a row filled with color would compete with the red or orange dot of a session that
 wants you. Dimming the other tabs was weighed too, but those are the ones you scan.
 
 **Reopen when** the selected tab is hard to find among many.
+
+### The traffic lights keep a strip of their own
+
+**Decided:** with the sidebar hidden, the terminal starts below the traffic lights,
+which stay where they are with it pinned, and the workspace's name stays beside them.
+
+They used to hide with the sidebar and come back when the pointer reached the
+window's corner, over the terminal's first row, and the name sat in a pill over that
+row's middle. That gave the terminal its whole height, but closing or moving the
+window meant finding a corner first, and what came back covered text. The strip costs
+about a row. It ends where the first tab's box begins to curve into the terminal,
+so the tabs keep their places, and the card's corner there is square, since a round
+one would leave a gap beside that box. The sidebar that slides in is flush with the
+window's edge: set in from the corner, as it was, it needed the buttons moved in with
+it, and once they always showed, they jumped each time the pointer reached a tab. Full screen has no traffic lights, so there
+the terminal keeps the row.
+
+**Reopen when** the row is missed more than the buttons are used.
+
+### The rail shows each tab's number
+
+**Decided:** with the sidebar hidden, each tab keeps a box on the left edge with its
+number in it, as tall as its row and exactly where the row was. It takes about 27
+points of the window at the default size, where a rail of ticks took 12.
+
+A tick said that some session wanted you, but not which key goes to it: you had to
+hold ⌘ with the sidebar out, or count. The number is that key. Keeping each tab's
+height and place means hiding the sidebar only narrows it, and the row that slides in
+under the pointer is the one whose number was there. While ⌘ is held, a `⌘` goes above
+the number, since beside it the two would need a wider rail. A click on a box
+isn't handled: the sidebar has slid in by then, and takes the click on the same tab.
+
+Ticks fit three times as many tabs. Now a tab scrolled out of the sidebar is out of
+the rail too, about ten tabs down in a window 700 points tall.
+
+**Reopen when** the two columns of terminal it costs are missed, or a session waiting
+on you goes unnoticed because its box is scrolled away.
 
 ### A tab's whole title opens where the tab is
 
@@ -905,7 +955,7 @@ pane beside the pane of the session that asked for it, so in Bridge it lands
 inside that session's tab and takes the keyboard there. Nothing in Bridge has to
 host it. The signal that a review is waiting comes the same way as any other:
 anchor announces `attention.requested`, beacon marks the session blocked with
-the 👀 lead, and Bridge paints the tab, ticks the rail, badges the Dock, and
+the 👀 lead, and Bridge paints the tab, colors its box on the rail, badges the Dock, and
 asks for attention when it isn't the active app. So a review that opens in a
 tab the user isn't looking at still reaches them.
 

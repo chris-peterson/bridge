@@ -36,8 +36,9 @@ final class RootView: NSView {
 @MainActor
 final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     static let gutter: CGFloat = 8
-    static let railWidth: CGFloat = 12
-    static let floatingInset: CGFloat = 6
+    /// The room above the terminal while the sidebar is hidden, which the traffic lights and the
+    /// workspace's name have to themselves (SIDEBAR-09). It ends where the first tab's flare starts.
+    static let titleStrip = SidebarView.headerHeight - SidebarView.flare
     static let minimumSidebarWidth: CGFloat = 190
     static let maximumSidebarWidth: CGFloat = 440
 
@@ -63,7 +64,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private let sidebarHost = NSView()
     private let sidebar = SidebarView(frame: .zero)
     private let rail = RailView()
-    private let cornerZone = HoverZone()
     /// The top edge that brings in the Exit Full Screen button while in full screen (WORKSPACE-07).
     private let topEdge = HoverZone()
     private let exitFullScreen = FullScreenExitButton(frame: .zero)
@@ -245,7 +245,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func updateNameOverlay(animated: Bool = false) {
-        let shown = sidebar.workspaceName != nil && !pinned && !revealed
+        // Beside the lights, the sidebar covers it with its own as it slides in, in the same place.
+        let shown = sidebar.workspaceName != nil && !pinned && (nameOverlay.titled || !revealed)
         nameOverlay.text = sidebar.workspaceName ?? ""
         nameOverlay.frame = nameOverlayFrame
         guard shown != (!nameOverlay.isHidden && nameOverlay.alphaValue > 0) else { return }
@@ -266,9 +267,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         })
     }
 
-    /// Centered at the top of the card, just inside its edge, and below Bridge Dev's label,
-    /// which sits on that edge (BUILD-05).
+    /// Beside the traffic lights, where the sidebar's header has it. In full screen, which has no
+    /// lights, centered at the top of the card, just inside its edge, and below Bridge Dev's
+    /// label, which sits on that edge (BUILD-05).
     private var nameOverlayFrame: NSRect {
+        if nameOverlay.titled {
+            let start = SidebarView.nameStart(in: window)
+            return NSRect(x: start.x, y: (root.bounds.maxY - start.y - WorkspaceNameOverlay.height / 2).rounded(),
+                          width: max(0, min(card.frame.maxX - start.x, nameOverlay.idealWidth)), height: WorkspaceNameOverlay.height)
+        }
         let width = min(card.frame.width - 40, nameOverlay.idealWidth)
         var top = card.frame.maxY - 6
         if devFrame != nil { top = min(top, root.bounds.maxY - DevFrame.border - DevFrame.labelHeight - 4) }
@@ -318,7 +325,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
 
         rail.onHover = { [weak self] inside in self?.railHover(inside) }
         root.addSubview(rail)
-        cornerZone.onHover = { [weak self] inside in self?.cornerHover(inside) }
         topEdge.onHover = { [weak self] inside in self?.topEdgeHover(inside) }
         exitFullScreen.onHover = { [weak self] inside in self?.topEdgeHover(inside) }
         exitFullScreen.onClick = { [weak self] in self?.window?.toggleFullScreen(nil) }
@@ -370,9 +376,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         jumpOverlay.alphaValue = 0
         root.addSubview(jumpOverlay)
         nameOverlay.isHidden = true
-        root.addSubview(nameOverlay, positioned: .below, relativeTo: toast)
-        // Last, so it sits over the card; it passes clicks through.
-        root.addSubview(cornerZone)
+        root.addSubview(nameOverlay, positioned: .below, relativeTo: sidebarHost)
+        // Last, so they sit over the card; they pass clicks through.
         root.addSubview(topEdge)
         root.addSubview(calendarZone)
         root.addSubview(calendarCorner)
@@ -396,6 +401,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             self.root.addSubview(row, positioned: .above, relativeTo: self.resizeHandle)
         }
         sidebar.openLimit = { [weak self] in (self?.card.frame.maxX ?? 0) - 12 }
+        sidebar.onScroll = { [weak self] offset in self?.rail.scrolled = offset }
         sidebar.onRenameWorkspace = { [weak self] in self?.renameWorkspace() }
     }
 
@@ -411,7 +417,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         let gutter = panelOpen ? 2 : Self.gutter
         backdrop.frame = full
         resizeHandle.isHidden = !pinned
-        cornerZone.isHidden = pinned
+        // macOS puts the lights away in full screen, and the terminal takes their room.
+        let titled = !pinned && !inFullScreen
+        // The first tab's box runs into the card right below its top left corner.
+        card.layer?.maskedCorners = titled ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+            : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        nameOverlay.titled = titled
         if pinned {
             rail.isHidden = true
             sidebarHost.frame = NSRect(x: 0, y: 0, width: sidebarWidth + SidebarView.seam, height: bounds.height)
@@ -419,13 +430,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             card.frame = NSRect(x: sidebarWidth, y: Self.gutter, width: bounds.width - sidebarWidth - gutter, height: bounds.height - Self.gutter * 2)
         } else {
             rail.isHidden = false
-            rail.frame = NSRect(x: 0, y: 0, width: Self.railWidth, height: bounds.height)
-            cornerZone.frame = NSRect(x: 0, y: bounds.height - Self.cornerZoneSize.height, width: Self.cornerZoneSize.width, height: Self.cornerZoneSize.height)
-            card.frame = NSRect(x: Self.railWidth, y: Self.gutter, width: bounds.width - Self.railWidth - gutter, height: bounds.height - Self.gutter * 2)
+            rail.frame = NSRect(x: 0, y: 0, width: RailView.width + SidebarView.seam, height: bounds.height)
+            card.frame = NSRect(x: RailView.width, y: Self.gutter, width: bounds.width - RailView.width - gutter,
+                                height: bounds.height - Self.gutter - (titled ? Self.titleStrip : Self.gutter))
             sidebarHost.frame = floatingSidebarFrame(revealed: revealed)
         }
         sidebar.frame = sidebarHost.bounds
-        placeTrafficLights()
         let content = terminalFrame
         for tab in store.tabs where tab.terminal.frame != content {
             tab.terminal.frame = content
@@ -529,9 +539,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func floatingSidebarFrame(revealed: Bool) -> NSRect {
-        let inset = Self.floatingInset
-        let x = revealed ? inset : -sidebarWidth - 24
-        return NSRect(x: x, y: inset, width: sidebarWidth, height: root.bounds.height - inset * 2)
+        // Flush with the window's corner, so what it holds lies where it does pinned, and the
+        // traffic lights over it have no reason to move.
+        NSRect(x: revealed ? 0 : -sidebarWidth - 24, y: 0, width: sidebarWidth, height: root.bounds.height)
     }
 
     // MARK: Store
@@ -575,8 +585,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             ))
         }
         sidebar.update(models: models)
-        rail.ticks = store.tabs.enumerated().map { index, tab in
-            RailView.Tick(color: tab.beacon?.primary.color, selected: index == selected)
+        rail.commandHeld = commandHeld
+        rail.marks = store.tabs.enumerated().map { index, tab in
+            RailView.Mark(color: tab.beacon?.primary.color, selected: index == selected)
         }
     }
 
@@ -734,10 +745,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         guard store.index(of: tab) != nil else { return }
         if findTab === tab { closeFind() }
         let entry = tab.stateEntry
-        tab.markEnded()
-        tab.terminal.terminate()
-        tab.terminal.removeFromSuperview()
-        store.remove(tab)
+        remove(tab)
         closedTabs.append(ClosedTab(entry: entry, closed: Date()))
         let dropped = closedTabs.count > Self.maxClosedTabs ? closedTabs.removeFirst().entry.session : nil
         if let zellij {
@@ -748,6 +756,17 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             }
         }
         if store.isEmpty { onOnlyTabClosed?(self) }
+    }
+
+    /// Takes a tab out of the window. When it was the one showing, the label says which tab took
+    /// its place (SIDEBAR-04); a tab closing behind it moves nothing.
+    private func remove(_ tab: TabSession) {
+        let showing = tab === store.selected
+        tab.markEnded()
+        tab.terminal.terminate()
+        tab.terminal.removeFromSuperview()
+        store.remove(tab)
+        if showing { peek() }
     }
 
     /// When ⌘W last closed a tab here that ⇧⌘T can still reopen.
@@ -787,10 +806,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     /// Removes a tab whose session ended on its own; when it was the last, the workspace goes
     /// with it (STATE-04).
     private func end(_ tab: TabSession) {
-        tab.markEnded()
-        tab.terminal.terminate()
-        tab.terminal.removeFromSuperview()
-        store.remove(tab)
+        remove(tab)
         let session = tab.sessionName
         let zellij = self.zellij
         guard store.isEmpty else {
@@ -913,10 +929,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         pinned = value
         revealed = false
         sidebar.floating = !value
-        sidebar.restingOffset = value ? .zero : NSPoint(x: Self.floatingInset, y: Self.floatingInset)
-        rail.alphaValue = 1
         sidebarHost.layer?.shadowOpacity = 0
-        setTrafficLightsHidden(!value)
         layoutRoot()
         refreshSidebar()
         updateNameOverlay()
@@ -937,51 +950,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     func togglePinned() {
         setPinned(!pinned)
         onNeedsSave?()
-    }
-
-    private static let trafficLights: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-
-    private func setTrafficLightsHidden(_ hidden: Bool) {
-        for kind in Self.trafficLights {
-            window?.standardWindowButton(kind)?.isHidden = hidden
-        }
-        if !hidden { placeTrafficLights() }
-    }
-
-    /// Where AppKit put each traffic light, and where we last moved it from there.
-    private var trafficLightHomes: [NSWindow.ButtonType: (home: NSPoint, placed: NSPoint)] = [:]
-
-    /// The floating sidebar sits inset from the window's corner, so the traffic lights move in
-    /// with it: they keep the margin from its corner they have from the window's when pinned.
-    private func placeTrafficLights() {
-        guard let window else { return }
-        let offset = pinned || inFullScreen ? 0 : Self.floatingInset
-        var moved = false
-        for kind in Self.trafficLights {
-            guard let button = window.standardWindowButton(kind) else { continue }
-            // A light that isn't where we left it was put back by AppKit, which lays the
-            // titlebar out again after a resize or full screen: that spot is its home now.
-            let current = button.frame.origin
-            let home = trafficLightHomes[kind].flatMap { $0.placed == current ? $0.home : nil } ?? current
-            // The titlebar isn't flipped: down is a smaller y.
-            let target = NSPoint(x: home.x + offset, y: home.y - offset)
-            trafficLightHomes[kind] = (home, target)
-            if current != target {
-                button.setFrameOrigin(target)
-                moved = true
-            }
-        }
-        // The workspace's name and the pin line up with the lights.
-        if moved { sidebar.needsLayout = true }
-    }
-
-    /// The top-left patch that shows the traffic lights while the sidebar is hidden: wide
-    /// enough to land on without aiming, short enough to leave the terminal's first row alone.
-    static let cornerZoneSize = NSSize(width: 120, height: 44)
-
-    private func cornerHover(_ inside: Bool) {
-        guard !pinned, !revealed else { return }
-        setTrafficLightsHidden(!inside)
     }
 
     private func railHover(_ inside: Bool) {
@@ -1029,7 +997,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     private func reveal(_ show: Bool) {
         guard !pinned, show != revealed else { return }
         revealed = show
-        if show { setTrafficLightsHidden(false) } else { sidebar.closeRow() }
+        if !show { sidebar.closeRow() }
         updateNameOverlay(animated: true)
         updateCalendarCorner()
         let target = floatingSidebarFrame(revealed: show)
@@ -1040,13 +1008,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             sidebarHost.animator().frame = target
             // The jump overlay stays centered on what the sidebar leaves of the terminal.
             jumpOverlay.animator().frame = jumpFrame(width: jumpWidth)
-            // The rail would peek out past the panel's edge.
-            rail.animator().alphaValue = show ? 0 : 1
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.pinned else { return }
                 if !self.revealed {
-                    self.setTrafficLightsHidden(true)
                     self.sidebarHost.layer?.shadowOpacity = 0
                 } else if !self.mouseInsideSidebar {
                     self.scheduleHide(after: 0.5)
@@ -1071,7 +1036,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Says where the keyboard went, in the middle of the terminal for a moment: the tab with its
-    /// shortcut and, while it's split, the pane's, whether the sidebar shows or not. Leaves a
+    /// shortcut and, while it's split, which of its panes, whether the sidebar shows or not. Leaves a
     /// hidden sidebar hidden.
     private func peek(toPane: Bool = false) {
         // In the middle, it would land on whatever covers the terminal.
@@ -1092,7 +1057,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         jumpWidth = jumpOverlay.show(
             tab.title,
             leadingKey: Shortcuts.hint(forIndex: store.selectedIndex),
-            key: tab.state == .running ? tab.layout?.focusedNumber.flatMap(Shortcuts.hint(forPane:)) : nil
+            detail: tab.state == .running ? tab.layout?.position : nil
         )
         jumpOverlay.frame = jumpFrame(width: jumpWidth)
     }
@@ -1138,7 +1103,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         numberTimer = nil
         let (numbers, typed) = TabNumber.type(digit, after: typedNumber, count: store.tabs.count)
         typedNumber = typed
-        for number in numbers { perform(.select(number - 1)) }
+        for number in numbers {
+            // One typed on the way to another only passes through its tab.
+            if number == numbers.last, typed == nil || typed == number { goToTab(number) } else { perform(.select(number - 1)) }
+        }
         guard let typed else { return }
         // Exposé stays up while a number waits, its highlight on the tab typed so far.
         expose?.highlightFront(index: typed - 1)
@@ -1153,7 +1121,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         numberTimer = nil
         guard let typed = typedNumber else { return }
         typedNumber = nil
-        perform(.select(typed - 1))
+        goToTab(typed)
+    }
+
+    /// A tab's number selects it, and typed again moves on to its next pane (SHORTCUT-12). While
+    /// something covers the terminal, there are no panes in view to move between.
+    private func goToTab(_ number: Int) {
+        guard number - 1 == store.selectedIndex, !exposeOpen, !searchOpen, !settingsOpen, let tab = store.selected,
+              tab.state == .running, (tab.layout?.panes.count ?? 1) > 1 else { return perform(.select(number - 1)) }
+        focusPane(next: true)
     }
 
     private func installKeyMonitor() {
@@ -1183,10 +1159,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             if !held { finishNumber() }
             return false
         }
+        // A number held down goes to its tab once, rather than on through the tab's panes.
+        if event.isARepeat, Shortcuts.isTabDigit(keyCode: event.keyCode, modifiers: event.modifierFlags) { return true }
         // A tab number waiting for its next digit takes ⌘0 too, which is otherwise the font's;
         // any other key ends the number first.
         if typedNumber != nil {
-            if event.modifierFlags.intersection([.command, .shift, .option, .control]) == [.command],
+            if Shortcuts.isTabDigit(keyCode: event.keyCode, modifiers: event.modifierFlags),
                let digit = Shortcuts.digit(keyCode: event.keyCode) {
                 typeNumber(digit)
                 return true
@@ -1246,8 +1224,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
             stepPaneOrTab(next: false)
         case .focusPane(let direction):
             moveFocus(direction)
-        case .selectPane(let number):
-            selectPane(number)
         case .resizePane(let direction):
             resizePane(direction)
         case .clearScrollback:
@@ -1418,9 +1394,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         return true
     }
 
-    /// The patch over the terminal's top right that brings in the calendar button: as wide as
-    /// the one that brings back the traffic lights, and as short.
-    static let calendarZoneSize = cornerZoneSize
+    /// The patch over the terminal's top right that brings in the calendar button: wide enough
+    /// to land on without aiming, short enough to leave most of the terminal alone.
+    static let calendarZoneSize = NSSize(width: 120, height: 44)
     static let calendarCornerInset: CGFloat = 10
 
     private func calendarCornerHover(_ inside: Bool) {
@@ -1516,6 +1492,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         self.style = style
         for tab in store.tabs { style.apply(to: tab.terminal) }
         sidebar.restyleCards()
+        rail.needsDisplay = true
         calendarCorner.restyle()
         calendarHint.restyle()
         pinHint.restyle()
@@ -1575,18 +1552,6 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate {
         closeFind()
         let session = tab.sessionName
         paneQueue.async { zellij.moveFocus(session: session, direction: direction) }
-    }
-
-    /// ⌥⌘ and a digit: the pane with that number (SHORTCUT-12).
-    func selectPane(_ number: Int) {
-        guard let tab = store.selected, tab.state == .running, let layout = tab.layout,
-              layout.panes.count > 1, number <= layout.panes.count else { NSSound.beep(); return }
-        let pane = layout.numbered[number - 1]
-        // A click on the focused pane would go to its program.
-        guard pane.id != layout.focused else { return peek(toPane: true) }
-        guard let click = layout.click(on: pane) else { NSSound.beep(); return }
-        closeFind()
-        tab.terminal.send(txt: click)
     }
 
     /// ⌃⌘ arrows: moves the focused pane's divider that way (SHORTCUT-17). A held key repeats

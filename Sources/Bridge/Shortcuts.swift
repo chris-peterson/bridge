@@ -2,7 +2,8 @@ import AppKit
 
 enum TabAction: Equatable {
     case select(Int)
-    /// ⌘ and a digit of a tab's number, which may wait for the next (SHORTCUT-01).
+    /// ⌘ and a digit of a tab's number, which may wait for the next (SHORTCUT-01). The selected
+    /// tab's own number moves to its next pane (SHORTCUT-12).
     case number(Int)
     case next
     case previous
@@ -17,8 +18,6 @@ enum TabAction: Equatable {
     case nextPaneOrTab
     case previousPaneOrTab
     case focusPane(Zellij.Direction)
-    /// ⌥⌘ and a pane's number (SHORTCUT-12).
-    case selectPane(Int)
     /// ⌃⌘ and an arrow move the focused pane's divider (SHORTCUT-17).
     case resizePane(Zellij.Direction)
     case clearScrollback
@@ -81,12 +80,7 @@ enum Shortcuts {
         let mods = modifiers.intersection([.command, .shift, .option, .control])
         if let digit = digitKeyCodes[keyCode] {
             // Each tab is its own number; past nine, a second digit picks a two-digit one.
-            // ⌥⌘ is a pane's, as with the arrows; macOS keeps ⇧⌘3 to ⇧⌘5 for screenshots.
-            switch mods {
-            case [.command]: return .number(digit)
-            case [.command, .option]: return .selectPane(digit)
-            default: return nil
-            }
+            return mods == [.command] ? .number(digit) : nil
         }
         switch (keyCode, mods) {
         // ⌘↑ ⌘↓ follow the sidebar's order; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab are what other Mac apps use.
@@ -140,14 +134,14 @@ enum Shortcuts {
         keyCode == key0 ? 0 : digitKeyCodes[keyCode]
     }
 
+    /// Whether a key is ⌘ and a digit, 0 included.
+    static func isTabDigit(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
+        modifiers.intersection([.command, .shift, .option, .control]) == [.command] && digit(keyCode: keyCode) != nil
+    }
+
     /// The hint the tab at `index` shows: its number, two digits past nine.
     static func hint(forIndex index: Int) -> String {
         "⌘\(index + 1)"
-    }
-
-    /// The key that goes to the pane numbered `number`; those past nine have none.
-    static func hint(forPane number: Int) -> String? {
-        number <= 9 ? "⌥⌘\(number)" : nil
     }
 }
 

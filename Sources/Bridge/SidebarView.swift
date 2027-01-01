@@ -15,11 +15,14 @@ final class FlippedView: NSView {
 /// name and the pin; a new tab row follows the last tab.
 @MainActor
 final class SidebarView: NSView {
+    /// From the window's top to the first tab, pinned or floating.
     static let headerHeight: CGFloat = 36
     /// Room under the last tab, clear of the window's bottom corner.
     static let bottomInset: CGFloat = 8
     static let inset: CGFloat = 8
     static let spacing: CGFloat = 2
+    /// Room above the first tab for the selected one's surface to flare into the terminal.
+    static let flare: CGFloat = 8
     private static let pencilWidth: CGFloat = 22
     /// How much of the terminal card the pinned sidebar covers: the card's border, so the selected
     /// tab runs into the terminal without a line between them.
@@ -63,6 +66,8 @@ final class SidebarView: NSView {
     var onTogglePin: (() -> Void)?
     var onHover: ((Bool) -> Void)?
     var onRenameWorkspace: (() -> Void)?
+    /// How far the tabs are scrolled, for the rail to follow.
+    var onScroll: ((CGFloat) -> Void)?
     /// Set while a drag or a tab's context menu holds the sidebar open.
     private(set) var isInteracting = false
 
@@ -149,8 +154,9 @@ final class SidebarView: NSView {
         // Pinned, it shows the window behind it; floating, it is that surface lifted over the
         // terminal, opaque so nothing reads through it.
         let surface = Channel.current == .dev ? Theme.devChrome : Theme.chrome
-        layer?.backgroundColor = floating ? surface.withAlphaComponent(0.98).cgColor : NSColor.clear.cgColor
+        layer?.backgroundColor = floating ? surface.cgColor : NSColor.clear.cgColor
         layer?.cornerRadius = floating ? 10 : 0
+        layer?.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
         layer?.borderWidth = floating ? 1 : 0
         layer?.borderColor = Theme.hairline.cgColor
         if floating {
@@ -170,19 +176,18 @@ final class SidebarView: NSView {
         needsLayout = true
     }
 
-    /// Where the sidebar's top-left corner sits in the window while it shows. Floating, it
-    /// slides in from off-screen, so its current frame can't place the workspace's name.
-    var restingOffset = NSPoint.zero { didSet { if restingOffset != oldValue { needsLayout = true } } }
+    /// Where the workspace's name starts, from the window's top left: just right of the traffic
+    /// lights, centered on them.
+    static func nameStart(in window: NSWindow?) -> NSPoint {
+        guard let window, let zoom = window.standardWindowButton(.zoomButton), let host = zoom.superview,
+              let contentHeight = window.contentView?.bounds.height else { return NSPoint(x: 78, y: 14) }
+        let frame = host.convert(zoom.frame, to: nil)
+        return NSPoint(x: frame.maxX + 12, y: contentHeight - frame.midY)
+    }
 
     override func layout() {
         super.layout()
-        // The name sits just right of the traffic lights, centered on them.
-        var nameStart = NSPoint(x: 78 - restingOffset.x, y: 14 - restingOffset.y)
-        if let window, let zoom = window.standardWindowButton(.zoomButton), let host = zoom.superview,
-           let contentHeight = window.contentView?.bounds.height {
-            let frame = host.convert(zoom.frame, to: nil)
-            nameStart = NSPoint(x: frame.maxX + 12 - restingOffset.x, y: contentHeight - frame.midY - restingOffset.y)
-        }
+        let nameStart = Self.nameStart(in: window)
         // The button sits at the top right, level with the traffic lights and the name.
         let pinSize = NSSize(width: 26, height: 22)
         pinButton.frame = NSRect(x: bounds.width - overlap - Self.inset - pinSize.width, y: (nameStart.y - pinSize.height / 2).rounded(),
@@ -199,7 +204,7 @@ final class SidebarView: NSView {
         renameButton.frame = NSRect(x: nameField.frame.maxX, y: nameStart.y - 10,
                                     width: nameField.isHidden ? min(room, ceil(renameButton.intrinsicContentSize.width)) : Self.pencilWidth, height: 20)
 
-        let top = Self.headerHeight
+        let top = Self.headerHeight - Self.flare
         let bottom = Self.bottomInset
         scroll.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top - bottom))
         layoutCards(animated: false)
@@ -295,7 +300,10 @@ final class SidebarView: NSView {
         whole.superview.map { whole.frame.contains($0.convert(point, from: nil)) } ?? false
     }
 
-    @objc private func scrolled() { closeRow() }
+    @objc private func scrolled() {
+        closeRow()
+        onScroll?(scroll.documentVisibleRect.minY)
+    }
 
     override func setFrameSize(_ newSize: NSSize) {
         if newSize != frame.size { closeRow() }
@@ -339,7 +347,7 @@ final class SidebarView: NSView {
 
     private func frame(forIndex index: Int) -> NSRect {
         let width = max(0, scroll.contentSize.width - overlap - Self.inset * 2)
-        return NSRect(x: Self.inset, y: CGFloat(index) * (TabCardView.height + Self.spacing), width: width, height: TabCardView.height)
+        return NSRect(x: Self.inset, y: Self.flare + CGFloat(index) * (TabCardView.height + Self.spacing), width: width, height: TabCardView.height)
     }
 
     func layoutCards(animated: Bool) {
@@ -379,7 +387,7 @@ final class SidebarView: NSView {
 
     func scrollToCard(at index: Int) {
         guard cards.indices.contains(index) else { return }
-        document.scrollToVisible(frame(forIndex: index).insetBy(dx: 0, dy: -8))
+        document.scrollToVisible(frame(forIndex: index).insetBy(dx: 0, dy: -Self.flare))
     }
 
     // MARK: Interaction
@@ -413,10 +421,10 @@ final class SidebarView: NSView {
                 card.layer?.shadowOffset = CGSize(width: 0, height: -2)
                 card.layer?.masksToBounds = false
             }
-            let maxY = max(0, frame(forIndex: cards.count - 1).origin.y)
-            card.frame.origin.y = min(max(0, startY + dy), maxY)
+            let maxY = frame(forIndex: cards.count - 1).origin.y
+            card.frame.origin.y = min(max(Self.flare, startY + dy), maxY)
             let slot = TabCardView.height + Self.spacing
-            let target = min(max(0, Int((card.frame.midY / slot).rounded(.down))), cards.count - 1)
+            let target = min(max(0, Int(((card.frame.midY - Self.flare) / slot).rounded(.down))), cards.count - 1)
             if let current = cards.firstIndex(of: card), target != current {
                 onMove?(current, target)
             }

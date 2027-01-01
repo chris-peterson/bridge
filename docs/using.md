@@ -31,8 +31,9 @@ project and task; without, the focused pane's title and folder.
   below the tab, in the same folder, as a fresh shell.
 - **Split** the focused pane with ⌘D (right) or ⇧⌘D (down). The new pane opens
   in the same folder. The pane you're in has a [lighter background](settings.md?id=active-pane),
-  and moving between panes from the keyboard shows the keys that lead to the one you land on
-  (`⌘1 beacon ⌥⌘2`), as does going back to a single pane.
+  and pressing the tab's own number again moves to its next pane: ⌘2 goes to tab 2,
+  and ⌘2 again goes on from there. Moving between panes from the keyboard shows which
+  one you land on (`⌘2 beacon 2 of 3`).
 - **Resize** panes by dragging the divider between them, or with ⌃⌘ and an arrow,
   which moves the focused pane's divider that way. Double-click a divider to give
   both sides the same room.
@@ -50,20 +51,24 @@ workspace's last tab, `exit` closes the window too.
 ## The sidebar
 
 Pin the sidebar beside the terminal, or hide it, with ⌘/ or the button at its
-top right: a sidebar symbol while it's pinned, a pin while it isn't. Hidden, it leaves a thin rail on the left edge with a tick
-for each tab, gray unless beacon says that session is working or blocked, so a
-session that needs you still shows. Rest the pointer on the rail and the sidebar
-slides in over the terminal; rest it in the top-left corner and the window's
-close, minimize, and zoom buttons come back on their own.
+top right: a sidebar symbol while it's pinned, a pin while it isn't. Hidden, it leaves a thin rail on the left edge with
+each tab's number, the one that goes with ⌘, in a box where the tab was. The box is
+gray unless beacon says that session is working (orange) or blocked (filled red), so
+a session that needs you still shows, and so does the key that takes you there. Rest
+the pointer on the rail and the sidebar slides in over the terminal, each tab level
+with its number. The tab you're in has a slate blue outline, open to the terminal, whether
+the sidebar shows or not. The window's close, minimize, and zoom buttons stay where
+they are, with the workspace's name beside them, in a strip above the terminal that
+goes away in full screen.
 
-- Hold ⌘ to see each tab's shortcut.
+- Hold ⌘ to see each tab's shortcut, on its row or on the rail.
 - Move the pointer into the sidebar, or hold ⌘, and **New tab** shows just below the last tab. It opens a new tab, as does double-clicking
   empty sidebar space.
 - Drag the pinned sidebar's edge to make it wider or narrower, or double-click it
   to fit the longest tab.
-- Switching tabs from the keyboard shows where you landed, in the middle of the
-  terminal beside the sidebar (`⌘1 beacon`), for a moment; a hidden sidebar stays
-  hidden.
+- Switching tabs from the keyboard, or closing the one you're in, shows where you
+  landed, in the middle of the terminal beside the sidebar (`⌘1 beacon`), for a
+  moment; a hidden sidebar stays hidden.
 
 The sidebar has no other buttons. ⌘, opens [settings](settings.md). Once it's
 turned on, the [calendar](using.md?id=the-calendar) opens with ⌘J or from the
@@ -96,9 +101,9 @@ one has the keyboard.
 | Keys | Does |
 |:---|:---|
 | ⌘D / ⇧⌘D | Split the focused pane right / down, in its folder |
+| The tab's own number, such as ⌘2 in tab 2 | Next pane, going around |
 | ⌘[ / ⌘] | Previous / next pane, or the previous / next tab when this one isn't split |
 | ⌥⌘ arrows | The pane in that direction |
-| ⌥⌘1 … ⌥⌘9 | Panes 1–9, in rows from the top left, floating ones last |
 | ⌃⌘ arrows | Move the focused pane's divider in that direction |
 | ⌘K | Clear the focused pane and its scrollback |
 | ⌘F | Find text in the focused pane and its scrollback; `/` does too while you're scrolled back |

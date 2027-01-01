@@ -14,8 +14,8 @@ When several agents run at once, the terminal's job is to stay quiet until one o
 them needs you, then make it obvious which.
 
 <bridge-demo scene="quiet">
-With the sidebar put away, a thin rail keeps a tick for each tab. A red one is a
-session waiting on you.
+With the sidebar put away, a thin rail keeps each tab's number. A red one is a
+session waiting on you, and ⌘ with that number goes to it.
 </bridge-demo>
 
 - **Color is information.** The window is one flat gray surface. Orange is a

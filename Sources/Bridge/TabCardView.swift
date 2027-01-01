@@ -69,6 +69,8 @@ final class TabCardView: NSView {
         clipsToBounds = false
         layer?.masksToBounds = false
         surface.fillColor = Theme.background.cgColor
+        surface.strokeColor = Theme.selectedOutline.cgColor
+        surface.lineWidth = Theme.selectedOutlineWidth
         layer?.addSublayer(surface)
         dot.bounds = CGRect(x: 0, y: 0, width: 7, height: 7)
         dot.cornerRadius = 3.5
@@ -118,17 +120,19 @@ final class TabCardView: NSView {
     /// Whether the row cuts off its title or subtitle.
     var isCut: Bool { titleField.isCut || !model.subtitle.isEmpty && subtitleField.isCut }
 
-    /// The row, rounded at its left, running on to the terminal and flaring into its edge.
-    private var surfacePath: CGPath {
-        let right = bounds.width + reach, bottom = bounds.height, corner: CGFloat = 8
+    private var surfacePath: CGPath { Self.surface(of: bounds, to: bounds.width + reach, corner: 8) }
+
+    /// The selected tab's surface: `row`, rounded at its left, running on to the terminal at
+    /// `right` and flaring into its edge. Left open there, so that stroked, it has no line between
+    /// the tab and the terminal.
+    static func surface(of row: CGRect, to right: CGFloat, corner: CGFloat) -> CGPath {
         let path = CGMutablePath()
-        path.move(to: CGPoint(x: right, y: -corner))
-        path.addQuadCurve(to: CGPoint(x: right - corner, y: 0), control: CGPoint(x: right, y: 0))
-        path.addArc(tangent1End: .zero, tangent2End: CGPoint(x: 0, y: bottom), radius: corner)
-        path.addArc(tangent1End: CGPoint(x: 0, y: bottom), tangent2End: CGPoint(x: right, y: bottom), radius: corner)
-        path.addLine(to: CGPoint(x: right - corner, y: bottom))
-        path.addQuadCurve(to: CGPoint(x: right, y: bottom + corner), control: CGPoint(x: right, y: bottom))
-        path.closeSubpath()
+        path.move(to: CGPoint(x: right, y: row.minY - corner))
+        path.addQuadCurve(to: CGPoint(x: right - corner, y: row.minY), control: CGPoint(x: right, y: row.minY))
+        path.addArc(tangent1End: row.origin, tangent2End: CGPoint(x: row.minX, y: row.maxY), radius: corner)
+        path.addArc(tangent1End: CGPoint(x: row.minX, y: row.maxY), tangent2End: CGPoint(x: right, y: row.maxY), radius: corner)
+        path.addLine(to: CGPoint(x: right - corner, y: row.maxY))
+        path.addQuadCurve(to: CGPoint(x: right, y: row.maxY + corner), control: CGPoint(x: right, y: row.maxY))
         return path
     }
 
@@ -172,12 +176,14 @@ final class TabCardView: NSView {
         surface.isHidden = !joined || rowWidth != nil
         if rowWidth == nil {
             layer?.backgroundColor = (joined ? .clear : m.selected ? Theme.selectedWash : hovering || menuOpen ? Theme.hoverWash : .clear).cgColor
+            layer?.borderWidth = m.selected && !joined ? Theme.selectedOutlineWidth : 0
+            layer?.borderColor = Theme.selectedOutline.cgColor
         } else {
             // Over the terminal, so nothing may read through it.
             let chrome = Channel.current == .dev ? Theme.devChrome : Theme.chrome
             layer?.backgroundColor = (joined ? Theme.background : chrome.blended(withFraction: m.selected ? 0.16 : 0.08, of: .white) ?? chrome).cgColor
-            layer?.borderWidth = 1
-            layer?.borderColor = Theme.hairline.cgColor
+            layer?.borderWidth = m.selected ? Theme.selectedOutlineWidth : 1
+            layer?.borderColor = (m.selected ? Theme.selectedOutline : Theme.hairline).cgColor
             layer?.shadowColor = NSColor.black.cgColor
             layer?.shadowOpacity = 0.45
             layer?.shadowRadius = 10
@@ -326,12 +332,9 @@ final class HoverButton: NSButton {
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
-/// The left gutter while the sidebar is hidden: one tick per tab, gray unless beacon has
-/// something to say, so a blocked session shows with the sidebar away. Hovering reveals it.
-@MainActor
 /// A patch of the window that only watches the pointer: clicks pass through to whatever is
-/// under it. Over the top-left corner it brings back the traffic lights the hidden sidebar
-/// put away, so the close button is a hover away rather than a slide-in.
+/// under it.
+@MainActor
 final class HoverZone: NSView {
     var onHover: ((Bool) -> Void)?
 
@@ -347,38 +350,77 @@ final class HoverZone: NSView {
     override func mouseExited(with event: NSEvent) { onHover?(false) }
 }
 
+/// The strip that stands in for a hidden sidebar (SIDEBAR-02): each tab's number, the one ⌘ takes,
+/// in a box as tall as the tab's row and level with it, so a tab keeps its place whether the
+/// sidebar is pinned, hidden, or slid in. As there, the selected tab is part of the terminal, and
+/// color is only ever a session's state.
+@MainActor
 final class RailView: NSView {
-    struct Tick: Equatable {
+    struct Mark: Equatable {
         var color: BeaconColor?
         var selected: Bool
     }
 
-    static let top: CGFloat = 52
-    static let tickWidth: CGFloat = 3
+    /// The room kept on each side of the boxes: the window's edge, then the terminal's.
+    private static let margin: CGFloat = 3
+    private static let corner: CGFloat = 6
 
-    var ticks: [Tick] = [] { didSet { if ticks != oldValue { needsDisplay = true } } }
+    static var font: NSFont { .monospacedDigitSystemFont(ofSize: max(9, (TabCardView.textSize * 0.72).rounded()), weight: .semibold) }
+    /// Wide enough for two digits.
+    static var boxWidth: CGFloat { ceil(font.pointSize * 1.25 + 4) }
+    /// Where the terminal starts beside the rail, which covers that much and the card's border.
+    static var width: CGFloat { boxWidth + margin * 2 }
+
+    var marks: [Mark] = [] { didSet { if marks != oldValue { needsDisplay = true } } }
+    /// How far the sidebar's tabs are scrolled, which the boxes follow.
+    var scrolled: CGFloat = 0 { didSet { if scrolled != oldValue { needsDisplay = true } } }
+    var commandHeld = false { didSet { if commandHeld != oldValue { needsDisplay = true } } }
     var onHover: ((Bool) -> Void)?
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
 
+    /// A tab's number, under a ⌘ while it's held: side by side, they'd need a wider rail.
+    static func label(_ number: Int, commandHeld: Bool, ink: NSColor = Theme.foreground) -> NSAttributedString {
+        let centered = NSMutableParagraphStyle()
+        centered.alignment = .center
+        return NSAttributedString(string: commandHeld ? "⌘\n\(number)" : "\(number)", attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: centered])
+    }
+
+    /// The box of the tab at `index`, level with its row in the sidebar.
+    func box(at index: Int) -> NSRect {
+        NSRect(x: Self.margin, y: SidebarView.headerHeight + CGFloat(index) * (TabCardView.height + SidebarView.spacing) - scrolled,
+               width: Self.boxWidth, height: TabCardView.height)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        var y = Self.top
-        let width = Self.tickWidth
-        let x = (bounds.width - width) / 2
-        for tick in ticks {
-            let height: CGFloat = tick.selected ? 24 : 12
-            let color: NSColor
-            switch tick.color {
-            case let beacon? where beacon != .idle:
-                color = beacon.hue.withAlphaComponent(tick.selected ? 1 : 0.8)
-            default:
-                color = NSColor.white.withAlphaComponent(tick.selected ? 0.9 : 0.14)
+        // As the sidebar's own tabs show, the first one's flare above it included.
+        let top = SidebarView.headerHeight - SidebarView.flare
+        NSBezierPath(rect: NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top - SidebarView.bottomInset))).addClip()
+        for (index, mark) in marks.enumerated() {
+            let box = box(at: index)
+            guard box.maxY > top, box.minY < bounds.height else { continue }
+            let state = mark.color == .idle ? nil : mark.color?.hue
+            let ink: NSColor
+            if mark.selected {
+                Theme.background.setFill()
+                let surface = NSBezierPath(cgPath: TabCardView.surface(of: box, to: bounds.width, corner: Self.corner))
+                surface.fill()
+                Theme.selectedOutline.setStroke()
+                surface.lineWidth = Theme.selectedOutlineWidth
+                surface.stroke()
+                ink = state ?? Theme.foreground
+            } else {
+                // A session waiting on you fills its box; one at work only tints it.
+                let blocked = mark.color == .blocked
+                (blocked ? state : state?.withAlphaComponent(0.16))?.setFill()
+                if state == nil { Theme.wash.setFill() }
+                NSBezierPath(roundedRect: box, xRadius: Self.corner, yRadius: Self.corner).fill()
+                ink = blocked ? Theme.background : state ?? Theme.secondaryText
             }
-            color.setFill()
-            NSBezierPath(roundedRect: NSRect(x: x, y: y, width: width, height: height), xRadius: 1.5, yRadius: 1.5).fill()
-            y += height + 5
-            if y > bounds.height - 10 { break }
+            let label = Self.label(index + 1, commandHeld: commandHeld, ink: ink)
+            let height = label.size().height
+            label.draw(in: NSRect(x: box.minX, y: box.midY - height / 2, width: box.width, height: height))
         }
     }
 

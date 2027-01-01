@@ -91,7 +91,8 @@ naming.
 While more than one workspace window is open, or the user has named the
 workspace, the system shall show the workspace's name in its sidebar's header,
 above the tabs, and, while the sidebar is hidden (SIDEBAR-02) and not showing on
-a hover (SIDEBAR-03), in a pill at the top center of the terminal card, below
+a hover (SIDEBAR-03), in the same place beside the traffic lights (SIDEBAR-09), or,
+in full screen, in a pill at the top center of the terminal card, below
 Bridge Dev's label (BUILD-05); while its window is the only one and the app named
 it, the system shall show no name there.
 
@@ -335,22 +336,29 @@ limits.
 
 #### `SIDEBAR-02`
 While the sidebar is hidden, the system shall show a rail on the window's left
-edge with one tick per tab, each gray unless beacon reports its session working
-or blocked, and the selected tab's longer and brighter than the rest.
+edge with each tab's number (SHORTCUT-01) in a box, as tall as the tab's row in the
+sidebar and level with it whether the sidebar is pinned or slid in, scrolled as the
+tabs are. A box shall be gray unless beacon reports its session working, which tints
+it, or blocked, which fills it, and the selected tab's shall take the terminal's
+surface and run into the terminal, outlined as its row is (SIDEBAR-08), with its
+number in its session's color. While ⌘ is held, each number shall show under a `⌘`.
 
 #### `SIDEBAR-03`
 While the sidebar is hidden, when the pointer rests on the rail, the system shall
-slide the sidebar in over the terminal, inset from the window's corner with the
-traffic lights moved in by the same amount, and slide it away once the pointer
+slide the sidebar in over the terminal, flush with the window's edge, with the
+traffic lights, the workspace's name, and the tabs where they are while it is
+pinned, and slide it away once the pointer
 leaves it.
 
 #### `SIDEBAR-04`
-When the user switches tabs from the keyboard, the system shall show the tab it
-landed on, its shortcut then its name (`⌘1 beacon`), then while it's split the
-focused pane's shortcut (`⌘1 beacon ⌥⌘2`, SHORTCUT-12), large and in the middle of
-the part of the terminal the sidebar leaves in view for a moment, whether the
-sidebar is pinned, hidden, or slid in over the terminal on a hover, and leave a
-hidden sidebar hidden.
+When the user switches tabs from the keyboard, or the selected tab closes and leaves
+another in its place (TAB-03, TAB-04), the system shall show the tab it landed on,
+its shortcut then its name (`⌘1 beacon`), then while it's split which of its panes
+has the focus (`⌘1 beacon 2 of 3`), counting in rows from the top, each from the
+left, with floating panes last. The label shall be large and in the middle of the
+part of the terminal the sidebar leaves in view for a moment, whether the sidebar is
+pinned, hidden, or slid in over the terminal on a hover, and leave a hidden sidebar
+hidden.
 
 #### `SIDEBAR-05`
 While ⌘ is held, the system shall show each tab's shortcut on its row: `⌘` and
@@ -374,14 +382,15 @@ Settings… and the calendar the corner button of CALENDAR-11.
 The system shall draw the window as one flat surface with the terminal as a card
 on it, mark the selected tab with a heavier title and, while the sidebar is pinned,
 the terminal's own surface run from its row into the card with no line between them,
-or, while the sidebar floats over the terminal, a wash brighter than a hovered tab's,
-and use no color in the chrome other
-than beacon's, and Bridge Dev's marks (BUILD-05).
+or, while the sidebar floats over the terminal, a wash brighter than a hovered tab's.
+A slate blue outline shall go around the selected tab, open where it runs into the
+terminal. The system shall use no color in the chrome other than that, beacon's,
+and Bridge Dev's marks (BUILD-05).
 
 #### `SIDEBAR-09`
-While the sidebar is hidden, when the pointer rests in the window's top-left
-corner, the system shall show the traffic lights, and hide them again once it
-leaves.
+While the sidebar is hidden, the system shall keep the traffic lights where they
+are while it is pinned, and start the terminal card below them. In full screen,
+which has no traffic lights, the card shall take that room.
 
 #### `SIDEBAR-10`
 While ⌘ is held and the sidebar shows, the system shall show `⌘/` beside
@@ -470,9 +479,11 @@ When the user presses ⌘] or ⌘[ and the selected tab is split, the system sha
 move its focus to its next or previous pane, wrapping around. When the tab has no
 other pane, the system shall select the next or previous tab (SHORTCUT-02). When the
 user presses ⌥⌘ and an arrow, the system shall move the focus to the pane in that
-direction. When the user presses ⌥⌘ and a digit, the system shall move it to the
-pane with that number, counting from 1 in rows from the top, each from the left,
-with floating panes last, and beep when there is none.
+direction. When the user types the selected tab's own number (SHORTCUT-01) and the
+tab is split, the system shall move the focus to its next pane, wrapping around, so
+⌘2 ⌘2 goes to tab 2 and on to its next pane; while Exposé, search, or settings
+covers the terminal, it shall leave the focus where it is. A digit held down shall
+count once.
 
 #### `SHORTCUT-13`
 When the user presses ⌘K, the system shall clear the focused pane and its

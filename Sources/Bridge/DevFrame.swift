@@ -22,8 +22,9 @@ final class DevFrame: NSView {
         Theme.dev.setStroke()
         edge.stroke()
 
-        // Hazard stripes in the gutter above the card.
-        let band = NSRect(x: cardFrame.minX, y: cardFrame.maxY, width: cardFrame.width, height: bounds.maxY - cardFrame.maxY - Self.border)
+        // Hazard stripes in the gutter above the card, or along the top of the strip there.
+        let bottom = max(cardFrame.maxY, bounds.maxY - WorkspaceWindowController.gutter)
+        let band = NSRect(x: cardFrame.minX, y: bottom, width: cardFrame.width, height: bounds.maxY - bottom - Self.border)
         guard band.width > 0, band.height > 0 else { return }
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: band).addClip()

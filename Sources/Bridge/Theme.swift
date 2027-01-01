@@ -25,6 +25,10 @@ enum Theme {
     /// The selected tab's row, a highlighted search result's, and a hovered tab's.
     static let selectedWash = NSColor.white.withAlphaComponent(0.14)
     static let wash = NSColor.white.withAlphaComponent(0.065)
+    /// Around the selected tab, open where it runs into the terminal: Dracula's comment blue,
+    /// quieter than text and no session's state.
+    static let selectedOutline = NSColor(hex: 0x6272a4)
+    static let selectedOutlineWidth: CGFloat = 1.5
     static let hoverWash = NSColor.white.withAlphaComponent(0.035)
     /// A meeting joined now would be joined late, as on the calendar page.
     static let late = NSColor(hex: 0xffb86c)

@@ -44,8 +44,8 @@ private final class Keycap: NSView {
 
 /// A short message over the bottom of the terminal card, centered in a pill. When the message
 /// is a hint toward an action with a shortcut, the shortcut follows it as a keycap, so the hint
-/// also teaches the key. Drawn at twice the size, it says where a key went, between the tab's
-/// key and the pane's (`⌘1 beacon ⌥⌘2`).
+/// also teaches the key. Drawn at twice the size, it says where a key went: the tab's key and
+/// name, then which of its panes (`⌘1 beacon 2 of 3`).
 @MainActor
 final class ToastView: NSView {
     private let scale: CGFloat
@@ -54,6 +54,8 @@ final class ToastView: NSView {
     private var keyGap: CGFloat { 8 * scale }
 
     private let label = NSTextField(labelWithString: "")
+    /// After the message, quieter, and never cut off for it.
+    private let detail = NSTextField(labelWithString: "")
     private let leading: Keycap
     private let trailing: Keycap
 
@@ -78,18 +80,23 @@ final class ToastView: NSView {
         label.textColor = Theme.foreground
         label.lineBreakMode = .byTruncatingTail
         addSubview(label)
+        detail.font = .monospacedDigitSystemFont(ofSize: 12 * scale, weight: .regular)
+        detail.textColor = Theme.secondaryText
+        addSubview(detail)
         addSubview(leading)
         addSubview(trailing)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// Sets the message and the shortcuts before and after it, if any, and returns the width it
-    /// needs.
+    /// Sets the message, the detail after it, and the shortcuts before and after them, if any, and
+    /// returns the width it needs.
     @discardableResult
-    func show(_ text: String, leadingKey: String? = nil, key: String?) -> CGFloat {
+    func show(_ text: String, leadingKey: String? = nil, detail: String? = nil, key: String? = nil) -> CGFloat {
         self.text = text
         label.stringValue = text
+        self.detail.stringValue = detail ?? ""
+        self.detail.isHidden = detail == nil
         leading.key = leadingKey
         trailing.key = key
         needsLayout = true
@@ -98,12 +105,16 @@ final class ToastView: NSView {
 
     private func room(for keycap: Keycap) -> CGFloat { keycap.isHidden ? 0 : keycap.size.width + keyGap }
 
+    /// Measured from the string itself: a label's intrinsic width comes up short of what it draws
+    /// and truncated the hint's last words. A few points of slack cover the cell's own inset.
+    private func textWidth(of field: NSTextField) -> CGFloat {
+        ceil((field.stringValue as NSString).size(withAttributes: [.font: field.font as Any]).width) + 6
+    }
+
+    private var detailRoom: CGFloat { detail.isHidden ? 0 : textWidth(of: detail) + keyGap }
+
     var idealWidth: CGFloat {
-        // Measured from the string itself: a label's intrinsic width comes up short of what
-        // it draws and truncated the hint's last words. A few points of slack cover the
-        // cell's own inset.
-        let textWidth = (label.stringValue as NSString).size(withAttributes: [.font: label.font as Any]).width
-        return ceil(ceil(textWidth) + 6 + paddingX * 2 + room(for: leading) + room(for: trailing))
+        ceil(textWidth(of: label) + detailRoom + paddingX * 2 + room(for: leading) + room(for: trailing))
     }
 
     override func layout() {
@@ -113,39 +124,49 @@ final class ToastView: NSView {
         let labelHeight = label.intrinsicContentSize.height
         let labelX = paddingX + room(for: leading)
         label.frame = NSRect(x: labelX, y: (bounds.height - labelHeight) / 2,
-                             width: max(0, bounds.width - labelX - paddingX - room(for: trailing)), height: labelHeight)
-        for (keycap, x) in [(leading, paddingX), (trailing, label.frame.maxX + keyGap)] where !keycap.isHidden {
+                             width: max(0, bounds.width - labelX - paddingX - detailRoom - room(for: trailing)), height: labelHeight)
+        let detailHeight = detail.intrinsicContentSize.height
+        detail.frame = NSRect(x: label.frame.maxX + keyGap, y: (bounds.height - detailHeight) / 2, width: max(0, detailRoom - keyGap), height: detailHeight)
+        for (keycap, x) in [(leading, paddingX), (trailing, label.frame.maxX + detailRoom + keyGap)] where !keycap.isHidden {
             keycap.frame = NSRect(origin: NSPoint(x: x, y: (bounds.height - keycap.size.height) / 2), size: keycap.size)
         }
     }
 }
 
-/// The workspace's name at the top center of the terminal card while the sidebar, which would
-/// otherwise name it, is hidden (WORKSPACE-05): a quiet pill over the terminal's first row that
-/// passes every click through.
+/// The workspace's name while the sidebar, which would otherwise show it, is hidden (WORKSPACE-05):
+/// beside the traffic lights as the sidebar has it, or, in full screen, a quiet pill over the
+/// terminal's first row. It passes every click through.
 @MainActor
 final class WorkspaceNameOverlay: NSView {
     static let height: CGFloat = 20
-    private static let paddingX: CGFloat = 10
-    private static let font = NSFont.systemFont(ofSize: 11, weight: .medium)
+    private var paddingX: CGFloat { titled ? 0 : 10 }
+    private var font: NSFont { .systemFont(ofSize: titled ? 12 : 11, weight: .medium) }
 
     private let label = NSTextField(labelWithString: "")
+
+    /// Beside the traffic lights, on the window's own surface.
+    var titled = false { didSet { if titled != oldValue { apply() } } }
+
+    private func apply() {
+        layer?.backgroundColor = titled ? nil : Theme.chrome.withAlphaComponent(0.92).cgColor
+        layer?.borderWidth = titled ? 0 : 1
+        label.font = font
+        label.textColor = titled ? Theme.tertiaryText : Theme.secondaryText
+        label.alignment = titled ? .left : .center
+        needsLayout = true
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = Theme.chrome.withAlphaComponent(0.92).cgColor
         layer?.cornerRadius = Self.height / 2
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
         layer?.borderColor = Theme.hairline.cgColor
-        label.font = Self.font
-        label.textColor = Theme.secondaryText
-        label.alignment = .center
         label.lineBreakMode = .byTruncatingTail
         addSubview(label)
+        apply()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -156,14 +177,14 @@ final class WorkspaceNameOverlay: NSView {
     }
 
     var idealWidth: CGFloat {
-        let width = NSAttributedString(string: text, attributes: [.font: Self.font]).size().width
-        return ceil(width) + 8 + Self.paddingX * 2
+        let width = NSAttributedString(string: text, attributes: [.font: font]).size().width
+        return ceil(width) + 8 + paddingX * 2
     }
 
     override func layout() {
         super.layout()
         let labelHeight = label.intrinsicContentSize.height
-        label.frame = NSRect(x: Self.paddingX, y: ((bounds.height - labelHeight) / 2).rounded(),
-                             width: max(0, bounds.width - Self.paddingX * 2), height: labelHeight)
+        label.frame = NSRect(x: paddingX, y: ((bounds.height - labelHeight) / 2).rounded(),
+                             width: max(0, bounds.width - paddingX * 2), height: labelHeight)
     }
 }

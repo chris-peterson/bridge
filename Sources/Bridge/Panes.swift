@@ -55,32 +55,13 @@ struct PaneLayout: Equatable {
         return nil
     }
 
-    /// Those in view by their numbers, from 1 (SHORTCUT-12): rows from the top, each from the left,
-    /// the order ⌘] goes in, then the floating ones, so one opening renumbers none of the others.
-    var numbered: [Pane] {
-        panes.sorted { ($0.isFloating ? 1 : 0, $0.y, $0.x) < ($1.isFloating ? 1 : 0, $1.y, $1.x) }
-    }
-
-    /// The focused pane's number, while there's another to tell it from.
-    var focusedNumber: Int? {
-        panes.count > 1 ? numbered.firstIndex { $0.id == focused }.map { $0 + 1 } : nil
-    }
-
-    /// A left click on a cell of `pane` that no floating one covers, as a terminal reports it; nil
-    /// when all of it is covered. It moves the focus of the client showing the tab, which
-    /// zellij's `focus-pane-id` doesn't. As with any click that moves the focus, the pane's
-    /// program sees only the release.
-    func click(on pane: Pane) -> String? {
-        // A floating pane's frame has buttons, and dragging it moves the pane.
-        let inset = pane.isFloating ? 1 : 0
-        let above = panes.filter { $0.isFloating && $0.id != pane.id }
-        for row in pane.y + inset..<max(pane.y + inset, pane.y + pane.rows - inset) {
-            for column in pane.x + inset..<max(pane.x + inset, pane.x + pane.columns - inset)
-            where !above.contains(where: { ($0.x..<$0.x + $0.columns).contains(column) && ($0.y..<$0.y + $0.rows).contains(row) }) {
-                return Zellij.click(column: column, row: row)
-            }
-        }
-        return nil
+    /// Which pane has the focus, `2 of 3`, while there's another to tell it from (SIDEBAR-04): in
+    /// rows from the top, each from the left, the order ⌘] goes in, then the floating ones, so one
+    /// opening renumbers none of the others.
+    var position: String? {
+        let ordered = panes.sorted { ($0.isFloating ? 1 : 0, $0.y, $0.x) < ($1.isFloating ? 1 : 0, $1.y, $1.x) }
+        guard ordered.count > 1, let index = ordered.firstIndex(where: { $0.id == focused }) else { return nil }
+        return "\(index + 1) of \(ordered.count)"
     }
 
     /// The colors zellij is to give panes so that the focused one of several has `highlight`'s and

@@ -29,11 +29,12 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Zellij.moveFocusArguments(session: "bridge-x", direction: .right), ["--session", "bridge-x", "action", "move-focus", "right"])
     }
 
-    func testOptionCommandDigitsPickAPane() {
-        XCTAssertEqual(Shortcuts.action(keyCode: 18, modifiers: [.command, .option]), .selectPane(1))
-        XCTAssertEqual(Shortcuts.action(keyCode: 25, modifiers: [.command, .option]), .selectPane(9))
-        XCTAssertEqual(Shortcuts.hint(forPane: 2), "⌥⌘2")
-        XCTAssertNil(Shortcuts.hint(forPane: 10))
+    func testOnlyCommandDigitsAreATabs() {
+        XCTAssertNil(Shortcuts.action(keyCode: 18, modifiers: [.command, .option]))
+        XCTAssertTrue(Shortcuts.isTabDigit(keyCode: 18, modifiers: [.command]))
+        XCTAssertTrue(Shortcuts.isTabDigit(keyCode: Shortcuts.key0, modifiers: [.command]))
+        XCTAssertFalse(Shortcuts.isTabDigit(keyCode: 18, modifiers: [.command, .option]))
+        XCTAssertFalse(Shortcuts.isTabDigit(keyCode: Shortcuts.downArrow, modifiers: [.command]))
     }
 
     func testClearFindAndRenameKeys() {
@@ -528,26 +529,14 @@ final class PaneLayoutTests: XCTestCase {
         XCTAssertEqual(row.drag(to: 25), "\u{1b}[<32;61;26M")
     }
 
-    func testPanesAreNumberedInReadingOrderWithFloatingOnesLast() throws {
+    func testPanesAreCountedInReadingOrderWithFloatingOnesLast() throws {
         // Listed in the order they opened: left, bottom right, top right.
         let tiled = [pane(0, columns: 59, rows: 40), pane(1, x: 60, y: 20, columns: 60, rows: 20, focused: true), pane(2, x: 60, columns: 60, rows: 19)]
         let split = try XCTUnwrap(layout(tiled))
-        XCTAssertEqual(split.numbered.map(\.id), ["terminal_0", "terminal_2", "terminal_1"])
-        XCTAssertEqual(split.focusedNumber, 3)
+        XCTAssertEqual(split.position, "3 of 3")
         let floating = try XCTUnwrap(layout(tiled + [pane(3, x: 5, y: 5, focused: true, floats: true)], client: "terminal_3"))
-        XCTAssertEqual(floating.numbered.map(\.id), ["terminal_0", "terminal_2", "terminal_1", "terminal_3"])
-        XCTAssertEqual(floating.focusedNumber, 4)
-        XCTAssertNil(try XCTUnwrap(layout([pane(0, focused: true)])).focusedNumber)
-    }
-
-    func testAPaneIsClickedWhereNoFloatingOneCoversIt() throws {
-        let floating = try XCTUnwrap(layout([
-            pane(0, columns: 20, rows: 20), pane(1, x: 21, columns: 5, rows: 5), pane(2, columns: 30, rows: 10, focused: true, floats: true),
-        ], client: "terminal_2"))
-        XCTAssertEqual(floating.click(on: floating.numbered[0]), "\u{1b}[<0;1;11M\u{1b}[<0;1;11m")
-        XCTAssertNil(floating.click(on: floating.numbered[1]))
-        // Inside its frame, whose top has buttons.
-        XCTAssertEqual(floating.click(on: floating.numbered[2]), "\u{1b}[<0;2;2M\u{1b}[<0;2;2m")
+        XCTAssertEqual(floating.position, "4 of 4")
+        XCTAssertNil(try XCTUnwrap(layout([pane(0, focused: true)])).position)
     }
 
     func testReadsTheEventsThatMovePanes() {
@@ -608,6 +597,48 @@ final class SidebarFitTests: XCTestCase {
             sidebar.setFrameSize(NSSize(width: 190, height: 400))
             sidebar.layoutSubtreeIfNeeded()
             XCTAssertFalse(truncated(in: sidebar).isEmpty)
+        }
+    }
+
+    /// A tab keeps its place whether the sidebar is pinned, hidden, or slid in (SIDEBAR-02).
+    func testRailBoxesAreLevelWithTheTabs() throws {
+        let sidebar = sidebar([CardModel(title: "ledger"), CardModel(title: "handbook"), CardModel(title: "storefront")])
+        let rail = RailView(frame: NSRect(x: 0, y: 0, width: RailView.width, height: 400))
+        for floating in [false, true] {
+            sidebar.floating = floating
+            sidebar.layoutSubtreeIfNeeded()
+            for index in 0..<3 {
+                let card = try XCTUnwrap(sidebar.card(at: index))
+                let row = sidebar.convert(card.bounds, from: card)
+                XCTAssertEqual(rail.box(at: index).minY, row.minY)
+                XCTAssertEqual(rail.box(at: index).height, row.height)
+            }
+        }
+        rail.scrolled = 30
+        XCTAssertEqual(rail.box(at: 0).minY, SidebarView.headerHeight - 30)
+    }
+
+    /// The traffic lights have their own room above the terminal (SIDEBAR-09).
+    func testTheTitleStripHoldsTheTrafficLights() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            let button = try XCTUnwrap(window.standardWindowButton(kind))
+            let frame = try XCTUnwrap(button.superview).convert(button.frame, to: nil)
+            XCTAssertLessThan(400 - frame.minY, WorkspaceWindowController.titleStrip)
+        }
+    }
+
+    func testRailBoxesHoldTwoDigitsAndTheCommandKey() {
+        let before = TabCardView.textSize
+        defer { TabCardView.textSize = before }
+        for size in stride(from: Interface.minimumTextSize, through: Interface.maximumTextSize, by: 1) {
+            TabCardView.textSize = size
+            for held in [false, true] {
+                let label = RailView.label(88, commandHeld: held).size()
+                XCTAssertLessThan(label.width, RailView.boxWidth - 2)
+                XCTAssertLessThan(label.height, TabCardView.height)
+            }
         }
     }
 
