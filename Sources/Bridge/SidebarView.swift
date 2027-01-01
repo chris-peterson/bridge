@@ -23,7 +23,6 @@ final class SidebarView: NSView {
     static let spacing: CGFloat = 2
     /// Room above the first tab for the selected one's surface to flare into the terminal.
     static let flare: CGFloat = 8
-    private static let pencilWidth: CGFloat = 22
     /// How much of the terminal card the pinned sidebar covers: the card's border, so the selected
     /// tab runs into the terminal without a line between them.
     static let seam: CGFloat = 1
@@ -37,7 +36,7 @@ final class SidebarView: NSView {
     private let pinHint = NSTextField(labelWithString: "⌘/")
     private let newTabRow = NewTabRow()
     private let nameField = NSTextField(labelWithString: "")
-    /// Names the workspace (WORKSPACE-03): a pencil after its name, or an offer to add one. Out of
+    /// Names the workspace (WORKSPACE-03): its key after the name, or an offer to add one. Out of
     /// sight until the pointer is in the header or ⌘ is held.
     private let renameButton = HoverButton()
     private var headerArea: NSTrackingArea?
@@ -78,7 +77,7 @@ final class SidebarView: NSView {
         didSet {
             nameField.stringValue = workspaceName ?? ""
             nameField.isHidden = workspaceName == nil
-            renameButton.title = workspaceName == nil ? "Add a name" : ""
+            renameButton.title = workspaceName == nil ? "Add a name ⌘R" : "⌘R"
             renameButton.setAccessibilityLabel(workspaceName == nil ? "Name Workspace" : "Rename Workspace")
             needsLayout = true
         }
@@ -116,11 +115,10 @@ final class SidebarView: NSView {
         nameField.lineBreakMode = .byTruncatingTail
         nameField.isHidden = true
         addSubview(nameField)
-        renameButton.symbol("pencil", size: 12, weight: .semibold, name: "Name Workspace")
-        renameButton.title = "Add a name"
-        renameButton.font = nameField.font
-        renameButton.imagePosition = .imageTrailing
-        renameButton.imageHugsTitle = true
+        renameButton.restingTint = Theme.secondaryText
+        renameButton.contentTintColor = Theme.secondaryText
+        renameButton.title = "Add a name ⌘R"
+        renameButton.setAccessibilityLabel("Name Workspace")
         renameButton.target = self
         renameButton.action = #selector(renameClicked)
         addSubview(renameButton)
@@ -176,6 +174,10 @@ final class SidebarView: NSView {
         needsLayout = true
     }
 
+    /// The rename key beside the name. The button's own margins are room enough around it, and any
+    /// more would cut off `Workspace 2` at the default width.
+    private var renameWidth: CGFloat { ceil(renameButton.intrinsicContentSize.width) }
+
     /// Where the workspace's name starts, from the window's top left: just right of the traffic
     /// lights, centered on them.
     static func nameStart(in window: NSWindow?) -> NSPoint {
@@ -196,13 +198,15 @@ final class SidebarView: NSView {
         pinHint.font = .systemFont(ofSize: (TabCardView.textSize * 0.85).rounded(), weight: .regular)
         let hintWidth = ceil(pinHint.intrinsicContentSize.width)
         pinHint.frame = NSRect(x: pinButton.frame.minX - hintWidth, y: (nameStart.y - hintSize / 2).rounded(), width: hintWidth, height: hintSize)
-        // The pencil and the hint take room the name isn't using, or cover its end: it never moves.
+        renameButton.font = nameField.isHidden ? nameField.font : pinHint.font
+        // The two keys take room the name isn't using, or cover its end: it never moves.
         let room = max(0, (pinHint.isHidden ? pinButton.frame.minX : pinHint.frame.minX) - 6 - nameStart.x)
-        let nameRoom = renameButton.isHidden ? room : max(0, room - Self.pencilWidth)
+        let nameRoom = renameButton.isHidden ? room : max(0, room - renameWidth)
         let nameWidth = nameField.isHidden ? 0 : min(ceil(nameField.widthToShowWhole), nameRoom)
         nameField.frame = NSRect(x: nameStart.x, y: nameStart.y - 8, width: nameWidth, height: 16)
-        renameButton.frame = NSRect(x: nameField.frame.maxX, y: nameStart.y - 10,
-                                    width: nameField.isHidden ? min(room, ceil(renameButton.intrinsicContentSize.width)) : Self.pencilWidth, height: 20)
+        let renameHeight = max(20, hintSize + 6)
+        renameButton.frame = NSRect(x: nameField.frame.maxX, y: (nameStart.y - renameHeight / 2).rounded(),
+                                    width: nameField.isHidden ? min(room, ceil(renameButton.intrinsicContentSize.width)) : renameWidth, height: renameHeight)
 
         let top = Self.headerHeight - Self.flare
         let bottom = Self.bottomInset
@@ -371,7 +375,7 @@ final class SidebarView: NSView {
     var fittingWidth: CGFloat {
         let tabs = (cards.map(\.fittingWidth).max() ?? 0) + Self.inset * 2 + overlap
         guard !nameField.isHidden else { return tabs }
-        let name = nameField.frame.minX + ceil(nameField.widthToShowWhole) + Self.pencilWidth
+        let name = nameField.frame.minX + ceil(nameField.widthToShowWhole) + renameWidth
         return max(tabs, ceil(name + 6 + pinHint.frame.width + pinButton.frame.width + Self.inset + overlap))
     }
 

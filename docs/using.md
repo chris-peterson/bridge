@@ -93,7 +93,8 @@ one has the keyboard.
 | ⌘T | New tab, at the end, in the current tab's folder |
 | ⌘W | Close the tab |
 | ⇧⌘T | Reopen the last tab closed, with its window if that closed too |
-| F2 / ⇧F2 | Rename the tab / the workspace |
+| F2 | Rename the tab, on its session page |
+| ⌘R | Rename the workspace, the window and all its tabs |
 | ⌘N | New workspace, in a new window |
 
 ### Panes
@@ -212,7 +213,7 @@ within the window you're in.
 While more than one workspace window is open, or once you've named it, each
 sidebar shows its workspace's name beside the traffic lights, above the tabs. Until you name a workspace, Bridge
 numbers it: a lone workspace is Workspace 1, and ⌘N opens Workspace 2 beside it.
-Click the pencil that shows beside the name when the pointer is there or you hold ⌘ (**Add a name**, before it has one), double-click the name, or use **Workspace › Rename Workspace…**, to rename it;
+Press ⌘R to rename it, or double-click the name; F2 renames the tab you're in instead. `⌘R` shows beside the name when the pointer is there or you hold ⌘ (**Add a name**, before it has one), and a click on it does the same;
 renaming it to nothing numbers it again.
 
 Closing a workspace's window doesn't ask, and doesn't end anything: its sessions

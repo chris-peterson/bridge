@@ -843,10 +843,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         if menu === workspaceMenu {
             menu.addItem(ActionMenuItem(title: "New Workspace", keyEquivalent: "n") { [weak self] in self?.newWorkspace() })
-            let rename = ActionMenuItem(title: "Rename Workspace…", keyEquivalent: String(Character(UnicodeScalar(NSF2FunctionKey)!))) { [weak self] in
+            let rename = ActionMenuItem(title: "Rename Workspace…", keyEquivalent: "r") { [weak self] in
                 self?.current?.renameWorkspace()
             }
-            rename.keyEquivalentModifierMask = [.shift]
             menu.addItem(rename)
             menu.addItem(.separator())
             addWorkspaceItems(to: menu)

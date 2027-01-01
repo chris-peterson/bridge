@@ -73,12 +73,12 @@ workspace named `Workspace <n>`, with `<n>` the lowest number no other workspace
 uses, holding one new tab.
 
 #### `WORKSPACE-03`
-When the user renames a workspace, from the pencil beside its name in the sidebar,
-by double-clicking that name, or from the Workspace menu, the system shall show the
-new name in the window's title and its sidebar. The system shall show the pencil
-while the pointer is in the sidebar's header or ⌘ is held, with `Add a name` beside
-it where the header shows no name (WORKSPACE-05), and move nothing there as it comes
-and goes.
+When the user renames a workspace, with ⌘R (SHORTCUT-14), by clicking the `⌘R`
+beside its name in the sidebar or double-clicking that name, or from the Workspace
+menu, the system shall show the new name in the window's title and its sidebar. The
+system shall show that `⌘R` while the pointer is in the sidebar's header or ⌘ is
+held, with `Add a name` before it where the header shows no name (WORKSPACE-05), and
+move nothing there as it comes and goes.
 
 #### `WORKSPACE-04`
 While the user hasn't named a workspace, the system shall name it `Workspace <n>`:
@@ -509,8 +509,8 @@ the user's editor (zellij's `edit-scrollback`), without a key.
 
 #### `SHORTCUT-14`
 When the user presses F2, the system shall rename the selected tab, opening its
-session page with the name field ready (TAB-08); ⇧F2 shall rename the
-workspace.
+session page with the name field ready (TAB-08). When the user presses ⌘R, the
+system shall rename the workspace (WORKSPACE-03).
 
 #### `SHORTCUT-15`
 When the user presses ⌘`, the system shall open Exposé (EXPOSE-01), or close it
@@ -710,7 +710,7 @@ least 420 points.
 
 #### `SESSION-08`
 The system shall show the tab's name and subtitle on the session page as fields,
-each empty until the user gives one and showing the tab's own as its
+the first labeled `Tab name`, each empty until the user gives one and showing the tab's own as its
 placeholder. When the user double-clicks a tab, the system shall select it and
 open its session page with the keyboard in the name field, its text selected.
 When a field lets go of the keyboard, the system shall apply its text to the tab

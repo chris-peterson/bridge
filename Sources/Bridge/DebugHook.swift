@@ -333,7 +333,7 @@ final class DebugHook: NSObject {
                                                "left": (Shortcuts.leftArrow, "\u{f702}"), "right": (Shortcuts.rightArrow, "\u{f703}")]
         let digits = Shortcuts.digitKeyCodes.map { (String($1), $0) }
         let codes: [String: UInt16] = [
-            "f": Shortcuts.keyF, "g": Shortcuts.keyG, "k": Shortcuts.keyK, "p": Shortcuts.keyP, "/": Shortcuts.slash,
+            "f": Shortcuts.keyF, "g": Shortcuts.keyG, "k": Shortcuts.keyK, "p": Shortcuts.keyP, "r": Shortcuts.keyR, "/": Shortcuts.slash,
             "[": Shortcuts.leftBracket, "]": Shortcuts.rightBracket,
         ].merging(digits) { code, _ in code }
         let (code, text) = named[key] ?? (codes[key] ?? .max, key)

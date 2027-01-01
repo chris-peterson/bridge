@@ -320,7 +320,7 @@ where a pane is scrolled to.
 
 **Decided:** ⌘ and a tab's number select it, two digits past nine (⌘1 ⌘0 for tab
 10), and ⇧⌘1–9 are gone; ⇧⌘[ ⇧⌘] and ⌃Tab ⌃⇧Tab move
-between tabs beside ⌘↑ ⌘↓; F2 renames the tab and ⇧F2 the workspace; ⇧⌘P opens
+between tabs beside ⌘↑ ⌘↓; F2 renames the tab and ⌘R the workspace; ⇧⌘P opens
 search on menu commands alone; and ⌘P with nothing typed highlights the tab you
 were in before, so ⌘P Return goes back.
 
@@ -336,6 +336,10 @@ keys are what browsers, Terminal, iTerm2, Finder, and VS Code already taught.
 ⌘[ ⌘] move between panes, as in iTerm2 and Ghostty, but in a tab that isn't split,
 where those do nothing, they move between tabs. Once they reach a split tab they
 stay in it, going around its panes; ⇧⌘[ ⇧⌘] always change tabs.
+⌘R shows beside the workspace's name, where a pencil did: that small, next to `⌘/`,
+it read as another slash. ⇧F2 renamed the workspace before, and is gone: F2 for the tab
+and ⌘R for the workspace are easier to tell apart than one key with and without ⇧, and
+the field F2 opens says `Tab name`.
 The selected tab's own number moves to its next pane: ⌘2 ⌘2 is tab 2, then the pane
 after the one it was on, with ⌘ down and one finger on one key. ⌥⌘ and a digit picked
 a pane by number first, but changing modifiers between the tab's key and the pane's

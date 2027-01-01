@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 enum TabAction: Equatable {
     case select(Int)
@@ -45,36 +46,40 @@ enum TabAction: Equatable {
 /// Tab shortcuts, matched by key code so ⇧⌘1 still reads as "1" on layouts where
 /// Shift+1 types "!".
 enum Shortcuts {
-    /// Number row, ANSI key codes for 1 through 9.
+    // macOS's names for the keys, from Carbon's HIToolbox/Events.h: a key's place on the keyboard,
+    // named for what an ANSI layout types there.
     static let digitKeyCodes: [UInt16: Int] = [
-        18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9,
+        UInt16(kVK_ANSI_1): 1, UInt16(kVK_ANSI_2): 2, UInt16(kVK_ANSI_3): 3,
+        UInt16(kVK_ANSI_4): 4, UInt16(kVK_ANSI_5): 5, UInt16(kVK_ANSI_6): 6,
+        UInt16(kVK_ANSI_7): 7, UInt16(kVK_ANSI_8): 8, UInt16(kVK_ANSI_9): 9,
     ]
-    static let upArrow: UInt16 = 126
-    static let downArrow: UInt16 = 125
-    static let leftArrow: UInt16 = 123
-    static let rightArrow: UInt16 = 124
-    static let tab: UInt16 = 48
-    static let keyK: UInt16 = 40
-    static let keyF: UInt16 = 3
-    static let keyG: UInt16 = 5
-    static let keyT: UInt16 = 17
-    static let keyW: UInt16 = 13
-    static let keyD: UInt16 = 2
-    static let keyN: UInt16 = 45
-    static let comma: UInt16 = 43
-    static let slash: UInt16 = 44
-    static let equals: UInt16 = 24
-    static let minus: UInt16 = 27
-    static let key0: UInt16 = 29
-    static let keyP: UInt16 = 35
-    static let keyI: UInt16 = 34
-    static let keyJ: UInt16 = 38
-    static let rightBracket: UInt16 = 30
-    static let leftBracket: UInt16 = 33
-    static let f1: UInt16 = 122
-    static let f2: UInt16 = 120
+    static let upArrow = UInt16(kVK_UpArrow)
+    static let downArrow = UInt16(kVK_DownArrow)
+    static let leftArrow = UInt16(kVK_LeftArrow)
+    static let rightArrow = UInt16(kVK_RightArrow)
+    static let tab = UInt16(kVK_Tab)
+    static let keyD = UInt16(kVK_ANSI_D)
+    static let keyF = UInt16(kVK_ANSI_F)
+    static let keyG = UInt16(kVK_ANSI_G)
+    static let keyI = UInt16(kVK_ANSI_I)
+    static let keyJ = UInt16(kVK_ANSI_J)
+    static let keyK = UInt16(kVK_ANSI_K)
+    static let keyN = UInt16(kVK_ANSI_N)
+    static let keyP = UInt16(kVK_ANSI_P)
+    static let keyR = UInt16(kVK_ANSI_R)
+    static let keyT = UInt16(kVK_ANSI_T)
+    static let keyW = UInt16(kVK_ANSI_W)
+    static let key0 = UInt16(kVK_ANSI_0)
+    static let comma = UInt16(kVK_ANSI_Comma)
+    static let slash = UInt16(kVK_ANSI_Slash)
+    static let equals = UInt16(kVK_ANSI_Equal)
+    static let minus = UInt16(kVK_ANSI_Minus)
+    static let leftBracket = UInt16(kVK_ANSI_LeftBracket)
+    static let rightBracket = UInt16(kVK_ANSI_RightBracket)
+    static let f1 = UInt16(kVK_F1)
+    static let f2 = UInt16(kVK_F2)
     /// The key left of 1 on ANSI keyboards, which macOS's ⌘` takes for cycling windows.
-    static let grave: UInt16 = 50
+    static let grave = UInt16(kVK_ANSI_Grave)
 
     static func action(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> TabAction? {
         let mods = modifiers.intersection([.command, .shift, .option, .control])
@@ -108,9 +113,10 @@ enum Shortcuts {
         case (keyF, [.command]): return .find
         case (keyG, [.command]): return .findNext
         case (keyG, [.command, .shift]): return .findPrevious
-        // F2 renames, as in Finder's list and most editors; Shift widens it to the workspace.
+        // F2 renames the tab, as it renames a file in most editors; ⌘R renames the workspace,
+        // whose name shows that key.
         case (f2, []): return .renameTab
-        case (f2, [.shift]): return .renameWorkspace
+        case (keyR, [.command]): return .renameWorkspace
         case (comma, [.command]): return .toggleSettings
         case (keyI, [.command]): return .toggleSession
         // J for Join: the calendar page is where a meeting's Zoom link waits.

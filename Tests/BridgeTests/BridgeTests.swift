@@ -43,7 +43,8 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyG, modifiers: [.command]), .findNext)
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyG, modifiers: [.command, .shift]), .findPrevious)
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.f2, modifiers: [.function]), .renameTab)
-        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.f2, modifiers: [.function, .shift]), .renameWorkspace)
+        XCTAssertNil(Shortcuts.action(keyCode: Shortcuts.f2, modifiers: [.function, .shift]))
+        XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyR, modifiers: [.command]), .renameWorkspace)
         XCTAssertEqual(Shortcuts.action(keyCode: Shortcuts.keyP, modifiers: [.command, .shift]), .searchCommands)
     }
 

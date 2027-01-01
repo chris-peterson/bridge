@@ -733,7 +733,7 @@ function namesHTML(s) {
   const field = (id, label, key, value, placeholder) => `<label class="k" for="${id}">${label}</label>
     <div class="v"><input class="tabtext" id="${id}" data-field="${key}" data-tab="${esc(s.tabID)}" value="${esc(value)}"
       placeholder="${esc(placeholder)}" spellcheck="false" autocomplete="off"></div>`;
-  return field("tab-name", "Name", "name", s.name, s.ownTitle)
+  return field("tab-name", "Tab name", "name", s.name, s.ownTitle)
     + field("tab-subtitle", "Subtitle", "subtitle", s.subtitle, s.ownSubtitle || "None");
 }
 
