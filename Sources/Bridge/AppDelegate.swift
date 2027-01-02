@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastWindow = saved?.lastWindow
         style = settings.style
         applyTextSizes()
-        applyPaneHighlight()
+        applyPaneDim()
         Editor.command = settings.config.editorCommand
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settings.watch()
@@ -287,9 +287,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         SidePanel.zoom = size / Interface.panelTextSize
     }
 
-    private func applyPaneHighlight() {
-        TabSession.highlight = PaneHighlight(settings.config)
-        for controller in windows { controller.store.tabs.forEach { $0.updateHighlight() } }
+    private func applyPaneDim() {
+        TabSession.dim = PaneDim(settings.config)
+        for controller in windows { controller.store.tabs.forEach { $0.updateDim() } }
     }
 
     // MARK: Workspaces
@@ -947,7 +947,7 @@ extension AppDelegate: SidePanelHost {
         style = settings.style.resized(by: fontStep)
         Editor.command = settings.config.editorCommand
         applyTextSizes()
-        applyPaneHighlight()
+        applyPaneDim()
         for controller in windows {
             controller.applyStyle(style)
             controller.setCalendarEnabled(settings.config.calendarOn)

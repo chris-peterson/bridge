@@ -14,7 +14,7 @@ set it.
 </bridge-demo>
 
 Change a setting right on the page: pick a font, step the font size, slide the
-interface scale, set how much the active pane stands out, flip the calendar on, or name
+interface scale, set how far inactive panes dim, flip the calendar on, or name
 your editor. Each change is written into `config.kdl` and applied at once.
 
 ## The config file
@@ -26,10 +26,10 @@ alphabetical order. **Edit config.kdl** opens the file, writing every setting at
 its default the first time:
 
 ```text
-active-pane highlight=0.06
 calendar false
 editor "code --goto"
 font "JetBrainsMono-Regular" ligatures=true size=15
+inactive-panes dim=0.5
 interface scale=1.2
 ```
 
@@ -80,16 +80,16 @@ size, `1.5` half again as big, from 0.5 to 2. Without it, 1.2, a little larger
 than the terminal. The settings page's slider stops at every 10%. There's one
 font size, so ⌘= and ⌘- move the interface with the terminal.
 
-## Active pane
+## Inactive panes
 
 ```text
-active-pane highlight=<ratio>
+inactive-panes dim=<ratio>
 ```
 
-How much lighter the background of the pane you're typing in is, while a tab is
-split: from 0, which leaves every pane alike, to 0.2. Without it, 0.06. A program
-that sets a background of its own keeps it. This replaces `inactive-panes`, which
-Bridge now ignores.
+How far the text of the panes you aren't typing in fades toward the background
+while a tab is split: from 0, which leaves every pane alike, to 0.8. Without it,
+0.5. Text a program colored stays as it is, and a program that sets its pane's
+default colors keeps them.
 
 ## Calendar
 

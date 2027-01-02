@@ -436,10 +436,10 @@ final class FindTests: XCTestCase {
 final class PaneLayoutTests: XCTestCase {
     private func pane(
         _ id: Int, x: Int = 0, y: Int = 0, columns: Int = 10, rows: Int = 10, tab: Int = 0, focused: Bool = false,
-        floats: Bool = false, fullscreen: Bool = false, selectable: Bool = true, suppressed: Bool = false, background: String? = nil, plugin: Bool = false
+        floats: Bool = false, fullscreen: Bool = false, selectable: Bool = true, suppressed: Bool = false, text: String? = nil, background: String? = nil, plugin: Bool = false
     ) -> String {
         """
-        {"id": \(id), "is_plugin": \(plugin), "default_bg": \(background.map { "\"\($0)\"" } ?? "null"), "is_suppressed": \(suppressed), "is_selectable": \(selectable), "is_focused": \(focused), "is_floating": \(floats),
+        {"id": \(id), "is_plugin": \(plugin), "default_fg": \(text.map { "\"\($0)\"" } ?? "null"), "default_bg": \(background.map { "\"\($0)\"" } ?? "null"), "is_suppressed": \(suppressed), "is_selectable": \(selectable), "is_focused": \(focused), "is_floating": \(floats),
          "is_fullscreen": \(fullscreen), "is_collapsed": false, "tab_id": \(tab), "title": "p\(id)", "pane_x": \(x), "pane_y": \(y), "pane_columns": \(columns), "pane_rows": \(rows),
          "pane_content_x": \(x), "pane_content_y": \(y), "pane_content_columns": \(columns), "pane_content_rows": \(rows)}
         """
@@ -462,36 +462,59 @@ final class PaneLayoutTests: XCTestCase {
         XCTAssertNil(PaneLayout(json: "", client: nil))
     }
 
-    func testOnlyTheFocusedPaneOfSeveralIsHighlighted() throws {
-        let highlight = PaneHighlight.standard, color = try XCTUnwrap(highlight.color), older = try XCTUnwrap(PaneHighlight(0.2).color)
-        func recolored(_ panes: [String], client: String? = nil, by highlight: PaneHighlight = highlight) throws -> [String: String?] {
+    func testPanesBesideTheFocusedOneAreDimmed() throws {
+        let color = try XCTUnwrap(PaneDim.standard.color), older = try XCTUnwrap(PaneDim(0.8).color)
+        let dimmed = PaneColors(text: color), plain = PaneColors()
+        func recolored(_ panes: [String], client: String? = nil, by dim: PaneDim = .standard) throws -> [String: PaneColors] {
             var layout = try XCTUnwrap(layout(panes, client: client))
-            let colors = layout.recolor(for: highlight)
-            XCTAssertEqual(layout.recolor(for: highlight), [:], "asks for nothing twice")
+            let colors = layout.recolor(for: dim)
+            XCTAssertEqual(layout.recolor(for: dim), [:], "asks for nothing twice")
             return colors
         }
         XCTAssertEqual(try recolored([pane(0, focused: true)]), [:])
-        XCTAssertEqual(try recolored([pane(0, focused: true), pane(1)]), ["terminal_0": color])
-        XCTAssertEqual(try recolored([pane(0, background: color), pane(1, focused: true)]), ["terminal_0": nil, "terminal_1": color])
+        XCTAssertEqual(try recolored([pane(0, focused: true), pane(1), pane(2)]), ["terminal_1": dimmed, "terminal_2": dimmed])
+        XCTAssertEqual(try recolored([pane(0), pane(1, focused: true, text: color)]), ["terminal_0": dimmed, "terminal_1": plain])
         // The other pane closed, or the focused one fills the tab.
-        XCTAssertEqual(try recolored([pane(0, focused: true, background: color)]), ["terminal_0": nil])
-        XCTAssertEqual(try recolored([pane(0, focused: true, fullscreen: true), pane(1, background: color)]), ["terminal_1": nil])
+        XCTAssertEqual(try recolored([pane(0, focused: true, text: color)]), ["terminal_0": plain])
+        XCTAssertEqual(try recolored([pane(0, focused: true, fullscreen: true), pane(1, text: color)]), ["terminal_1": plain])
         // The setting changed, or was turned off, while the session kept the old color.
-        XCTAssertEqual(try recolored([pane(0, focused: true, background: older), pane(1, background: older)]), ["terminal_0": color, "terminal_1": nil])
-        XCTAssertEqual(try recolored([pane(0, focused: true, background: color), pane(1)], by: PaneHighlight(0)), ["terminal_0": nil])
-        // A program's own background stays, and a plugin's pane has none to change.
-        XCTAssertEqual(try recolored([pane(0, focused: true, background: "#001a3a"), pane(1, background: "#fdf6e3")]), [:])
-        XCTAssertEqual(try recolored([pane(0, background: color), pane(1), pane(5, floats: true, plugin: true)], client: "plugin_5"), ["terminal_0": nil])
+        XCTAssertEqual(try recolored([pane(0, focused: true, text: older), pane(1, text: older)]), ["terminal_0": plain, "terminal_1": dimmed])
+        XCTAssertEqual(try recolored([pane(0, focused: true), pane(1, text: color)], by: PaneDim(0)), ["terminal_1": plain])
+        // A plugin's pane has no program's text to dim.
+        XCTAssertEqual(try recolored([pane(0), pane(1, text: color), pane(5, floats: true, plugin: true)], client: "plugin_5"), ["terminal_0": dimmed])
+        XCTAssertEqual(try recolored([pane(0, focused: true), pane(5, plugin: true)]), [:])
     }
 
-    func testASwitchBeforeZellijAnswersLeavesOneHighlight() throws {
+    func testAProgramsOwnPaneColorsStay() throws {
+        let color = try XCTUnwrap(PaneDim.standard.color)
+        func recolored(_ panes: [String]) throws -> [String: PaneColors] {
+            var layout = try XCTUnwrap(layout(panes))
+            return layout.recolor(for: .standard)
+        }
+        XCTAssertEqual(try recolored([pane(0, focused: true, background: "#001a3a"), pane(1, background: "#fdf6e3"), pane(2, text: "#00e000")]), [:])
+        // It set one after its pane was dimmed: only the dimming goes.
+        XCTAssertEqual(try recolored([pane(0, focused: true), pane(1, text: color, background: "#fdf6e3")]), ["terminal_1": PaneColors(background: "#fdf6e3")])
+    }
+
+    func testBackgroundsBridgeOnceGaveAreTakenBack() throws {
+        var layout = try XCTUnwrap(layout([pane(0, focused: true, background: "#343641"), pane(1, background: "#393a45")]))
+        XCTAssertEqual(layout.recolor(for: .standard), ["terminal_0": PaneColors(), "terminal_1": PaneColors(text: PaneDim.standard.color)])
+    }
+
+    func testAPaneIsGivenBothItsColorsAtOnce() {
+        func arguments(_ colors: PaneColors) -> [String] { Array(Zellij.colorPaneArguments(session: "bridge-x", pane: "terminal_1", colors: colors).dropFirst(6)) }
+        XCTAssertEqual(arguments(PaneColors()), ["--reset"])
+        XCTAssertEqual(arguments(PaneColors(text: "#909194")), ["--fg", "#909194"])
+        XCTAssertEqual(arguments(PaneColors(text: "#909194", background: "#001a3a")), ["--fg", "#909194", "--bg", "#001a3a"])
+    }
+
+    func testASwitchBeforeZellijAnswersLeavesOnePaneUndimmed() throws {
         var layout = try XCTUnwrap(layout([pane(0, focused: true), pane(1), pane(2)]))
-        let color = PaneHighlight.standard.color
         _ = layout.recolor(for: .standard)
         layout.focused = "terminal_1"
         _ = layout.recolor(for: .standard)
         layout.focused = "terminal_2"
-        XCTAssertEqual(layout.recolor(for: .standard), ["terminal_1": nil, "terminal_2": color])
+        XCTAssertEqual(layout.recolor(for: .standard), ["terminal_1": PaneColors(text: PaneDim.standard.color), "terminal_2": PaneColors()])
     }
 
     func testADividerIsThePartThatMovesTogether() throws {
@@ -555,13 +578,13 @@ final class PaneLayoutTests: XCTestCase {
         XCTAssertNil(PaneLayout.clientPane("CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n"))
     }
 
-    func testTheHighlightIsKeptWithinBounds() throws {
-        XCTAssertEqual(PaneHighlight(BridgeConfig()), .standard)
-        XCTAssertEqual(PaneHighlight(try BridgeConfig.parse("active-pane highlight=7")).amount, 0.2)
-        XCTAssertNil(PaneHighlight(try BridgeConfig.parse("active-pane highlight=0")).color)
-        XCTAssertEqual(PaneHighlight(0.06).color, "#343641")
-        // The setting this one replaced is ignored.
-        XCTAssertEqual(PaneHighlight(try BridgeConfig.parse("inactive-panes blur=0 dim=0.8 outline=false")), .standard)
+    func testDimmingIsKeptWithinBounds() throws {
+        XCTAssertEqual(PaneDim(BridgeConfig()), .standard)
+        XCTAssertEqual(PaneDim(try BridgeConfig.parse("inactive-panes dim=7")).amount, 0.8)
+        XCTAssertNil(PaneDim(try BridgeConfig.parse("inactive-panes dim=0")).color)
+        XCTAssertEqual(PaneDim(0.5).color, "#909194")
+        // What it once had beside it is ignored.
+        XCTAssertEqual(PaneDim(try BridgeConfig.parse("inactive-panes blur=0.5 dim=0.3 outline=true")).amount, 0.3)
     }
 }
 
@@ -967,7 +990,7 @@ final class StateFileTests: XCTestCase {
     func testSettingsReadTheFontLine() throws {
         XCTAssertEqual(try BridgeConfig.parse(BridgeConfig.template),
                        BridgeConfig(fontName: "JetBrainsMono-Regular", fontSize: 15, ligatures: true, calendar: false, interfaceScale: 1.2,
-                                    paneHighlight: 0.06, editor: "code --goto"))
+                                    paneDim: 0.5, editor: "code --goto"))
         let config = try BridgeConfig.parse("font \"SFMono-Regular\" size=13")
         XCTAssertEqual(config, BridgeConfig(fontName: "SFMono-Regular", fontSize: 13))
     }
@@ -1700,12 +1723,12 @@ final class ConfigEditTests: XCTestCase {
 
     func testTheTemplateIsSortedWithoutComments() {
         let lines = BridgeConfig.template.split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines, ["active-pane highlight=0.06", "calendar false", "editor \"code --goto\"", "font \"JetBrainsMono-Regular\" ligatures=true size=15", "interface scale=1.2"])
+        XCTAssertEqual(lines, ["calendar false", "editor \"code --goto\"", "font \"JetBrainsMono-Regular\" ligatures=true size=15", "inactive-panes dim=0.5", "interface scale=1.2"])
         XCTAssertEqual(lines, lines.sorted())
         let config = try? BridgeConfig.parse(BridgeConfig.template)
-        XCTAssertEqual(config?.line(for: "font"), lines[3])
-        XCTAssertEqual(config?.line(for: "active-pane"), lines[0])
-        XCTAssertEqual(config.map { PaneHighlight($0) }, .standard)
+        XCTAssertEqual(config?.line(for: "font"), lines[2])
+        XCTAssertEqual(config?.line(for: "inactive-panes"), lines[3])
+        XCTAssertEqual(config.map { PaneDim($0) }, .standard)
     }
 
     func testUncommentsACommentedLine() {
@@ -1735,9 +1758,9 @@ final class ConfigEditTests: XCTestCase {
         store.set("ligatures", to: true)
         store.set("interfaceScale", to: 1.5)
         store.set("interfaceScale", to: 1.2)
-        store.set("paneHighlight", to: 9)
-        XCTAssertEqual(store.config.paneHighlight, 0.2)
-        store.set("paneHighlight", to: 0.06)
+        store.set("paneDim", to: 9)
+        XCTAssertEqual(store.config.paneDim, 0.8)
+        store.set("paneDim", to: 0.5)
         store.set("fontName", to: "PTMono-Regular")
         store.set("fontName", to: "")
         store.set("editor", to: "zed")

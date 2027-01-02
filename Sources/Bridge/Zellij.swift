@@ -100,13 +100,15 @@ struct Zellij {
         run(Self.resizePaneArguments(session: session, direction: direction))
     }
 
-    static func colorPaneArguments(session: String, pane: String, background: String?) -> [String] {
-        ["--session", session, "action", "set-pane-color", "--pane-id", pane] + (background.map { ["--bg", $0] } ?? ["--reset"])
+    /// zellij takes away whichever color it isn't given.
+    static func colorPaneArguments(session: String, pane: String, colors: PaneColors) -> [String] {
+        let given = (colors.text.map { ["--fg", $0] } ?? []) + (colors.background.map { ["--bg", $0] } ?? [])
+        return ["--session", session, "action", "set-pane-color", "--pane-id", pane] + (given.isEmpty ? ["--reset"] : given)
     }
 
-    /// Gives a pane's empty cells a background, or takes it away again (TAB-19).
-    func colorPane(session: String, pane: String, background: String?) {
-        run(Self.colorPaneArguments(session: session, pane: pane, background: background))
+    /// Gives a pane its own default colors, or the terminal's back (TAB-19).
+    func colorPane(session: String, pane: String, colors: PaneColors) {
+        run(Self.colorPaneArguments(session: session, pane: pane, colors: colors))
     }
 
     /// ⌘K: clears the focused pane's scrollback and screen, as zellij's `clear` action does,

@@ -32,7 +32,7 @@ final class SettingsStore {
         let source = config.line(for: "font")
         let options = Self.fontOptions(chosen: config.fontName, ligatures: config.ligatures != false)
         let size = Double(TerminalStyle.load(config: config).font.pointSize)
-        let highlight = PaneHighlight(config)
+        let dim = PaneDim(config)
         return SettingsSnapshot(
             path: url.path,
             rows: [
@@ -49,9 +49,9 @@ final class SettingsStore {
                       control: .init(kind: "slider", key: "interfaceScale", value: .number(Interface.scale(config.interfaceScale)),
                                      min: Interface.minimumScale, max: Interface.maximumScale, step: Interface.scaleStep,
                                      marks: Interface.marks)),
-                .init(label: "Active pane highlight", value: highlight.amount == 0 ? "Off" : Interface.percent(highlight.amount), source: config.line(for: "active-pane"),
-                      control: .init(kind: "stepper", key: "paneHighlight", value: .number(highlight.amount),
-                                     min: 0, max: PaneHighlight.maximum, step: PaneHighlight.step)),
+                .init(label: "Dim inactive panes", value: dim.amount == 0 ? "Off" : Interface.percent(dim.amount), source: config.line(for: "inactive-panes"),
+                      control: .init(kind: "stepper", key: "paneDim", value: .number(dim.amount),
+                                     min: 0, max: PaneDim.maximum, step: PaneDim.step)),
                 .init(label: "Calendar page (⌘J)", value: config.calendarOn ? "On" : "Off", source: config.calendar.map { "calendar \($0)" },
                       control: .init(kind: "toggle", key: "calendar", value: .bool(config.calendarOn))),
                 .init(label: "Editor (⌘-click)", value: config.editorCommand, source: config.line(for: "editor"),
@@ -102,9 +102,9 @@ final class SettingsStore {
         case "interfaceScale":
             guard let raw = (value as? NSNumber)?.doubleValue else { return }
             next.interfaceScale = Interface.scale(raw)
-        case "paneHighlight":
+        case "paneDim":
             guard let amount = (value as? NSNumber)?.doubleValue else { return }
-            next.paneHighlight = PaneHighlight(amount).amount
+            next.paneDim = PaneDim(amount).amount
         case "calendar":
             guard let on = value as? Bool else { return }
             next.calendar = on
@@ -119,7 +119,7 @@ final class SettingsStore {
             return
         }
         guard next != config else { return }
-        let node = ["calendar": "calendar", "editor": "editor", "interfaceScale": "interface", "paneHighlight": "active-pane"][key] ?? "font"
+        let node = ["calendar": "calendar", "editor": "editor", "interfaceScale": "interface", "paneDim": "inactive-panes"][key] ?? "font"
         let text = (try? String(contentsOf: url, encoding: .utf8)) ?? BridgeConfig.template
         let edited = ConfigEdit.set(node, to: next.line(for: node), in: text)
         do {
@@ -205,8 +205,8 @@ extension BridgeConfig {
             return parts.joined(separator: " ")
         case "interface":
             return interfaceScale.map { "interface scale=\(KDL.literal(.number($0)))" }
-        case "active-pane":
-            return paneHighlight.map { "active-pane highlight=\(KDL.literal(.number($0)))" }
+        case "inactive-panes":
+            return paneDim.map { "inactive-panes dim=\(KDL.literal(.number($0)))" }
         case "calendar":
             return calendar.map { "calendar \($0)" }
         case "editor":

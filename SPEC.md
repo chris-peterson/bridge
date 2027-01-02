@@ -216,11 +216,11 @@ When the user ⌘-clicks a URL in a tab's terminal, the system shall open it in 
 default application.
 
 #### `TAB-19`
-While a tab shows more than one pane, the system shall lighten the focused one's
-background as SETTINGS-13 sets, and no other's, as panes open, close, float,
-fill the tab, and take the focus. The system shall have zellij draw it, so it
-moves with the pane and stays under zellij's menus, and shall leave alone a
-background the pane's program set.
+While a tab shows more than one pane, the system shall dim the text of
+all but the focused one as SETTINGS-13 sets, as panes open, close, float, fill
+the tab, and take the focus. The system shall have zellij draw it, so it moves
+with the panes and stays under zellij's menus, and shall leave alone a pane whose
+program set its own default text color or background.
 
 #### `TAB-20`
 When the focus moves to another pane that was already open, other than by a
@@ -847,7 +847,7 @@ made, its filter taking the keyboard, closed by ⌘,, Escape, or its ×, listing
 with a control that changes it (the list of fonts SETTINGS-11 offers, a
 stepper for the font size, a slider for the interface scale that stops at each
 tenth, a switch for ligatures while SETTINGS-10 shows it, a stepper for how much
-the active pane is highlighted, a switch for the calendar, a field for the editor's command), and the line in `config.kdl`
+inactive panes are dimmed, a switch for the calendar, a field for the editor's command), and the line in `config.kdl`
 that set it (or Default), with an Edit config.kdl button and the file's path.
 While `config.kdl` doesn't read cleanly (SETTINGS-03), the controls shall be
 disabled.
@@ -910,10 +910,9 @@ the command is `code --goto`, VS Code's, which the system shall find in VS Code
 itself when it isn't on the PATH.
 
 #### `SETTINGS-13`
-The system shall highlight a split tab's focused pane (TAB-19) as
-`active-pane highlight=<ratio>` says: how far its background goes toward the
-text's color, from 0, which turns the highlight off, to 0.2, and 0.06 without
-one.
+The system shall dim a split tab's inactive panes (TAB-19) as
+`inactive-panes dim=<ratio>` says: how far their text goes toward the
+background, from 0, which leaves every pane alike, to 0.8, and 0.5 without one.
 
 ### `ZELLIJ`
 The bundled zellij

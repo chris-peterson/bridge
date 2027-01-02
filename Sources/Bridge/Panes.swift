@@ -15,8 +15,8 @@ struct PaneLayout: Equatable {
     /// Floating panes show only while one of them has the focus.
     var panes: [Pane]
     var focused: String
-    /// The background each pane was given, by its program or by Bridge, those out of view included.
-    private(set) var backgrounds: [String: String]
+    /// The colors each pane was given, by its program or by Bridge, those out of view included.
+    private(set) var colors: [String: PaneColors]
 
     var focusedPane: Pane? { panes.first { $0.id == focused } }
 
@@ -31,7 +31,7 @@ struct PaneLayout: Equatable {
         let shown = listed.filter { !flag($0, "is_suppressed") && $0["is_selectable"] as? Bool != false }
         guard let from = shown.first(where: { id($0) == client }) ?? shown.first(where: { flag($0, "is_focused") }) else { return nil }
         focused = id(from)
-        backgrounds = listed.reduce(into: [:]) { $0[id($1)] = $1["default_bg"] as? String }
+        colors = listed.reduce(into: [:]) { $0[id($1)] = PaneColors(text: $1["default_fg"] as? String, background: $1["default_bg"] as? String) }
         panes = shown.compactMap { pane in
             let floating = flag(pane, "is_floating")
             guard pane["tab_id"] as? Int == from["tab_id"] as? Int,
@@ -64,20 +64,30 @@ struct PaneLayout: Equatable {
         return "\(index + 1) of \(ordered.count)"
     }
 
-    /// The colors zellij is to give panes so that the focused one of several has `highlight`'s and
-    /// no other pane keeps one of Bridge's; nil takes a pane's away. Counts them as given. A
-    /// background the pane's program set for itself is left alone.
-    mutating func recolor(for highlight: PaneHighlight) -> [String: String?] {
-        var wanted: [String: String?] = [:]
-        for (id, color) in backgrounds where id != focused && PaneHighlight.isOurs(color) { wanted[id] = .some(nil) }
+    /// The colors zellij is to give panes so that those in view beside the focused one have `dim`'s
+    /// text and no other pane keeps one of Bridge's. Counts them as given. A pane whose program set
+    /// either color for itself keeps both.
+    mutating func recolor(for dim: PaneDim) -> [String: PaneColors] {
         // Only a terminal pane has a program's screen to color.
-        if focused.hasPrefix("terminal_") {
-            let color = panes.count > 1 ? highlight.color : nil, now = backgrounds[focused]
-            if now != color, now.map(PaneHighlight.isOurs) ?? true { wanted[focused] = .some(color) }
+        let others = panes.count > 1 ? Set(panes.map(\.id).filter { $0 != focused && $0.hasPrefix("terminal_") }) : []
+        var wanted: [String: PaneColors] = [:]
+        for (id, now) in colors {
+            var next = now
+            if let background = now.background, PaneDim.wasOurs(background: background) { next.background = nil }
+            if now.text.map(PaneDim.isOurs) ?? true {
+                next.text = others.contains(id) && next.background == nil ? dim.color : nil
+            }
+            if next != now { wanted[id] = next }
         }
-        for (id, color) in wanted { backgrounds[id] = color }
+        colors.merge(wanted) { $1 }
         return wanted
     }
+}
+
+/// A pane's own default colors, as zellij takes them (`#909194`); nil for the terminal's.
+struct PaneColors: Equatable {
+    var text: String?
+    var background: String?
 }
 
 /// What became of a tab's panes.
@@ -121,15 +131,16 @@ enum PaneEvent: Equatable {
     }
 }
 
-/// How a split tab's focused pane stands out (SETTINGS-13): its background, lighter than the
-/// others'. zellij draws it (`set-pane-color`), so it moves with the pane and lies under zellij's
-/// own menus, neither of which a view of Bridge's over the terminal can do.
-struct PaneHighlight: Equatable {
-    static let maximum = 0.2
-    static let step = 0.02
-    static let standard = PaneHighlight(0.06)
+/// How a split tab's other panes are set back (SETTINGS-13): their text fades toward the
+/// background. zellij draws that (`set-pane-color`), so it moves with the panes and lies under
+/// zellij's own menus, neither of which a view of Bridge's over the terminal can do. It reaches the
+/// text in the default color; text a program colored stays as it is.
+struct PaneDim: Equatable {
+    static let maximum = 0.8
+    static let step = 0.1
+    static let standard = PaneDim(0.5)
 
-    /// How far the background goes toward the text's color, from 0 (not at all) to `maximum`.
+    /// How far the text goes toward the background, from 0 (not at all) to `maximum`.
     let amount: Double
 
     init(_ amount: Double) {
@@ -137,22 +148,27 @@ struct PaneHighlight: Equatable {
     }
 
     init(_ config: BridgeConfig) {
-        self = config.paneHighlight.map(Self.init) ?? .standard
+        self = config.paneDim.map(Self.init) ?? .standard
     }
 
-    /// As zellij takes it, `#343641`; nil for no highlight.
-    var color: String? {
-        guard amount > 0 else { return nil }
+    /// As zellij takes it, `#909194`; nil for no dimming.
+    var color: String? { amount > 0 ? Self.mix(Theme.foreground, Theme.background, amount) : nil }
+
+    private static func mix(_ from: NSColor, _ to: NSColor, _ amount: Double) -> String {
         func mixed(_ part: KeyPath<NSColor, CGFloat>) -> Int {
-            let from = Theme.background[keyPath: part], to = Theme.foreground[keyPath: part]
-            return Int(((from + (to - from) * amount) * 255).rounded())
+            Int(((from[keyPath: part] + (to[keyPath: part] - from[keyPath: part]) * amount) * 255).rounded())
         }
         return String(format: "#%02x%02x%02x", mixed(\.redComponent), mixed(\.greenComponent), mixed(\.blueComponent))
     }
 
-    /// Every color a highlight can be. A session keeps its panes' colors while Bridge is closed or
+    /// Every color dimmed text can be. A session keeps its panes' colors while Bridge is closed or
     /// the setting changes, so this is how Bridge knows its own from a program's.
-    private static let colors = Set((1...Int((maximum * 100).rounded())).compactMap { PaneHighlight(Double($0) / 100).color })
+    private static let colors = Set((1...Int((maximum * 100).rounded())).compactMap { PaneDim(Double($0) / 100).color })
+    /// The backgrounds Bridge once marked the focused pane with. A session that was running then
+    /// still has one.
+    private static let backgrounds = Set((1...20).map { mix(Theme.background, Theme.foreground, Double($0) / 100) })
+
+    static func wasOurs(background: String) -> Bool { backgrounds.contains(background.lowercased()) }
 
     static func isOurs(_ color: String) -> Bool { colors.contains(color.lowercased()) }
 }

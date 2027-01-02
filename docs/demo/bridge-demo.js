@@ -163,7 +163,7 @@
     settings: {
       still: 1,
       height: 905,
-      names: ['Terminal font', 'Font size', 'Ligatures', 'Interface scale', 'Active pane highlight', 'Calendar page (⌘J)', 'Editor (⌘-click)'],
+      names: ['Terminal font', 'Font size', 'Ligatures', 'Interface scale', 'Dim inactive panes', 'Calendar page (⌘J)', 'Editor (⌘-click)'],
       start: () => ({ ...agents(), size: 15 }),
       beats: [
         { say: 'The text is a little small.' },
@@ -271,8 +271,8 @@
 .panes { position: absolute; inset: 0; display: flex; font: var(--size, 15px)/1.42 'JetBrains Mono', Menlo, monospace; color: #f8f8f2; }
 .pane { flex: 1; min-width: 0; padding: 10px 10px; overflow: hidden; }
 .pane + .pane { border-left: 1px solid #50fa7b; }
-/* The pane with the focus, lit as active-pane does by default, its cells short of the edges. */
-.pane.active { background: linear-gradient(#343641, #343641) 4px 6px / calc(100% - 8px) calc(100% - 12px) no-repeat; }
+/* The panes without the focus, dimmed as inactive-panes does by default. */
+.pane.inactive { color: #909194; }
 .line { min-height: 1.42em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .line b { font-weight: 500; }
 .playing .line.fresh { animation: print .01s linear both; animation-delay: var(--wait); }
@@ -638,7 +638,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
       while (box.children.length < tab.panes.length) box.append(Object.assign(document.createElement('div'), { className: 'pane' }));
       tab.panes.forEach((lines, p) => {
         const pane = box.children[p];
-        pane.classList.toggle('active', tab.panes.length > 1 && p === (tab.focus || 0));
+        pane.classList.toggle('inactive', p !== (tab.focus || 0));
         while (pane.children.length > lines.length) pane.lastChild.remove();
         let wait = 0;
         lines.forEach((line, i) => {
@@ -680,7 +680,7 @@ button:focus-visible { outline: 2px solid var(--theme-color, #bd93f9); outline-o
         [`<div class="ctl"><i>−</i> ${s.size} pt <i class="plus">+</i></div>`, font],
         ['<div class="toggle lit"></div>', font],
         ['<span style="color:#f8f8f2">120%</span>', 'Default', '<div class="slide"><i></i></div>'],
-        ['<div class="ctl"><i>−</i> 6% <i class="plus">+</i></div>', 'Default'],
+        ['<div class="ctl"><i>−</i> 50% <i class="plus">+</i></div>', 'Default'],
         ['<div class="toggle"></div>', 'Default'],
         ['<div class="ctl" style="font:15px ui-monospace,Menlo,monospace">code --goto</div>', 'Default'],
       ];

@@ -42,7 +42,7 @@ flowchart TD
 | **Calendar**<br>`Calendar.swift` | Reads the day's meetings from macOS's calendar store through EventKit, and finds each one's Zoom link |
 | **Search**<br>`TabSearch.swift`<br>`TabSearchView.swift`<br>`Zoxide.swift`<br>`MenuCommands.swift` | The ⌘P palette: ranks every tab across workspaces, beacon and the tab's own text first, events second; then zoxide's directories and the menu bar's items, with the side panel's pages pinned at the bottom. ⇧⌘P lists the menu items alone |
 | **Find**<br>`Find.swift` | ⌘F's field over the terminal, the keys that have zellij search for its text, and the feed of zellij's events that says when a pane is scrolled back, opens, closes, or takes the focus |
-| **Panes**<br>`Panes.swift` | Where a tab's panes lie and which has the focus, read from zellij, and the background zellij is to give that one |
+| **Panes**<br>`Panes.swift` | Where a tab's panes lie and which has the focus, read from zellij, and the text color zellij is to give the others |
 | **Dividers**<br>`PaneDivider.swift` | Which dividers those panes have, and the view over each that resizes the panes beside it |
 | **Exposé**<br>`ExposeView.swift`<br>`Expose.swift` | ⌘\`'s grid of every open tab, each drawn small and live by SwiftTerm's `TerminalRenderView` from its terminal's content snapshot, with a filter that finds what search does |
 | **Settings card**<br>`SettingsCard.swift` | ⌘,'s card over the terminal, holding the side panel's settings page in its own web view |

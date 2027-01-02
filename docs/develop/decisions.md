@@ -97,7 +97,7 @@ fix (zellij-org/zellij#6077), not yet in a release.
 Pane frames are off as well. A frame's title is whatever the pane's program
 sets, which for a shell is `user@host:~`, repeated over every pane of a split;
 without frames, a one-column divider separates the panes and its color marks
-the focused one, along with [how it is highlighted](#the-active-pane-is-highlighted-by-zellij).
+the focused one, along with [the others being dimmed](#inactive-panes-are-dimmed-by-zellij).
 
 zellij's hints are off too: the mode's keys it showed in a corner while a mode
 was on, and the help text that followed the pointer over panes. Both drew the
@@ -354,13 +354,13 @@ been wanted.
 **Reopen when** someone keeps more than eight tabs and reaches for the ones past
 eight often.
 
-### The active pane is highlighted by zellij
+### Inactive panes are dimmed by zellij
 
-**Decided:** in a split tab, the focused pane's background is a little lighter than
-the others', by an amount that is a setting. Bridge says which pane and what color,
-and zellij draws it (`set-pane-color`). A large label says where the keyboard went:
-in the pane a key moved to, and in the middle of the terminal for a switch of tabs
-or a pane closing to leave one.
+**Decided:** in a split tab, the text of every pane but the focused one is dimmed, by
+an amount that is a setting. Bridge says which panes and what color, and zellij draws
+it (`set-pane-color`). A large label says where the keyboard went: in the pane a key
+moved to, and in the middle of the terminal for a switch of tabs or a pane closing to
+leave one.
 
 At first Bridge faded, blurred, and outlined the other panes, with a view laid over
 the terminal and cut to where `list-panes` said they were. zellij draws all its
@@ -368,17 +368,26 @@ panes into one terminal, so that view couldn't know what else was there: zellij'
 right-click menu lay half under it where it crossed two panes, and the shades
 trailed behind a pane being dragged, since zellij doesn't announce a resize.
 An outline around the active pane drawn the same way would have cut across the menu
-and trailed too. A background is part of what zellij draws, so neither can happen.
-It also leaves the other panes as they are, since a split is often there to watch
-one of them.
+and trailed too. A pane's colors are part of what zellij draws, so neither can happen.
 
-zellij's own frames would mark the pane as well, but take a row and a column from
-every side and put a title on each. zellij has no color for the focused pane alone,
-so Bridge gives it on each switch, a few hundredths of a second behind, and takes it
-from the pane before. `list-panes` reports each pane's background, and a session
-keeps it while Bridge is closed, so Bridge goes by that rather than by what it
-remembers. It takes back only the colors a highlight can be: any other is a
-program's own.
+Then the focused pane had a lighter background. Lighter here is also grayer, and gray
+reads as disabled, so the pane with the keyboard looked like the one that was off.
+Graying or darkening the other panes instead left their text at full strength, which
+read as a tint more than as inactive. Dimmed text says it at a glance and is still
+readable, which matters since a split is often there to watch one of them. Blur, which
+only a view over the terminal can do, costs just that.
+
+zellij can recolor only the text in a pane's default color. What a program colored
+stays bright, which is fine for what it is used for: an error in a pane you're
+watching is still red.
+
+zellij has no setting for this: it marks the focused pane by the color of its frame
+alone. Frames take a row or more from each pane and put a title on it, so they're off.
+So Bridge dims the pane you leave on each switch, a few hundredths of a second behind,
+and undims the one you go to. `list-panes` reports each pane's colors, and a session
+keeps them while Bridge is closed, so Bridge goes by that rather than by what it
+remembers. It takes back only the colors dimmed text can be, and the backgrounds it
+once gave: any other is a program's own.
 
 The label was small and near the top at first, for tabs alone, where it was
 easy to miss. It sits where you're looking now, so it's opaque, gone in about a
@@ -392,7 +401,7 @@ teaches the direct way to make it, and the count says there's more to reach with
 same key. It named the pane at first, by its folder or its program's title, but the
 pane is right under it.
 
-**Reopen when** zellij can color the focused pane by itself.
+**Reopen when** zellij can dim inactive panes by itself.
 
 ### Tooltips say only what the window doesn't
 

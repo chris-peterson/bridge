@@ -207,7 +207,7 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
     /// Counts what was asked or heard of the panes, so an answer overtaken by a switch is dropped.
     private(set) var layoutTurn = 0
     /// As the settings have it, for every tab.
-    static var highlight = PaneHighlight.standard
+    static var dim = PaneDim.standard
     /// One batch at a time, so the last switch's colors are the last zellij is given.
     private let colorQueue = DispatchQueue(label: "bridge.pane.colors", qos: .userInteractive)
     /// Panes that opened and haven't had the focus yet.
@@ -412,20 +412,20 @@ final class TabSession: NSObject, LocalProcessTerminalViewDelegate {
         onLayout?(self, closed == nil ? .moved : next.panes.count == 1 ? .leftOne : closed ?? .moved)
     }
 
-    /// Highlights the focused pane again, once the setting for it has changed.
-    func updateHighlight() {
+    /// Dims the other panes again, once the setting for it has changed.
+    func updateDim() {
         if let layout { take(layout) }
     }
 
-    /// Keeps `next`, and has zellij highlight its focused pane.
+    /// Keeps `next`, and has zellij dim the panes beside its focused one.
     private func take(_ next: PaneLayout) {
         var next = next
         if state == .running, let zellij {
-            let colors = Array(next.recolor(for: Self.highlight)), session = sessionName
+            let colors = Array(next.recolor(for: Self.dim)), session = sessionName
             if !colors.isEmpty {
                 colorQueue.async {
                     DispatchQueue.concurrentPerform(iterations: colors.count) {
-                        zellij.colorPane(session: session, pane: colors[$0].key, background: colors[$0].value)
+                        zellij.colorPane(session: session, pane: colors[$0].key, colors: colors[$0].value)
                     }
                 }
             }

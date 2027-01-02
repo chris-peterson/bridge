@@ -30,7 +30,7 @@ project and task; without, the focused pane's title and folder.
 - **Duplicate** or **close** any tab by right-clicking it. A duplicate opens just
   below the tab, in the same folder, as a fresh shell.
 - **Split** the focused pane with ⌘D (right) or ⇧⌘D (down). The new pane opens
-  in the same folder. The pane you're in has a [lighter background](settings.md?id=active-pane),
+  in the same folder. The panes you aren't in have [dimmed text](settings.md?id=inactive-panes),
   and pressing the tab's own number again moves to its next pane: ⌘2 goes to tab 2,
   and ⌘2 again goes on from there. Moving between panes from the keyboard shows which
   one you land on (`⌘2 beacon 2 of 3`).
